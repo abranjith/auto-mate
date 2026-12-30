@@ -26,6 +26,50 @@ describe('RuntimeEnvironmentRepository', () => {
     expect((store.connection.client.prepare('SELECT count(*) AS n FROM runtime_environment').get() as { n: number }).n).toBe(2);
   });
 
+  describe('getReady', () => {
+    const result = (fingerprint: string) => ({ fingerprint: fingerprint.repeat(64), packages: [], launcherDigest: null, durationMs: 1 });
+    /** A repository whose clock the test moves by hand. */
+    function clocked() {
+      const store = createTempStore('automate-runtime-repo-');
+      stores.push(store);
+      const clock = { now: new Date('2026-01-01T00:00:10Z') };
+      return { clock, repo: new RuntimeEnvironmentRepository(store.connection, () => clock.now) };
+    }
+
+    it('returns the later preparation even when it has the lower id', () => {
+      const { clock, repo } = clocked();
+      const older = repo.open(scope);
+      const newer = repo.open({ ...scope, lockDigest: 'b'.repeat(64) });
+      repo.settleReady(newer.id, result('b'));
+      clock.now = new Date('2026-01-01T00:00:11Z');
+      repo.settleReady(older.id, result('a'));
+      expect(older.id).toBeLessThan(newer.id);
+      expect(repo.getReady('script')?.id).toBe(older.id);
+    });
+
+    it('returns the higher id when two preparations finished in the same second', () => {
+      const { repo } = clocked();
+      const first = repo.open(scope);
+      const second = repo.open({ ...scope, lockDigest: 'b'.repeat(64) });
+      repo.settleReady(first.id, result('a'));
+      repo.settleReady(second.id, result('b'));
+      expect(repo.getReady('script')?.id).toBe(second.id);
+    });
+
+    it('never lets a newer failed or preparing row, or the other kind, hide a ready one', () => {
+      const { clock, repo } = clocked();
+      const ready = repo.open(scope);
+      repo.settleReady(ready.id, result('a'));
+      const verify = repo.open({ ...scope, kind: 'verify' });
+      clock.now = new Date('2026-01-01T00:00:20Z');
+      repo.settleReady(verify.id, result('c'));
+      repo.settleFailed(repo.open({ ...scope, lockDigest: 'b'.repeat(64) }).id, 'The lock was rejected.');
+      repo.open({ ...scope, lockDigest: 'd'.repeat(64) });
+      expect(repo.getReady('script')?.id).toBe(ready.id);
+      expect(repo.getReady('verify')?.id).toBe(verify.id);
+    });
+  });
+
   it('enforces readiness and settledness as database facts', () => {
     const store = createTempStore('automate-runtime-repo-');
     stores.push(store);

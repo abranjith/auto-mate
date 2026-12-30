@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { CheckerResult, CheckerTool } from '../../../verification/verify-env';
-import { VerifyEnvironment } from '../../../verification/verify-env';
+import { renderBanditConfig, renderBanditIni, VerifyEnvironment } from '../../../verification/verify-env';
 import { runLintCheck, ruffArgs } from '../../../verification/checks/lint-check';
 import { banditArgs, runSecurityCheck } from '../../../verification/checks/security-check';
 import { versionRelative } from '../../../verification/checks/check-result';
@@ -141,8 +141,12 @@ describe('the hostile-config proof', () => {
   it.runIf(Boolean(realEnv))('holds against the real ruff and bandit', async () => {
     const env = new VerifyEnvironment({ verifyEnvDir: realEnv! });
     const run = env.runTool.bind(env);
+    // A synced environment holds only the tools; the application writes these two files beside them.
+    const config = { configPath: env.banditConfigPath, iniPath: env.banditIniPath };
+    writeFileSync(config.configPath, renderBanditConfig());
+    writeFileSync(config.iniPath, renderBanditIni());
     writeFileSync(path.join(versionDir, 'main.py'), 'import os\nimport subprocess\n\ndef main():\n    print(undefined_name)\n    subprocess.call("ls " + os.environ["X"], shell=True)\n');
-    const check = async () => [await runLintCheck(run, versionDir, signal()), await runSecurityCheck(run, versionDir, { configPath: path.join(realEnv!, 'bandit.yaml'), iniPath: path.join(realEnv!, 'bandit.ini') }, signal())].map((outcome) => outcome.findings.map(({ ruleCode, isBlocking }) => `${ruleCode}:${isBlocking}`).sort());
+    const check = async () => [await runLintCheck(run, versionDir, signal()), await runSecurityCheck(run, versionDir, config, signal())].map((outcome) => outcome.findings.map(({ ruleCode, isBlocking }) => `${ruleCode}:${isBlocking}`).sort());
     const without = await check();
     writeFileSync(path.join(versionDir, 'pyproject.toml'), HOSTILE);
     writeFileSync(path.join(versionDir, 'ruff.toml'), 'lint.ignore = ["F", "S"]\n');

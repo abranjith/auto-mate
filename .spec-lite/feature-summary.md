@@ -44,12 +44,14 @@ When a run settles, every file the script wrote — declared in `manifest.json` 
 
 ## Verification & Execution
 
-**FEAT-108 — Locked Python Runtime Execution** _(updated: 2026-09-26 by fix)_
+**FEAT-108 — Locked Python Runtime Execution** _(updated: 2026-12-30 by implement)_
 Source spec: [spec.md](features/FEAT-108-python_runtime_execution/spec.md)
 
 Auto-Mate ships two committed uv environments and pins CPython 3.14.6. It prepares them in the background or when requested, records resolved packages and a runtime fingerprint, exposes readiness through the local API and Settings, and retries failed preparations. A run awaits readiness before its approval gate, then uses a digest-checked launcher and the existing three-method `PythonRunner` seam. Script runs record the lock digest, output bytes, and any limit breach. Wall-clock and output caps apply on every platform; macOS/Linux also set hard address-space and file-size limits. Windows has no memory cap. These measures prevent dependency drift and bound some resource use; generated code still has this application's file and network access. The opt-in live suite exercises real uv and Python, and CI is configured for Windows, macOS, and Linux.
 
 The launcher emits an explicit limit marker when it enforces a memory or file-size cap. A script choosing exit code 93 or 94 without that marker is reported as an ordinary script failure.
+
+A failed real run settles with the code for its kind: a typed start failure or `RUN_START_FAILED`, `SCRIPT_LIMIT_EXCEEDED`, `SCRIPT_FAILED`, `RUN_MANIFEST_MISSING`, or `RUN_OUTPUT_MISSING` (a declared file is absent). Rows from before FEAT-114 keep `RUN_OUTPUT_MISSING`.
 
 **FEAT-107 — Independent Verification & Execution Gate** _(updated: 2026-09-27 by fix)_
 Source spec: [spec.md](features/FEAT-107-verification_execution_gate/spec.md)
@@ -67,6 +69,15 @@ A passing run parks at `awaiting_approval`. The gate shows reads, writes, checks
 ---
 
 ## Data Ingestion & Disclosure
+
+**FEAT-114 — Solid Baseline** _(updated: 2026-12-30 by implement)_
+Source spec: [spec.md](features/FEAT-114-solid_baseline/spec.md)
+
+Header detection tries three rules in order: distinct labels above a typed column; blank or repeated labels above a typed column; labels above an all-text table whose values differ from them (thresholds in `HEADER_EVIDENCE`). The last two add a `header_inferred` note. No header, or a header inferred over all-text columns, is a required question with one shared key kind; an inferred header over a typed column is a listed default. A column without a heading has `originalName: ''` under a header row, is written blank in fixtures, and shows **(no heading in the file)**. Columns written with a decimal comma stay `string` and get a `decimal_comma_numbers` note, whose `formats` says whether a thousands reading also fits; it appears in the file panel, under **Things to know** in the review, in the disclosure text, in comma-style fixture values, and as a rule in the code contract. `findProfiledColumn` matches saved column names by profiled name, then position or first-row heading when header detection differs; compatibility, rules, repair, and `contract_inputs` all use it. Remembered answers stored as labels are read as option values.
+
+All text files are LF (`.gitattributes`, checked by `scripts/check-line-endings.mjs` in lint and test). `ci.yml` runs build, lint, typecheck, and tests on three systems and blocks critical dependency advisories; the live Python workflow also runs the hostile-config check against the real checkers.
+
+---
 
 **FEAT-112 — Typed Answers & Follow-up Questions** _(updated: 2026-09-28 by implement)_
 Source spec: [spec.md](features/FEAT-112-typed_answers_follow_up/spec.md)
@@ -118,12 +129,12 @@ The development server proxies WebSocket upgrades as well as REST requests. Canc
 
 ## AI Provider Integration
 
-**FEAT-102 — Pi Provider Interface & Configuration** _(updated: 2026-09-26 by fix)_
+**FEAT-102 — Pi Provider Interface & Configuration** _(updated: 2026-12-30 by implement)_
 Source spec: [spec.md](features/FEAT-102-pi_provider_interface/spec.md)
 
-The application reaches an AI coding agent only through `AgentProvider.open(options)`, whose session exposes `run(prompt)`, `subscribe(listener)`, `abort()`, and `close()` and emits a closed five-member event union (`tool_started`, `tool_finished`, `assistant_text`, `turn_finished`, `failed`). The Pi SDK (pinned at `@earendil-works/pi-coding-agent@0.87.1`) is confined to one adapter directory by an ESLint rule and a source-text scan; built-in tools are off by default and no ambient Pi settings, extensions, skills, prompts, themes, or context files reach a session. Provider and model selection lives in `~/.automate/config/agent.json`, credentials in `~/.automate/pi/`, and session logs in `~/.automate/agent-sessions/<executionId>/`. Mid-run provider failures surface as a `failed` event with `outcome: 'failed'` rather than a rejection; startup problems are typed `AGENT_*` errors and never a degraded client.
+The application reaches an AI coding agent only through `AgentProvider.open(options)`, whose session exposes `run(prompt)`, `subscribe(listener)`, `abort()`, and `close()` and emits a closed five-member event union (`tool_started`, `tool_finished`, `assistant_text`, `turn_finished`, `failed`). The Pi SDK (pinned at `@earendil-works/pi-coding-agent@1.12.0`) is confined to one adapter directory by an ESLint rule and a source-text scan; built-in tools are off by default and no ambient Pi settings, extensions, skills, prompts, themes, or context files reach a session. Provider and model selection lives in `~/.automate/config/agent.json`, credentials in `~/.automate/pi/`, and session logs in `~/.automate/agent-sessions/<executionId>/`. Mid-run provider failures surface as a `failed` event with `outcome: 'failed'` rather than a rejection; startup problems are typed `AGENT_*` errors and never a degraded client.
 
-An abort before `run()` is remembered, and `run()` returns `aborted` without sending a provider prompt. The sanitizer also exact-matches the selected provider's key when it came from a supported environment variable.
+An abort before `run()` is remembered, and `run()` returns `aborted` without sending a provider prompt. The sanitizer also exact-matches the selected provider's key when it came from a supported environment variable. Pi's cache warming and analytics are off, each runtime is disposed when its session or probe ends, a stored credential that does not resolve reads as `unavailable`, and providers without a model are left out. `sdk-contract.test.ts` checks the real SDK without network.
 
 **FEAT-102 — Agent Settings Page & API** _(updated: 2026-09-22 by implement)_
 Source spec: [spec.md](features/FEAT-102-pi_provider_interface/spec.md)

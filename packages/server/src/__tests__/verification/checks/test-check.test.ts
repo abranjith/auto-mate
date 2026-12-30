@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { PythonRunResult } from '@automate/core';
+import { PythonRuntimeUnavailableError, type PythonRunResult } from '@automate/core';
 import { FakePythonRunner, type FakePythonRun } from '../../../execution/testing/fake-python-runner';
 import { runTestCheck } from '../../../verification/checks/test-check';
 import { capHeadTail } from '../../../execution/output-cap';
@@ -76,6 +76,13 @@ describe('independent test re-run', () => {
     const outcome = await runTestCheck({ runner, executionId: 7, versionDir: root, fixtures: { directory: verifyDir, files: [] }, verifyDir, signal: new AbortController().signal });
     expect(outcome.status).toBe('errored');
     expect(outcome.summary).not.toMatch(/ENOENT/);
+  });
+  it('settles with a plain sentence, not the install hint, when uv has gone missing', async () => {
+    const verifyDir = path.join(root, 'verify');
+    const runner = new FakePythonRunner([{ onRun: () => { throw new PythonRuntimeUnavailableError('uv', 'winget install uv'); } }]);
+    const outcome = await runTestCheck({ runner, executionId: 7, versionDir: root, fixtures: { directory: verifyDir, files: [] }, verifyDir, signal: new AbortController().signal });
+    expect(outcome).toMatchObject({ status: 'errored', summary: expect.stringMatching(/^The test re-run could not start/) as string });
+    expect(existsSync(path.join(verifyDir, 'output'))).toBe(false);
   });
   it('points both directories inside the run, never at the uploads directory, and discards the scratch output', async () => {
     const { run, runner, verifyDir } = request([{ onRun: (req) => writeFileSync(path.join(req.env.AUTOMATE_OUTPUT_DIR!, 'manifest.json'), '{}'), result: { stdout: '1 passed in 0.1s' } }]);

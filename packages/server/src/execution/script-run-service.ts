@@ -48,7 +48,6 @@ import {
   SCRIPT_RUN_TIMEOUT_MS,
   computeVersionDigest,
   describeLimitBreach,
-  formatDurationMs,
   parseOutputManifest,
   reconcileOutputs,
   shortDigest,
@@ -104,8 +103,14 @@ export interface ScriptRunServiceDependencies {
 /** The directories one run uses. */
 interface RunDirs { readonly root: string; readonly input: string; readonly output: string }
 
-/** How a settled process maps to a run status and, for anything but success, a sentence a non-programmer can act on. */
-interface Verdict { readonly status: SettleRun['status']; readonly message: string | null }
+/** Why a run did not succeed: a stable code, and a sentence a non-programmer can act on. */
+interface RunFailure { readonly code: string; readonly message: string }
+/** How a settled process maps to a run status. Success and a person's own stop have no failure. */
+interface Verdict { readonly status: SettleRun['status']; readonly failure: RunFailure | null }
+/** The process never ran. `code` is the typed cause when there is one. */
+interface StartFailure { readonly startFailureCode: string }
+
+const NOT_STARTED = 'The script could not be started: uv or Python is not available, or the Python environment is not prepared.'
 
 const sha = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
 
@@ -151,8 +156,8 @@ export class ScriptRunService {
       return undefined;
     }
     const versionDir = this.deps.project(version.id);
-    const result = await this.spawn(executionId, version, versionDir, dirs, signal);
-    return this.settle(executionId, execution.taskId, row, result, dirs, runtimeLockDigest, signal);
+    const spawned = await this.spawn(executionId, version, versionDir, dirs, signal);
+    return this.settle(executionId, execution.taskId, row, spawned, dirs, runtimeLockDigest, signal);
   }
 
   /** `GET /api/executions/:id/run`. Names outputs by filename only; never a location. */
@@ -186,32 +191,34 @@ export class ScriptRunService {
     return row;
   }
 
-  private async spawn(executionId: number, version: CodeVersionWithFiles, versionDir: string, dirs: RunDirs, signal: AbortSignal): Promise<PythonRunResult | null> {
+  private async spawn(executionId: number, version: CodeVersionWithFiles, versionDir: string, dirs: RunDirs, signal: AbortSignal): Promise<PythonRunResult | StartFailure> {
     try {
       return await this.deps.runner.run({ executionId, workingDir: versionDir, args: [version.entrypoint], env: { AUTOMATE_INPUT_DIR: dirs.input, AUTOMATE_OUTPUT_DIR: dirs.output, ...executionAsOfEnvironment(this.deps.executions.getById(executionId)!) }, timeoutMs: this.deps.timeoutMs ?? SCRIPT_RUN_TIMEOUT_MS, signal });
     } catch (cause) {
-      this.deps.logger.warn({ executionId, code: cause instanceof AutoMateError ? cause.code : 'SPAWN_FAILED' }, 'script run could not start');
-      return null;
+      const startFailureCode = cause instanceof AutoMateError ? cause.code : ERROR_CODES.RUN_START_FAILED;
+      this.deps.logger.warn({ executionId, code: startFailureCode }, 'script run could not start');
+      return { startFailureCode };
     }
   }
 
   /** Capture, reconcile, register, record, announce, and move the execution. */
-  private async settle(executionId: number, taskId: number, row: ScriptRunRow, result: PythonRunResult | null, dirs: RunDirs, runtimeLockDigest: string | null, signal: AbortSignal): Promise<ScriptRunRow> {
+  private async settle(executionId: number, taskId: number, row: ScriptRunRow, spawned: PythonRunResult | StartFailure, dirs: RunDirs, runtimeLockDigest: string | null, signal: AbortSignal): Promise<ScriptRunRow> {
+    const result = 'startFailureCode' in spawned ? null : spawned;
     const limit = this.deps.maxOutputBytes ?? MAX_RUN_OUTPUT_BYTES;
     const stdout = capHeadTail(result?.stdout ?? '', limit);
     const stderr = capHeadTail(result?.stderr ?? '', limit);
     const outputs = inspectOutputs(dirs.output);
     const usage = inspectOutput(dirs.output, { maxFileBytes: 0, maxTotalBytes: 0, maxFiles: 0 });
-    const verdict = this.verdict(result, outputs);
+    const verdict = this.verdict(spawned, outputs);
     const breach = this.breach(result);
     const registration = result ? await this.register({ scriptRunId: row.id, executionId, taskId, outputDir: dirs.output, manifestJson: outputs.manifestJson }, outputs, signal) : null;
     const settled = this.deps.scriptRuns.settle(row.id, { status: verdict.status, exitCode: result?.exitCode ?? null, stdout: result ? stdout.text : null, stderr: result ? stderr.text : null, outputTruncated: stdout.truncated || stderr.truncated || (result?.droppedBytes ?? 0) > 0, manifestPresent: result ? outputs.manifestPresent : null, manifestJson: outputs.manifestJson, declaredOutputCount: outputs.declared, producedOutputCount: result ? outputs.produced : null, outputByteCount: usage.bytes, limitBreached: breach, runtimeLockDigest, durationMs: result?.durationMs ?? Math.max(0, Date.now() - row.startedAt.getTime()), artifactCount: registration?.artifacts.length ?? null, unregisteredOutputCount: registration?.unregisteredOutputCount ?? null });
     this.deps.publish(executionId, { type: 'run_finished', scriptRunId: settled.id, status: verdict.status, exitCode: settled.exitCode, durationMs: settled.durationMs ?? 0, declaredOutputCount: settled.declaredOutputCount, producedOutputCount: settled.producedOutputCount, outputTruncated: settled.outputTruncated, at: new Date().toISOString() });
     if (registration) this.deps.publish(executionId, { type: 'artifacts_registered', scriptRunId: settled.id, artifactCount: registration.artifacts.length, undeclaredCount: registration.undeclaredCount, unregisteredOutputCount: registration.unregisteredOutputCount, totalBytes: registration.totalBytes, at: new Date().toISOString() });
-    this.deps.logger.info({ executionId, status: verdict.status, exitCode: settled.exitCode, durationMs: settled.durationMs, declared: settled.declaredOutputCount, produced: settled.producedOutputCount }, 'script run settled');
+    this.deps.logger.info({ executionId, status: verdict.status, code: verdict.failure?.code ?? null, exitCode: settled.exitCode, durationMs: settled.durationMs, declared: settled.declaredOutputCount, produced: settled.producedOutputCount }, 'script run settled');
     if (verdict.status === 'succeeded') this.deps.state.move(executionId, 'awaiting_review');
-    else if (verdict.status === 'aborted') this.deps.state.settle(executionId, 'aborted');
-    else this.deps.state.settle(executionId, 'failed', { code: breach ? ERROR_CODES.SCRIPT_LIMIT_EXCEEDED : ERROR_CODES.RUN_OUTPUT_MISSING, message: breach ? describeLimitBreach(breach) : verdict.message! });
+    else if (!verdict.failure) this.deps.state.settle(executionId, 'aborted');
+    else this.deps.state.settle(executionId, 'failed', verdict.failure);
     return settled;
   }
 
@@ -231,16 +238,17 @@ export class ScriptRunService {
     }
   }
 
-  private verdict(result: PythonRunResult | null, outputs: OutputInspection): Verdict {
-    const timeout = this.deps.timeoutMs ?? SCRIPT_RUN_TIMEOUT_MS;
-    if (!result) return { status: 'errored', message: 'The script could not be started: uv or Python is not available, or the Python environment is not prepared.' };
-    if (result.outcome === 'aborted') return { status: 'aborted', message: null };
-    if (result.outcome === 'timed_out') return { status: 'timed_out', message: `The script ran longer than ${formatDurationMs(timeout)} and was stopped. Nothing it produced has been kept as a result.` };
-    if (this.breach(result)) return { status: 'failed', message: describeLimitBreach(this.breach(result)!) };
-    if (result.exitCode !== 0) return { status: 'failed', message: `The script stopped with an error (exit code ${result.exitCode ?? 'unknown'}) before it finished. Its output is shown below.` };
-    if (!outputs.manifestPresent) return { status: 'failed', message: 'The script finished but did not say what it produced.' };
-    if (outputs.missing > 0) return { status: 'failed', message: `The script said it would produce ${outputs.declared} file${outputs.declared === 1 ? '' : 's'}, but ${outputs.missing} of them ${outputs.missing === 1 ? 'was' : 'were'} not written.` };
-    return { status: 'succeeded', message: null };
+  /** Name the outcome and, when it is not a success, which kind of failure it was. */
+  private verdict(result: PythonRunResult | StartFailure, outputs: OutputInspection): Verdict {
+    const failed = (code: string, message: string, status: Verdict['status'] = 'failed'): Verdict => ({ status, failure: { code, message } });
+    if ('startFailureCode' in result) return failed(result.startFailureCode, NOT_STARTED, 'errored');
+    if (result.outcome === 'aborted') return { status: 'aborted', failure: null };
+    const breach = this.breach(result);
+    if (breach) return failed(ERROR_CODES.SCRIPT_LIMIT_EXCEEDED, describeLimitBreach(breach), result.outcome === 'timed_out' ? 'timed_out' : 'failed');
+    if (result.exitCode !== 0) return failed(ERROR_CODES.SCRIPT_FAILED, `The script stopped with an error (exit code ${result.exitCode ?? 'unknown'}) before it finished. Its output is shown below.`);
+    if (!outputs.manifestPresent) return failed(ERROR_CODES.RUN_MANIFEST_MISSING, 'The script finished but did not say what it produced.');
+    if (outputs.missing > 0) return failed(ERROR_CODES.RUN_OUTPUT_MISSING, `The script said it would produce ${outputs.declared} file${outputs.declared === 1 ? '' : 's'}, but ${outputs.missing} of them ${outputs.missing === 1 ? 'was' : 'were'} not written.`);
+    return { status: 'succeeded', failure: null };
   }
 
   private breach(result: PythonRunResult | null): LimitBreach | null {

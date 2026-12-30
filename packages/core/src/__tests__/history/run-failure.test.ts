@@ -34,4 +34,11 @@ describe('describeRunFailure', () => {
     expect(describeRunFailure(base).detail).toBe('It stopped.');
     for (const status of ['aborted', 'rejected', 'failed'] as const) expect(describeRunFailure({ ...base, status }).headline).not.toMatch(/[A-Z]+_[A-Z_]+/);
   });
+  it.each(['RUN_OUTPUT_MISSING', 'SCRIPT_FAILED'])('reads a non-zero exit as a script error whether the row says %s or not', (errorCode) => {
+    const run = { ...script, status: 'failed' as const, exitCode: 3, limitBreached: null };
+    const result = describeRunFailure({ ...base, errorCode, scriptRun: run });
+    const uncoded = describeRunFailure({ ...base, scriptRun: run });
+    expect(result).toEqual({ ...uncoded, technical: { ...uncoded.technical, code: errorCode } });
+    expect(result.headline).not.toBe(describeRunFailure({ ...base, errorCode, scriptRun: { ...run, exitCode: 0 } }).headline);
+  });
 });

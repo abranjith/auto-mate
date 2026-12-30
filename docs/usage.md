@@ -381,13 +381,15 @@ Check, approval, run, and review errors include:
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `VERIFICATION_BLOCKED`     | A check blocked the run; the message is the verdict. Retry with guidance.                                                  |
 | `VERIFICATION_NOT_FOUND`   | The run has not been checked yet. Wait for **Checking the code…** to finish.                                               |
-| `VERIFICATION_STALE`       | The earlier check no longer covers this code and runtime; it is being checked again.                                       |
 | `CHECKER_UNAVAILABLE`      | `uv` is missing or `ruff`/`bandit` could not be prepared. Follow the message; the first preparation needs network access.  |
 | `EXECUTION_NOT_APPROVED`   | The run is not waiting for approval; the message names its state. Refresh the task.                                        |
 | `APPROVAL_INTENT_MISMATCH` | The page is out of date. Reload and review the panel again.                                                                |
 | `APPROVAL_STALE`           | The code or Python environment changed after you approved; no script started. Retry with guidance or start the task again. |
 | `INPUT_COPY_MISMATCH`      | The copy of your file did not match the upload; no script started. Upload the file again and start a new task.             |
-| `RUN_OUTPUT_MISSING`       | The script failed, timed out, could not start, or did not write what it declared. Read the message and output, then retry. |
+| `SCRIPT_FAILED`            | The script stopped with an error. Read its output, then retry with guidance.                                               |
+| `RUN_START_FAILED`         | The script could not be started. Check **Settings → Python runtime**, then retry.                                          |
+| `RUN_MANIFEST_MISSING`     | The script finished without saying what it produced. Retry with guidance that names the output you want.                   |
+| `RUN_OUTPUT_MISSING`       | The script did not write every file it declared. Read the message and output, then retry.                                  |
 | `RUN_NOT_FOUND`            | The script has not been started for this run.                                                                              |
 | `REVIEW_NOT_PENDING`       | No result is waiting for your review; the message names the run's state.                                                   |
 
@@ -537,7 +539,11 @@ Question and answer text is persisted for replay but must not be written to appl
 - **`CHECKER_UNAVAILABLE`, or `lint`/`security` shown as not run:** Install `uv` (Auto-Mate never installs it) and make sure the first check pass has network access to download `ruff` and `bandit` into `~/.automate/verify-env/`.
 - **Run it stays disabled:** Tick the advisory-findings confirmation box.
 - **The run stops at a limit:** Read the outcome in **Result** and the [runtime limits](#understand-and-change-runtime-limits), adjust the applicable setting before restarting if appropriate, then retry. A long-running script can be given more time with `AUTOMATE_SCRIPT_RUN_TIMEOUT_MS`. Exit codes 93 and 94 alone are ordinary script failures; Auto-Mate reports a memory or output breach only when the launcher also leaves its matching limit marker.
-- **The run fails with `RUN_OUTPUT_MISSING`:** Read the sentence and **Show the script's output**, then retry with guidance.
+- **The run fails with `SCRIPT_FAILED`:** The script hit an error on your real file. Read **Show the script's output**, then retry with guidance about what is different in the file.
+- **The run fails with `RUN_MANIFEST_MISSING` or `RUN_OUTPUT_MISSING`:** The script finished but did not report, or did not write, everything it should. Retry with guidance that names the output files you want.
+- **The run fails with `RUN_START_FAILED` or `PYTHON_RUNTIME_UNAVAILABLE` after Run it:** The script never started. Install `uv` if it is missing, prepare the environment under **Settings → Python runtime**, then retry.
+- **The columns are named `column_1`, `column_2`:** No header row was found. Answer the heading question in the review, or say in your task description that the first row holds headings.
+- **Amounts such as `3,50` are shown as text:** They are kept as written and the AI is told how to convert them. If a value like `1,234` could be read two ways, say in your task description which one is right.
 - **A retry reports that the approval no longer matches:** The provider, model, or file description changed. Start the task again from **New task** and approve the new review.
 
 ## Current limitations

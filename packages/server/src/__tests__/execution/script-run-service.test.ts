@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Writable } from 'node:stream';
 import pino from 'pino';
-import { describeLimitBreach } from '@automate/core';
+import { PythonRuntimeUnavailableError, RuntimePrepareFailedError, describeLimitBreach } from '@automate/core';
 import type { FakePythonRun } from '../../execution/testing/fake-python-runner';
 import { ScriptRunService } from '../../execution/script-run-service';
 import { sha256File } from '../../execution/input-stager';
@@ -35,6 +35,7 @@ async function approveAndRun(h: VerificationHarness) {
   await h.approve();
   return h.scriptRun.run(h.execution.id, new AbortController().signal);
 }
+const NOT_STARTED = 'The script could not be started: uv or Python is not available, or the Python environment is not prepared.';
 const count = (h: VerificationHarness, table: string) => (h.store.connection.client.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
 const requests = (h: VerificationHarness) => (h.runner as unknown as { requests: { args: readonly string[]; env: Record<string, string> }[] }).requests;
 const uploadPath = (h: VerificationHarness) => path.join(h.store.root, ...h.upload!.filePath.split('/'));
@@ -54,17 +55,23 @@ describe('ScriptRunService', () => {
     expect(request.env.AUTOMATE_OUTPUT_DIR).toBe(path.join(h.store.paths.runsDir, String(h.execution.id), 'output'));
   });
 
-  it.each([
-    ['a zero exit with no manifest', { result: { exitCode: 0, outcome: 'passed' } } as FakePythonRun, 'failed', 'The script finished but did not say what it produced.'],
-    ['a manifest declaring a file that is not on disk', producing(['a.csv', 'b.csv'], ['a.csv']), 'failed', 'The script said it would produce 2 files, but 1 of them was not written.'],
-    ['a non-zero exit', { result: { exitCode: 3, outcome: 'errored', stderr: 'Traceback…' } } as FakePythonRun, 'failed', 'The script stopped with an error (exit code 3) before it finished. Its output is shown below.'],
-    ['an unmarked reserved exit', { result: { exitCode: 93, outcome: 'failed', stderr: 'script chose 93' } } as FakePythonRun, 'failed', 'The script stopped with an error (exit code 93) before it finished. Its output is shown below.'],
-    ['a timeout', { result: { exitCode: null, outcome: 'timed_out' } } as FakePythonRun, 'timed_out', 'The script ran longer than 15 minutes and was stopped. Nothing it produced has been kept as a result.'],
-  ])('settles %s with a message a non-programmer can act on', async (_name, run, status, message) => {
+  it.each<[string, FakePythonRun, string, string, string]>([
+    ['a zero exit with no manifest', { result: { exitCode: 0, outcome: 'passed' } } as FakePythonRun, 'failed', 'RUN_MANIFEST_MISSING', 'The script finished but did not say what it produced.'],
+    ['a zero exit with an unreadable manifest', { onRun: (request) => writeFileSync(path.join(request.env.AUTOMATE_OUTPUT_DIR!, 'manifest.json'), '{not json'), result: { exitCode: 0, outcome: 'passed' } }, 'failed', 'RUN_MANIFEST_MISSING', 'The script finished but did not say what it produced.'],
+    ['a manifest declaring a file that is not on disk', producing(['a.csv', 'b.csv'], ['a.csv']), 'failed', 'RUN_OUTPUT_MISSING', 'The script said it would produce 2 files, but 1 of them was not written.'],
+    ['a non-zero exit', { result: { exitCode: 3, outcome: 'errored', stderr: 'Traceback…' } } as FakePythonRun, 'failed', 'SCRIPT_FAILED', 'The script stopped with an error (exit code 3) before it finished. Its output is shown below.'],
+    ['an unmarked reserved exit', { result: { exitCode: 93, outcome: 'failed', stderr: 'script chose 93' } } as FakePythonRun, 'failed', 'SCRIPT_FAILED', 'The script stopped with an error (exit code 93) before it finished. Its output is shown below.'],
+    ['a script killed by a signal', { result: { exitCode: null, outcome: 'errored' } }, 'failed', 'SCRIPT_FAILED', 'The script stopped with an error (exit code unknown) before it finished. Its output is shown below.'],
+    ['a memory limit', { result: { exitCode: 93, outcome: 'failed', limitBreached: 'memory' } }, 'failed', 'SCRIPT_LIMIT_EXCEEDED', describeLimitBreach('memory')],
+    ['a missing uv', { onRun: () => { throw new PythonRuntimeUnavailableError('uv', 'install it'); } }, 'errored', 'PYTHON_RUNTIME_UNAVAILABLE', NOT_STARTED],
+    ['a failed preparation', { onRun: () => { throw new RuntimePrepareFailedError('package synchronization'); } }, 'errored', 'RUNTIME_PREPARE_FAILED', NOT_STARTED],
+    ['any other start failure', { onRun: () => { throw new Error('EACCES C:/secret'); } }, 'errored', 'RUN_START_FAILED', NOT_STARTED],
+    ['a timeout', { result: { exitCode: null, outcome: 'timed_out' } } as FakePythonRun, 'timed_out', 'SCRIPT_LIMIT_EXCEEDED', 'This script ran for 15 minutes without finishing and was stopped.'],
+  ])('settles %s with its own code and a message a non-programmer can act on', async (_name, run, status, code, message) => {
     const h = await atGate(run);
     const row = await approveAndRun(h);
     expect(row?.status).toBe(status);
-    expect(h.repos.executions.getById(h.execution.id)).toMatchObject({ status: 'failed', errorCode: status === 'timed_out' ? 'SCRIPT_LIMIT_EXCEEDED' : 'RUN_OUTPUT_MISSING', errorMessage: status === 'timed_out' ? 'This script ran for 15 minutes without finishing and was stopped.' : message });
+    expect(h.repos.executions.getById(h.execution.id)).toMatchObject({ status: 'failed', errorCode: code, errorMessage: message });
   });
 
   it('stores the exit code of a failing run', async () => {
@@ -79,7 +86,7 @@ describe('ScriptRunService', () => {
     for (let spin = 0; spin < 100 && requests(h).length < 3; spin += 1) await new Promise((resolve) => setTimeout(resolve, 5));
     await h.registry.abort(h.execution.id);
     expect(h.repos.scriptRuns.getByExecution(h.execution.id)).toMatchObject({ status: 'aborted' });
-    expect(h.repos.executions.getById(h.execution.id)?.status).toBe('aborted');
+    expect(h.repos.executions.getById(h.execution.id)).toMatchObject({ status: 'aborted', errorCode: null });
   });
 
   it('persists an output limit separately from a user abort', async () => {

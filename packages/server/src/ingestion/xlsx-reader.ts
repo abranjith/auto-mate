@@ -36,6 +36,7 @@ import {
   ParseFailedError,
   WorkbookTooLargeError,
   findSheetHeader,
+  type HeaderBasis,
   type CellValue,
   type ProfileNote,
   type SourceFacts,
@@ -63,6 +64,8 @@ export interface XlsxSheet {
   readonly hidden: boolean;
   readonly header: CellValue[] | null;
   readonly headerRowIndex: number | null;
+  /** Which rule found the header, or null when there is none. */
+  readonly headerBasis: HeaderBasis | null;
   readonly leadingRowsSkipped: number;
   readonly expectedWidth: number;
   /** Data rows after the header, re-based to the table's first column. */
@@ -391,6 +394,7 @@ async function prepareSheet(sheet: ExcelSheet, position: number, context: Workbo
     hidden: sheet.state === 'hidden' || sheet.state === 'veryHidden',
     header,
     headerRowIndex: scan.headerRowIndex,
+    headerBasis: scan.basis,
     leadingRowsSkipped: scan.leadingRowsSkipped,
     expectedWidth: Math.max(header?.length ?? 0, ...buffered.map((row) => populatedWidth(row, scan.columnOffset))),
     rows: rebased(buffered, source, scan.columnOffset, context.translate),

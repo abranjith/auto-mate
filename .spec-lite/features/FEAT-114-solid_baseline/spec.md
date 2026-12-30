@@ -46,6 +46,13 @@ This feature delivers none of the plan's Key Journeys, so it adds no E2E test.
 | Pi coding agent | **User, 2026-12-30 (plan P09):** move to the latest version. Auto-Mate does not take over provider logic from Pi: this task changes only the adapter and the settings that keep Pi quiet and its spending visible. |
 | Failure codes | New codes only for new rows. `execution.error_code` is free text, so old rows keep `RUN_OUTPUT_MISSING` and still display. |
 
+### Recorded during implementation (2026-12-30)
+
+- **Versions shipped:** `@earendil-works/pi-coding-agent` 1.12.0 (the latest stable that day, past the quarantine, so the table in TASK-011 needs no further rows), `vite` 8.4.6, `concurrently` 10.1.0, `cross-spawn` override 7.1.2.
+- **Advisories:** 29 (0 critical, 15 high, 14 moderate). Some were published during the day.
+- **Found while testing:** saved rules can hold an option's label instead of its value (since FEAT-112), which made such tasks incompatible. `optionValueOf` in `reuse/rules.ts` reads both.
+- **Hostile-config proof:** the test now writes the checker configuration itself, because a freshly synced `verify-env/` does not contain it.
+
 ### Open item for the user
 
 - **O1: Permission to push.** TASK-003 is proven only by real workflow runs, which need a pushed branch.
@@ -378,16 +385,16 @@ Unchanged for this adapter: `createAgentSession`, `ModelRuntime.create`, `getMod
 
 ## 8. State Tracking
 
-- [ ] TASK-001: A fresh checkout passes on every platform
-- [ ] TASK-002: The live Python suite tests what the app does
-- [ ] TASK-010: No critical dependency advisory remains
-- [ ] TASK-011: Auto-Mate runs on the latest Pi coding agent
-- [ ] TASK-003: Every pull request is proven on three systems
-- [ ] TASK-004: A blank heading means the same thing everywhere
-- [ ] TASK-005: Header rows are found in ordinary tables
-- [ ] TASK-006: Saved tasks survive the new column names
-- [ ] TASK-007: Decimal commas are reported, not guessed
-- [ ] TASK-008: A failed run says which kind of failure it was
-- [ ] TASK-009: The backlog and memory match the product
+- [x] TASK-001: A fresh checkout passes on every platform
+- [x] TASK-002: The live Python suite tests what the app does
+- [x] TASK-010: No critical dependency advisory remains
+- [/] TASK-011: Auto-Mate runs on the latest Pi coding agent _(live run with the user's credential not done)_
+- [/] TASK-003: Every pull request is proven on three systems _(no workflow run yet; needs a push (O1))_
+- [x] TASK-004: A blank heading means the same thing everywhere
+- [x] TASK-005: Header rows are found in ordinary tables
+- [x] TASK-006: Saved tasks survive the new column names
+- [/] TASK-007: Decimal commas are reported, not guessed _(live AI total not run)_
+- [x] TASK-008: A failed run says which kind of failure it was
+- [/] TASK-009: The backlog and memory match the product _(memory replacements and workflow URLs outstanding)_
 
 Legend: [ ] Not started | [/] In progress | [x] Completed

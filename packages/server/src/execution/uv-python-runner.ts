@@ -2,7 +2,8 @@
 // script's network or file access. The absolute launcher path and
 // PYTHONSAFEPATH stop accidental launcher substitution, not hostile code.
 import path from 'node:path';
-import { NonPythonEntrypointError, RuntimeNotPreparedError, SCRIPT_MAX_OUTPUT_FILE_BYTES, SCRIPT_MAX_OUTPUT_TOTAL_BYTES, SCRIPT_MAX_OUTPUT_FILES, SCRIPT_MEMORY_LIMIT_BYTES, describeLimitBreach, type PythonRunRequest, type PythonRunResult, type PythonRunner, type PythonRuntimeInfo } from '@automate/core';
+import { NonPythonEntrypointError, PythonRuntimeUnavailableError, RuntimeNotPreparedError, SCRIPT_MAX_OUTPUT_FILE_BYTES, SCRIPT_MAX_OUTPUT_TOTAL_BYTES, SCRIPT_MAX_OUTPUT_FILES, SCRIPT_MEMORY_LIMIT_BYTES, describeLimitBreach, type PythonRunRequest, type PythonRunResult, type PythonRunner, type PythonRuntimeInfo } from '@automate/core';
+import { uvInstallHint } from '../preflight/doctor';
 import { LOCKED_COMMANDS, PINNED_PYTHON_VERSION, uvCommand } from './dependency-policy';
 import { verifyLauncher } from './launcher-deploy';
 import { ProcessRunner, type ProcessResult } from './process-runner';
@@ -56,13 +57,17 @@ export class UvPythonRunner implements PythonRunner {
     await this.options.provisioner.ensureRuntime('script', signal);
   }
 
-  /** Run one application-selected Python invocation with bounded output and tree cancellation. */
+  /**
+   * Run one application-selected Python invocation with bounded output and tree cancellation.
+   * @throws PythonRuntimeUnavailableError when uv itself could not be started, which is not a result of the script.
+   */
   async run(request: PythonRunRequest): Promise<PythonRunResult> {
     const result = await this.processes.run({
       command: uvCommand(this.platform()), args: this.arguments(request.args),
       cwd: request.workingDir, env: this.childEnv(request.env), timeoutMs: request.timeoutMs, signal: request.signal,
       ...(request.args[0]?.endsWith('.py') && request.env.AUTOMATE_OUTPUT_DIR ? { outputWatch: { dir: request.env.AUTOMATE_OUTPUT_DIR, limits: { maxFileBytes: this.options.maxOutputFileBytes ?? SCRIPT_MAX_OUTPUT_FILE_BYTES, maxTotalBytes: this.options.maxOutputTotalBytes ?? SCRIPT_MAX_OUTPUT_TOTAL_BYTES, maxFiles: this.options.maxOutputFiles ?? SCRIPT_MAX_OUTPUT_FILES, ...(this.options.outputWatchIntervalMs ? { intervalMs: this.options.outputWatchIntervalMs } : {}) } } } : {}),
     });
+    if (result.spawnError && !result.aborted) throw new PythonRuntimeUnavailableError('uv', uvInstallHint(this.platform()));
     const marker = result.stderr.match(LAUNCH_LIMIT_MARKER);
     const launcherBreach = (result.exitCode === 93 && marker?.[1] === 'memory') || (result.exitCode === 94 && marker?.[1] === 'output_bytes') ? marker[1] as 'memory' | 'output_bytes' : null;
     const limitBreached = result.limitBreached ?? launcherBreach;

@@ -6,10 +6,17 @@ on:
       - '.github/workflows/live-python-runtime.yml'
       - 'packages/server/runtime/**'
       - 'packages/server/src/execution/**'
+      - 'packages/server/src/artifacts/**'
+      - 'packages/server/src/db/repositories/**'
+      - 'packages/server/src/verification/checks/**'
       - 'packages/server/src/__tests__/live-runtime.test.ts'
       - 'packages/core/src/execution/**'
       - 'pnpm-lock.yaml'
+      - '.gitattributes'
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   live-runtime:
@@ -20,17 +27,24 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11.5.2
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: '24.15.0'
           cache: pnpm
-      - uses: astral-sh/setup-uv@v10.0.0
+      - uses: astral-sh/setup-uv@v10.4.2
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @automate/core build
       - run: pnpm --filter @automate/server test live-runtime
         env:
           AUTOMATE_LIVE_PYTHON: '1'
+      # The same locked command the application runs, on a copy, so the checkout stays clean.
+      - name: Prepare the checker environment
+        shell: bash
+        run: |
+          cp -R packages/server/runtime/verify-env "$RUNNER_TEMP/verify-env"
+          uv sync --locked --project "$RUNNER_TEMP/verify-env"
+      - name: Real ruff and bandit ignore hostile configuration
+        shell: bash
+        run: AUTOMATE_TEST_VERIFY_ENV="$RUNNER_TEMP/verify-env" pnpm --filter @automate/server test static-checks

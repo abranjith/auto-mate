@@ -26,6 +26,25 @@ const key = (profileIndex: number, target: string | number, kind: string) => `${
 const noteFor = (profile: TableProfile, code: ProfileNote['code'], column?: string) =>
   profile.notes.find((note) => note.code === code && (column === undefined || note.column === column));
 
+/** The 1-based row of the file that the header question is about. */
+function headerRowNumber(profile: TableProfile): number {
+  return (profile.headerRowIndex ?? noteFor(profile, 'leading_blank_rows_skipped')?.count ?? 0) + 1;
+}
+
+const headerOptions = (row: number): FindingOption[] => [option('data', `Row ${row} is data`), option('header', `Row ${row} is a header`)];
+
+/** An inferred header above text alone could be a data row, so it is asked about; a typed column beneath settles it. */
+const isUnsureHeader = (profile: TableProfile) => profile.columns.every(({ inferredType }) => inferredType === 'string' || inferredType === 'empty');
+
+/**
+ * The one header question, whichever way the detector leaned. Both directions share
+ * a key kind, so an answer saved with a task still applies when the lean changes.
+ */
+function headerFinding(profile: TableProfile, profileIndex: number, proposedDefault: 'data' | 'header'): Finding {
+  const row = headerRowNumber(profile);
+  return { findingKey: key(profileIndex, profile.sheetIndex, 'no_header_detected'), impact: 'meaning', question: `Does row ${row} contain data or column headings?`, rationale: 'Treating the first row as headings changes which values are analyzed.', options: headerOptions(row), proposedDefault, profileIndex, columnPosition: -1 };
+}
+
 function noteFinding(profile: TableProfile, profileIndex: number, note: ProfileNote): Finding | undefined {
   const target = note.column ?? profile.sheetIndex;
   const findingKey = key(profileIndex, target, note.code);
@@ -33,7 +52,8 @@ function noteFinding(profile: TableProfile, profileIndex: number, note: ProfileN
     const formats = note.formats?.slice(0, 2) ?? ['DD/MM', 'MM/DD'];
     return { findingKey, impact: 'meaning', question: `How should dates in ${note.column ?? 'this table'} be interpreted?`, rationale: 'Both day-first and month-first readings fit the sampled values.', options: formats.map((value) => option(value)), proposedDefault: formats[0] ?? 'DD/MM', profileIndex, columnPosition: profile.columns.findIndex((column) => column.name === note.column) };
   }
-  if (note.code === 'no_header_detected') return { findingKey, impact: 'meaning', question: 'Does row 1 contain data or column headings?', rationale: 'Treating the first row as headings changes which values are analyzed.', options: [option('data', 'Row 1 is data'), option('header', 'Row 1 is a header')], proposedDefault: 'data', profileIndex, columnPosition: -1 };
+  if (note.code === 'no_header_detected') return headerFinding(profile, profileIndex, 'data');
+  if (note.code === 'header_inferred') return isUnsureHeader(profile) ? headerFinding(profile, profileIndex, 'header') : undefined;
   if (note.code === 'ragged_rows') return { findingKey, impact: 'data_loss', question: 'How should rows with a different number of fields be handled?', rationale: 'Skipping those rows can remove data.', options: [option('keep'), option('skip')], proposedDefault: 'keep', profileIndex, columnPosition: -1 };
   if (note.code === 'merged_cells') return { findingKey, impact: 'meaning', question: 'Should processing continue despite merged cells?', rationale: 'Merged cells can change how values relate to columns.', options: [option('continue'), option('stop')], proposedDefault: 'continue', profileIndex, columnPosition: -1 };
   return undefined;
@@ -52,12 +72,21 @@ function cosmeticDefaults(profile: TableProfile, profileIndex: number): AppliedD
   if (profile.delimiter) defaults.push({ findingKey: key(profileIndex, profile.sheetIndex, 'delimiter'), label: 'Detected delimiter', value: profile.delimiter, demoted: false });
   if (profile.dialect?.quoteChar) defaults.push({ findingKey: key(profileIndex, profile.sheetIndex, 'quote'), label: 'Detected quote character', value: profile.dialect.quoteChar, demoted: false });
   for (const note of profile.notes) {
+    if (note.code === 'header_inferred' && !isUnsureHeader(profile)) defaults.push({ findingKey: key(profileIndex, profile.sheetIndex, note.code), label: `Used row ${headerRowNumber(profile)} as column headings`, value: 'header', options: headerOptions(headerRowNumber(profile)), demoted: false });
     if (note.code === 'duplicate_headers_renamed') defaults.push({ findingKey: key(profileIndex, profile.sheetIndex, note.code), label: 'Renamed duplicate headings', value: 'renamed', demoted: false });
     if (note.code === 'encoding_guessed') defaults.push({ findingKey: key(profileIndex, profile.sheetIndex, note.code), label: 'Detected encoding', value: note.formats?.[0] ?? 'detected', demoted: false });
     if (note.code === 'leading_blank_rows_skipped') defaults.push({ findingKey: key(profileIndex, profile.sheetIndex, note.code), label: 'Skipped leading blank rows', value: String(note.count ?? 0), demoted: false });
     if (note.code === 'blank_rows') defaults.push({ findingKey: key(profileIndex, profile.sheetIndex, note.code), label: 'Ignored blank rows', value: String(note.count ?? profile.blankRowCount), demoted: false });
   }
   return defaults;
+}
+
+/** Facts worth reading that need no decision. */
+function noteNotice(profile: TableProfile, profileIndex: number, note: ProfileNote): Notice | undefined {
+  if (note.code === 'row_cap_reached') return { findingKey: key(profileIndex, profile.sheetIndex, note.code), text: 'Statistics cover only the profiled portion of this table.' };
+  if (note.code !== 'decimal_comma_numbers') return undefined;
+  const either = note.formats?.includes('thousands') ? ' A value such as 1,234 could mean 1234 or 1.234.' : '';
+  return { findingKey: key(profileIndex, note.column ?? profile.sheetIndex, note.code), text: `Numbers in ${note.column ?? 'this table'} are written with a comma, as in 3,50. They are kept as text until converted.${either}` };
 }
 
 /**
@@ -76,7 +105,8 @@ export function classifyFindings(profiles: readonly TableProfile[], options: { r
     for (const note of profile.notes) {
       const finding = noteFinding(profile, profileIndex, note);
       if (finding) required.push(finding);
-      if (note.code === 'row_cap_reached') notices.push({ findingKey: key(profileIndex, profile.sheetIndex, note.code), text: 'Statistics cover only the profiled portion of this table.' });
+      const notice = noteNotice(profile, profileIndex, note);
+      if (notice) notices.push(notice);
     }
     if (!profile.rowCountExact && !noteFor(profile, 'row_cap_reached')) notices.push({ findingKey: key(profileIndex, profile.sheetIndex, 'row_count_inexact'), text: 'The row count is a lower bound because profiling stopped at its limit.' });
     profile.columns.forEach((_column, columnIndex) => { const finding = mixedFinding(profile, profileIndex, columnIndex); if (finding) required.push(finding); });

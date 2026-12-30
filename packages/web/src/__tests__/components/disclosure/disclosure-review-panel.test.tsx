@@ -26,6 +26,18 @@ describe('DisclosureReviewPanel', () => {
     expect(screen.getByText(/drop_top_values was omitted/)).toBeTruthy();
   });
 
+  it('shows notices as text under their own heading, and no heading when there are none', () => {
+    const show = (notices: DisclosurePreviewResponse['notices']) => render(<DisclosureReviewPanel preview={{ ...preview, notices }} pending={false} onApprove={vi.fn()} onRefresh={vi.fn()} onCancel={vi.fn()} />);
+    const { container } = show([{ findingKey: '0:a:decimal_comma_numbers', text: 'Numbers in <b>a</b> are written with a comma, as in 3,50.' }, { findingKey: '0:0:row_cap_reached', text: 'Statistics cover only the profiled portion of this table.' }]);
+    expect(screen.getByRole('heading', { name: 'Things to know' })).toBeTruthy();
+    expect(screen.getByText('Numbers in <b>a</b> are written with a comma, as in 3,50.')).toBeTruthy();
+    expect(screen.getByText('Statistics cover only the profiled portion of this table.')).toBeTruthy();
+    expect(container.querySelector('b')).toBeNull();
+    cleanup();
+    show([]);
+    expect(screen.queryByRole('heading', { name: 'Things to know' })).toBeNull();
+  });
+
   it('returns an edited applied default with approval', async () => {
     const user = userEvent.setup();
     const approve = vi.fn();

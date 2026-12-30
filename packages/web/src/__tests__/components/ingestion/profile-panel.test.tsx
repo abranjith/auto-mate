@@ -73,6 +73,29 @@ describe('ProfilePanel', () => {
     expect(screen.getByText('decimal · mixed (99.9% fit)')).toBeTruthy();
   });
 
+  it('says when a column has no heading in the file, blank or only spaces', () => {
+    const columns = [column({ name: 'column_1', originalName: '' }), column({ position: 1, name: 'column_2', originalName: '  ' }), column({ position: 2, name: 'city', originalName: ' city' })];
+    render(<ProfilePanel upload={uploadResponse([table({ columns, sampleRows: [['1', '2', '3']] })])} />);
+    expect(screen.getAllByText('(no heading in the file)')).toHaveLength(2);
+    expect(screen.getByText('(the heading has extra spaces in the file)')).toBeTruthy();
+    expect(screen.queryByText(/renamed from/)).toBeNull();
+  });
+
+  it('names the real row that was read as column headings', () => {
+    render(<ProfilePanel upload={uploadResponse([table({ headerRowIndex: 3, notes: [{ code: 'header_inferred' }] })])} />);
+    expect(screen.getByText('Row 4 was read as column headings. If it holds data, say so in your task description.')).toBeTruthy();
+  });
+
+  it('explains decimal commas with fixed examples, and the second reading only when it fits', () => {
+    const show = (formats: string[]) => render(<ProfilePanel upload={uploadResponse([table({ notes: [{ code: 'decimal_comma_numbers', column: 'amount', count: 3, formats }] })])} />);
+    const list = () => screen.getByRole('list', { name: 'Things to know about this table' }).textContent;
+    show(['decimal']);
+    expect(list()).toBe('Numbers in amount are written with a comma, as in 3,50. They are kept as text until converted.');
+    cleanup();
+    show(['decimal', 'thousands']);
+    expect(list()).toBe('Numbers in amount are written with a comma, as in 3,50. They are kept as text until converted. A value such as 1,234 could mean 1234 or 1.234.');
+  });
+
   it('renders hostile cells as literal text: no script, no image, no link, no formula', () => {
     const hostile = ['<script>alert(1)</script>', '=HYPERLINK("http://evil","x")', '<img src=x onerror=alert(1)>', '@SUM(A1)'];
     const columns = hostile.map((_, position) => column({ position, name: `c${position}` }));

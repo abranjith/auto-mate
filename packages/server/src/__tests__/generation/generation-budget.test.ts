@@ -130,16 +130,17 @@ describe('limits and cancellation across every leg', () => {
     expect(harness.repos.attempts.listByExecution(harness.execution.id).map(({ status, refusalReason }) => [status, refusalReason])).toEqual([['failed', null], ['refused', 'attempt_limit']]);
   });
 
+  // The budget must outlast the setup before the hanging step, or a busy machine expires it too early.
   it('aborts mid-turn when the wall clock expires, settling failed with both figures and keeping the attempts', async () => {
-    const harness = track(await createGenerationHarness({ limits: { timeoutMs: 1_000 }, pythonRuns: [{ result: { outcome: 'failed', exitCode: 1, stdout: '1 failed in 0.1s' } }], steps: (upload) => [...writeSteps(upload!.storedFilename), { call: { tool: 'run_tests', args: {} } }, { until: never }] }));
+    const harness = track(await createGenerationHarness({ limits: { timeoutMs: 5_000 }, pythonRuns: [{ result: { outcome: 'failed', exitCode: 1, stdout: '1 failed in 0.1s' } }], steps: (upload) => [...writeSteps(upload!.storedFilename), { call: { tool: 'run_tests', args: {} } }, { until: never }] }));
     const row = await harness.run();
     expect(row).toMatchObject({ status: 'failed', errorCode: 'GENERATION_TIMEOUT' });
-    expect(row.errorMessage).toMatch(/ran for \d+ seconds?, past its limit of 1 second/);
+    expect(row.errorMessage).toMatch(/ran for \d+ seconds?, past its limit of 5 seconds/);
     expect(harness.repos.attempts.listByExecution(harness.execution.id)).toHaveLength(1);
     expect(harness.repos.versions.listByExecution(harness.execution.id)[0]!.status).toBe('tested_fail');
     expect(harness.provider.sessions[0]!.abortCount).toBe(1);
     expect(harness.transcript().filter(({ type }) => type === 'generation_settled')).toMatchObject([{ outcome: 'timed_out' }]);
-  });
+  }, 30_000);
 
   /** A locked runner over fake spawn, so tree kills are observable without starting a process. */
   const uvRunner = lockedUvRunner;

@@ -27,9 +27,12 @@ This is a transparency and consent feature. It controls and records what Auto-Ma
 2. Select **Start task**. Auto-Mate opens **Review what will leave this machine** instead of starting immediately.
 3. Confirm the provider and model. Expand the payload to read the exact plain text that will be disclosed.
 4. Answer every item under **Decisions required before starting**. These pre-flight decisions use the offered choices only; the agent has not started yet and cannot interpret a typed answer here. Nothing is preselected. The start button remains disabled until every required choice has an answer.
-5. Review **Decisions Auto-Mate applied**. When an item offers a selector, you can choose a different cosmetic default before approval.
-6. Leave **Allow filtered diagnostics for automatic repair** on, or turn it off. The worked example shows how quoted values are replaced before a diagnostic can be sent.
-7. Select **Approve and start**. Auto-Mate first records the consent and then creates the task. If recording consent fails, the task is not created.
+5. Read **Things to know**, when it is shown. It lists facts that need no answer, such as numbers written with a comma (`3,50`), which are kept as text until converted, or statistics that cover only part of a large table.
+6. Review **Decisions Auto-Mate applied**. When an item offers a selector, you can choose a different cosmetic default before approval.
+7. Leave **Allow filtered diagnostics for automatic repair** on, or turn it off. The worked example shows how quoted values are replaced before a diagnostic can be sent.
+8. Select **Approve and start**. Auto-Mate first records the consent and then creates the task. If recording consent fails, the task is not created.
+
+When no header row was found, or one was found above columns that are all text, Auto-Mate cannot be sure and asks **Does row 1 contain data or column headings?** The proposed answer follows what the file looks like. When a column holds numbers or dates, the row above is clearly headings; if some headings are blank or repeated, the review only lists **Used row 1 as column headings** as an applied decision. The number is the real row in your file.
 
 Select **Back** to return without approving. If the file description, provider, or model changed while the review was open, the server rejects the stale approval with a plain-language message. Select **Refresh preview**, review the newly derived text and recipient, and approve again. Auto-Mate does not blindly retry a stale approval.
 

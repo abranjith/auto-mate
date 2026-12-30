@@ -51,6 +51,10 @@ export const PROFILE_NOTE_CODES = [
   'sheet_cap_reached',
   'merged_cells',
   'formula_cells',
+  /** A header row was found that only the looser rules accept. Carries no other field; saved-task matching relies on it. */
+  'header_inferred',
+  /** A text column whose values are numbers written `3,50`. `formats` lists the readings that fit. */
+  'decimal_comma_numbers',
 ] as const;
 export const ProfileNoteCodeSchema = Type.Union(PROFILE_NOTE_CODES.map((code) => Type.Literal(code)));
 

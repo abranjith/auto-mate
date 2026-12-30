@@ -22,13 +22,14 @@ export type { EncodingDetection, TextEncodingName } from './encoding';
 export { sniffCsvDialect, splitRecords, CSV_DELIMITERS } from './csv-dialect';
 export type { CsvDialect, CsvDelimiter, CsvQuote, CsvLineEnding } from './csv-dialect';
 export { isHeaderRow, findSheetHeader, resolveColumnNames, isBlankRow } from './header-detection';
-export type { ColumnName, HeaderDecision, SheetHeaderScan } from './header-detection';
+export type { ColumnName, HeaderBasis, HeaderDecision, SheetHeaderScan } from './header-detection';
 export {
   classifyCell,
   cellSourceType,
   cellText,
   matchTemporal,
   parseNumber,
+  parseDecimalComma,
   TypeTally,
   TYPE_THRESHOLD,
   TEMPORAL_PATTERNS,
@@ -37,6 +38,8 @@ export {
 export type { CellValue, CellKind, CellSourceType, ResolvedType, TemporalReadings } from './type-inference';
 export { ColumnAccumulator, percentile } from './column-accumulator';
 export type { ColumnSummary, AccumulatorOptions } from './column-accumulator';
+export { findProfiledColumn } from './profiled-column';
+export type { ProfiledColumnSource } from './profiled-column';
 export { profileTable, truncateCell } from './table-profiler';
 export type { TableSource, SourceFacts, TableMeta, ProfileOptions } from './table-profiler';
 export { seededRandom, hash128 } from './seeded-random';

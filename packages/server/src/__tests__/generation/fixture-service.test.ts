@@ -122,6 +122,25 @@ describe('FixtureService', () => {
     expect(seen).toEqual([{ name: 'Orders', header: ['id', 'total'], rows: 20 }, { name: 'Regions', header: ['region', 'count'], rows: 20 }, { name: 'Notes', header: ['note', 'logged'], rows: 20 }]);
   });
 
+  it('writes a blank heading as a truly empty workbook cell', async () => {
+    const columns = [columnProfile({ position: 0, name: 'id' }), columnProfile({ position: 1, name: 'column_2', originalName: '' }), columnProfile({ position: 2, name: 'n' })];
+    const upload = profiledRow('8-blank.xlsx', [csvTable({ sheetName: 'S', delimiter: null, dialect: null, columnCount: 3, columns, sampleRows: [['1', '2', '3']] })], 'xlsx', null);
+    await service(3).materializeFixtures(executionId, [upload.id], signal());
+    const opened = openWorkbook(fixtureFiles()[0]!, { maxSheets: 20, maxInflatedBytes: 1024 * 1024 * 1024 });
+    try { for await (const sheet of opened.sheets) { expect((sheet.header ?? []).map((cell) => cell ?? null)).toEqual(['id', null, 'n']); for await (const row of sheet.rows) expect(row).toHaveLength(3); } } finally { opened.close(); }
+  });
+
+  it('writes a blank CSV heading as an empty field, and a profile stored before blank headings exactly as it did', async () => {
+    const columns = (originalName: string | null) => [columnProfile({ position: 0, name: 'id' }), columnProfile({ position: 1, name: 'column_2', originalName })];
+    const header = async (name: string, originalName: string | null) => {
+      const upload = profiledRow(name, [csvTable({ columns: columns(originalName), sampleRows: [['1', '2']] })]);
+      await service(2).materializeFixtures(executionId, [upload.id], signal());
+      return readFileSync(fixtureFiles().find((file) => file.endsWith(name))!, 'utf8').split(/\r?\n/)[0];
+    };
+    expect(await header('20-blank.csv', '')).toBe('id,');
+    expect(await header('21-stored.csv', null)).toBe('id,column_2');
+  });
+
   it('types workbook cells the way the profile saw them: numbers, booleans, and native dates', () => {
     const numeric = columnProfile();
     const flag = columnProfile({ inferredType: 'boolean', stats: null });

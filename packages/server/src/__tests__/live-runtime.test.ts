@@ -156,16 +156,19 @@ describe.skipIf(!LIVE)('live Python runtime', () => {
   }, 20 * MINUTES);
 
   it('runs an approved CSV-to-CSV-and-PNG script and parks it for review', async () => {
-    const { h, output, stored } = await liveGate(SCRIPTS.report);
+    const { h, stored } = await liveGate(SCRIPTS.report);
     await runToSettle(h);
     const { run, execution } = stored();
     expect(run, run?.stderr ?? '').toMatchObject({ status: 'succeeded', exitCode: 0, declaredOutputCount: 2, producedOutputCount: 2, limitBreached: null });
     expect(run?.runtimeLockDigest).toBe(new RuntimeEnvironmentRepository(h.store.connection).getReady('script')?.lockDigest);
     expect(run?.outputByteCount).toBeGreaterThan(100);
     expect(execution?.status).toBe('awaiting_review');
-    expect(readFileSync(path.join(output, 'totals.csv'), 'utf8')).toMatch(/region/);
+    // Settling moves every output to artifacts/{taskId}/, so read each file the way the app does: through its row.
+    const artifacts = h.repos.artifacts.listByExecution(h.execution.id);
+    const produced = (filename: string) => readFileSync(path.join(h.store.paths.root, artifacts.find((row) => row.filename === filename)!.filePath));
+    expect(produced('totals.csv').toString('utf8')).toMatch(/region/);
     // The PNG is the assertion that matplotlib earns its place in the set.
-    expect(readFileSync(path.join(output, 'plot.png')).subarray(1, 4).toString('ascii')).toBe('PNG');
+    expect(produced('plot.png').subarray(1, 4).toString('ascii')).toBe('PNG');
   }, 20 * MINUTES);
 
   it('stops a script that outruns its clock and kills its process', async () => {

@@ -11,14 +11,14 @@
 //                         a type mismatch is ADVISORY (it usually still works).
 // ---------------------------------------------------------------------------
 
-import { ARTIFACT_TYPES, isPlainFilename, type CodeFileRole, type DeclaredInput, type InferredType, type TableProfile } from '@automate/core';
+import { ARTIFACT_TYPES, findProfiledColumn, isPlainFilename, type CodeFileRole, type DeclaredInput, type InferredType, type TableProfile } from '@automate/core';
 import type { CodeVersionWithFiles } from '../../db/repositories/code-version-repository';
 import { plural, resolveFinding, type CheckOutcome, type RawFinding } from './check-result';
 
 /** One resolved input name and the upload's profiled tables. */
 export interface ProfiledInput {
   readonly inputName: string;
-  readonly tables: readonly Pick<TableProfile, 'sheetName' | 'columns'>[];
+  readonly tables: readonly Pick<TableProfile, 'sheetName' | 'columns' | 'notes' | 'hasHeader' | 'sampleRows'>[];
 }
 
 const high = (ruleCode: string, filePath: string | null, message: string): RawFinding => ({ ruleCode, severity: 'high', confidence: null, filePath, line: null, column: null, message });
@@ -87,7 +87,7 @@ function inputProblems(input: DeclaredInput, uploads: readonly ProfiledInput[]):
   const table = input.sheet === undefined ? upload.tables[0] : upload.tables.find(({ sheetName }) => sheetName === input.sheet);
   if (!table) return [high('missing_input', null, `The script reads sheet "${echo(input.sheet ?? '')}" of ${file}, but that sheet was not found.`)];
   return input.requiredColumns.flatMap((column): RawFinding[] => {
-    const actual = table.columns.find(({ name }) => name === column.name);
+    const actual = findProfiledColumn(table, column.name);
     if (!actual) return [high('missing_column', null, `The script needs a column named "${echo(column.name)}" in ${file}, but the file has no such column.`)];
     return compatible(column.type, actual.inferredType) ? [] : [low('type_mismatch', `The script treats "${echo(column.name)}" in ${file} as ${column.type}, but it looks like ${actual.inferredType} in the file.`)];
   });

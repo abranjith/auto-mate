@@ -134,6 +134,36 @@ export function matchTemporal(text: string): TemporalReadings | null {
   return { mask, iso: readings };
 }
 
+/** An optional sign, digits with optional `.` thousands groups, and an optional `,` fraction. */
+const DECIMAL_COMMA = /^[+-]?(?:0|[1-9]\d{0,2}(?:\.\d{3})+|[1-9]\d*)(?:,\d+)?$/;
+/** The same digits read as a decimal (1.234) or as a grouped whole number (1234). */
+const THOUSANDS_SHAPE = /^[+-]?[1-9]\d{0,2},\d{3}$/;
+
+/**
+ * Read a number written with a decimal comma, such as `3,50` or `1.234,56`.
+ *
+ * This never changes a column's type. It only lets the profiler report how such
+ * a column is written, and lets test data be written the same way.
+ *
+ * @param text A trimmed cell.
+ * @returns The number, or null when the text is not written that way.
+ * @example parseDecimalComma('1.234,56') // 1234.56
+ */
+export function parseDecimalComma(text: string): number | null {
+  return DECIMAL_COMMA.test(text) ? Number(text.replaceAll('.', '').replace(',', '.')) : null;
+}
+
+/**
+ * Whether a comma value could equally be a whole number with a thousands comma.
+ *
+ * @param text A trimmed cell.
+ * @returns True for one to three digits, a comma, and exactly three digits.
+ * @example hasThousandsShape('1,234') // true
+ */
+export function hasThousandsShape(text: string): boolean {
+  return THOUSANDS_SHAPE.test(text);
+}
+
 /**
  * Numbers larger than this are treated as text. Statistics over them could
  * overflow to `Infinity`, which does not survive a JSON round trip, and no

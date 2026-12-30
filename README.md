@@ -129,7 +129,7 @@ Task records and owned files stay until you delete the whole task; there is no a
 
 ## Development
 
-The repository does not publish a contribution workflow. For local changes, run the established validation commands before sharing your work:
+Every pull request runs these commands on Windows, macOS, and Linux, plus a dependency audit. Run them before sharing your work:
 
 ```sh
 pnpm lint
@@ -137,5 +137,7 @@ pnpm typecheck
 pnpm test
 pnpm build
 ```
+
+See [Work on Auto-Mate itself](docs/quickstart.md#work-on-auto-mate-itself) for line endings on Windows and what to do when the audit fails.
 
 This project is licensed under the [MIT License](LICENSE).

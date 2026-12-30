@@ -7,9 +7,10 @@ const Name = ({ children }: { children: ReactNode }) => <code className={ds.inli
 
 /**
  * Put one structured finding into plain English with a concrete next step.
+ * `headerRow` is the 1-based row of the file that was read as column headings.
  * Column names are rendered as text inside `<code>`; nothing here is markup from the file.
  */
-export function noteText(note: ProfileNote): ReactNode {
+export function noteText(note: ProfileNote, headerRow = 1): ReactNode {
   switch (note.code) {
     case 'ambiguous_date_format':
       return (
@@ -27,6 +28,15 @@ export function noteText(note: ProfileNote): ReactNode {
       return <>Some column names repeat, so {count(note.count)} were renamed ({note.columns?.join(', ')}). The original names are kept beside them.</>;
     case 'no_header_detected':
       return <>No header row was found, so the columns are named column_1, column_2, and so on. If the first row holds names, say so in your task description.</>;
+    case 'header_inferred':
+      return <>Row {count(headerRow)} was read as column headings. If it holds data, say so in your task description.</>;
+    case 'decimal_comma_numbers':
+      return (
+        <>
+          Numbers in <Name>{note.column}</Name> are written with a comma, as in 3,50. They are kept as text until converted.
+          {note.formats?.includes('thousands') ? ' A value such as 1,234 could mean 1234 or 1.234.' : null}
+        </>
+      );
     case 'row_cap_reached':
       return <>Only the first {count(note.limit)} rows were scanned, so the row count is a minimum.</>;
     case 'leading_blank_rows_skipped':
@@ -51,13 +61,13 @@ export function noteText(note: ProfileNote): ReactNode {
 }
 
 /** The findings a profile recorded instead of silently resolving. */
-export function ProfileNotes({ notes }: { notes: readonly ProfileNote[] }) {
+export function ProfileNotes({ notes, headerRow }: { notes: readonly ProfileNote[]; headerRow?: number }) {
   if (notes.length === 0) return null;
   return (
     <ul className={ds.noteList} aria-label="Things to know about this table">
       {notes.map((note, index) => (
         <li key={`${note.code}-${index}`} className={ds.noteItem}>
-          {noteText(note)}
+          {noteText(note, headerRow)}
         </li>
       ))}
     </ul>

@@ -20,7 +20,7 @@
 import type { ColumnStats, InferredType, TopValue } from '../contracts/upload-api';
 import { CARDINALITY_TRACKING_CAP, NUMERIC_RESERVOIR_SIZE, TOP_VALUES_COUNT, TRACKED_VALUE_MAX_CHARS } from './limits';
 import { seededRandom } from './seeded-random';
-import { cellText, classifyCell, TypeTally, type CellValue, type ResolvedType } from './type-inference';
+import { cellText, classifyCell, hasThousandsShape, parseDecimalComma, TypeTally, TYPE_THRESHOLD, type CellValue, type ResolvedType } from './type-inference';
 
 /** Everything a column profile holds except its position and name. */
 export interface ColumnSummary {
@@ -34,6 +34,14 @@ export interface ColumnSummary {
   readonly isHighCardinality: boolean;
   readonly stats: ColumnStats | null;
   readonly topValues: TopValue[] | null;
+}
+
+/** What a text column whose numbers are written with a comma could mean. */
+export interface DecimalCommaSummary {
+  /** Values that contain a comma. */
+  readonly count: number;
+  /** `thousands` is listed only when every comma value could also be a grouped whole number. */
+  readonly formats: string[];
 }
 
 /** Tuning for tests; production uses the D04 constants. */
@@ -58,6 +66,7 @@ export class ColumnAccumulator {
   private counts: Map<string, number> | null = new Map();
   private numeric = { count: 0, mean: 0, m2: 0, min: Infinity, max: -Infinity };
   private length = { min: Infinity, max: 0, total: 0 };
+  private commas = { parsed: 0, withComma: 0, thousandsShaped: 0 };
   private readonly reservoir: number[] = [];
   private random: (() => number) | null = null;
   private readonly cardinalityCap: number;
@@ -106,6 +115,7 @@ export class ColumnAccumulator {
     this.tally.push(value, kind);
     const text = typeof value === 'string' ? value : cellText(value);
     this.recordLength(text.length);
+    this.recordDecimalComma(text.trim());
     if (kind === 'integer' || kind === 'decimal') this.recordNumber(typeof value === 'number' ? value : Number(text.trim()));
     this.track(text);
   }
@@ -114,6 +124,14 @@ export class ColumnAccumulator {
     this.length.min = Math.min(this.length.min, length);
     this.length.max = Math.max(this.length.max, length);
     this.length.total += length;
+  }
+
+  private recordDecimalComma(text: string): void {
+    if (parseDecimalComma(text) === null) return;
+    this.commas.parsed += 1;
+    if (!text.includes(',')) return;
+    this.commas.withComma += 1;
+    if (hasThousandsShape(text)) this.commas.thousandsShaped += 1;
   }
 
   private recordNumber(value: number): void {
@@ -159,6 +177,19 @@ export class ColumnAccumulator {
       stats: this.stats(resolved),
       topValues: counts === null ? null : topValues(counts),
     };
+  }
+
+  /**
+   * Report a text column whose values are numbers written with a decimal comma.
+   *
+   * Kept out of `summarize()`: it becomes a note, not a stored column field.
+   *
+   * @returns The comma count and the readings that fit, or null when the column is not such a column.
+   */
+  decimalComma(): DecimalCommaSummary | null {
+    const { parsed, withComma, thousandsShaped } = this.commas;
+    if (withComma === 0 || parsed < this.values * TYPE_THRESHOLD || this.tally.resolve().inferredType !== 'string') return null;
+    return { count: withComma, formats: thousandsShaped === withComma ? ['decimal', 'thousands'] : ['decimal'] };
   }
 
   private stats(resolved: ResolvedType): ColumnStats | null {

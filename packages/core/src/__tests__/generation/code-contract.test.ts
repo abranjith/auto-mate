@@ -34,6 +34,19 @@ describe('renderCodeContract', () => {
     expect(text).toContain("include_plotlyjs=True, never 'cdn'");
   });
 
+  it('explains blank and repeated headings the way pandas reads them', () => {
+    const text = renderCodeContract(context);
+    expect(text).toContain('heading in file=""');
+    expect(text).toMatch(/Unnamed: N/);
+    expect(text).toMatch(/name\.1/);
+  });
+
+  it('tells the agent to convert decimal commas explicitly and to ask when both readings fit', () => {
+    const text = renderCodeContract(context);
+    expect(text).toMatch(/decimal_comma_numbers/);
+    expect(text).toMatch(/readings=decimal\|thousands/);
+  });
+
   it('states the attempt budget and what to do when it is spent', () => {
     expect(renderCodeContract(context)).toContain('You have 3 test runs.');
     expect(renderCodeContract({ ...context, attemptLimit: 1 })).toContain('You have 1 test run.');

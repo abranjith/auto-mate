@@ -19,6 +19,16 @@ describe('disclosure rendering and prompt context', () => {
     expect(renderDisclosureText([spaced])).toContain('Column 1: amount | heading in file="\\tamount" | type=integer');
   });
 
+  it('adds the readings of a decimal-comma column and leaves every other note as it was', () => {
+    const table = payload.tables[0]!;
+    const render = (notes: typeof table.notes) => renderDisclosureText([{ ...payload, tables: [{ ...table, notes }] }]);
+    expect(render([{ code: 'decimal_comma_numbers', column: 'amount', count: 4, formats: ['decimal'] }])).toContain('\n- decimal_comma_numbers (amount): 4 readings=decimal\n');
+    expect(render([{ code: 'decimal_comma_numbers', column: 'amount', count: 4, formats: ['decimal', 'thousands'] }])).toContain(': 4 readings=decimal|thousands\n');
+    const existing = render([{ code: 'ambiguous_date_format', column: 'day', formats: ['DD/MM/YYYY', 'MM/DD/YYYY'] }, { code: 'encoding_guessed', formats: ['windows-1252'] }, { code: 'ragged_rows', count: 2 }, { code: 'header_inferred' }]);
+    expect(existing).toContain('Notes:\n- ambiguous_date_format (day)\n- encoding_guessed\n- ragged_rows: 2\n- header_inferred\nOmissions');
+    expect(existing).not.toContain('readings');
+  });
+
   it('assembles sources in a fixed provenance order', () => {
     const result = assemblePromptContext({ userPrompt: 'sum', disclosure: { text: 'approved', consentId: 1 }, diagnostics: { text: 'filtered', consentId: 1 }, appText: ['choice'] });
     expect(result.sources).toEqual(['user_prompt', 'approved_disclosure', 'filtered_diagnostics', 'application_text']);

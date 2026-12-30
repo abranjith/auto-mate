@@ -3,6 +3,9 @@ import type { DisclosurePayload, DisclosedTable, Truncation } from '../contracts
 const cleanCell = (value: string) => value.replaceAll('\r', '\\r').replaceAll('\n', '\\n').replaceAll('\t', '\\t').replaceAll('|', '\\|');
 const truncationText = (item: Truncation) => `${item.step}${item.sheetIndex === undefined ? '' : ` on sheet ${item.sheetIndex + 1}`}${item.kept === undefined ? '' : ` (kept ${item.kept})`}${item.omitted === undefined ? '' : ` (omitted ${item.omitted})`}`;
 
+/** The number readings that fit a decimal-comma column. Other codes render as before: the consent digest covers this text. */
+const readingsText = (note: DisclosedTable['notes'][number]) => (note.code === 'decimal_comma_numbers' && note.formats?.length ? ` readings=${note.formats.join('|')}` : '');
+
 function renderTable(table: DisclosedTable): string[] {
   const lines = [`Table: ${table.sheetName ?? `Sheet ${table.sheetIndex + 1}`}`, `Rows: ${table.rowCount}${table.rowCountExact ? '' : '+'}; columns: ${table.columnCount}; header: ${table.hasHeader ? 'yes' : 'no'}`];
   for (const column of table.columns) {
@@ -14,7 +17,7 @@ function renderTable(table: DisclosedTable): string[] {
     lines.push(table.columns.map((column) => cleanCell(column.name)).join(' | '));
     lines.push(...table.sampleRows.map((row) => row.map(cleanCell).join(' | ')));
   }
-  if (table.notes.length > 0) lines.push('Notes:', ...table.notes.map((note) => `- ${note.code}${note.column ? ` (${cleanCell(note.column)})` : ''}${note.count === undefined ? '' : `: ${note.count}`}`));
+  if (table.notes.length > 0) lines.push('Notes:', ...table.notes.map((note) => `- ${note.code}${note.column ? ` (${cleanCell(note.column)})` : ''}${note.count === undefined ? '' : `: ${note.count}`}${readingsText(note)}`));
   if (table.omittedColumnCount > 0) lines.push(`Omitted columns: ${table.omittedColumnCount}`);
   return lines;
 }

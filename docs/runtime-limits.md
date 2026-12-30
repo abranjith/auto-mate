@@ -15,6 +15,8 @@ Captured stdout and stderr are bounded separately. The beginning and end are ret
 
 **No memory limit is enforced on Windows.** On macOS and Linux, the launcher sets the soft and hard `RLIMIT_AS` to the same value, so an unprivileged script cannot raise it. This bounds address space, which can be much larger than memory actively used by pandas or numpy; increase the value if a legitimate workload hits it. A value of `0` disables the memory or output caps that accept zero. Timeouts and the watch interval must be positive.
 
+**Where these limits have been proven.** The live suite runs real Python against them. The time and output limits have stopped real scripts on Windows and Linux, and the memory limit has on Linux. No limit has been confirmed on macOS yet, and macOS may not enforce the memory limit even though it is set.
+
 These limits do not confine generated code. It runs with this application's access and can read any file this application can read or use the network. The pinned interpreter, locked packages, and launcher protect dependency identity and prevent accidental launcher substitution; they are not a sandbox or network restriction. Restricted execution is required before a target-user pilot.
 
 See [Python Runtime and Script Execution](features/python-runtime-execution.md) for the run record and Settings status.
