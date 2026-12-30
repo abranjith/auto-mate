@@ -5,7 +5,7 @@
 // liveness — never on a service's return value alone — so an implementation
 // that reports success while doing nothing fails.
 import { afterEach, describe, expect, it } from 'vitest';
-import { appendFileSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -58,6 +58,13 @@ const SCRIPTS = {
     '(OUT / "child.pid").write_text(str(child.pid))', PIDFILE, 'time.sleep(120)',
   ),
 } as const;
+
+const LIMITS_BY_PLATFORM = [
+  'import json, os, runpy', 'launcher = runpy.run_path(os.environ["LAUNCHER"], run_name="launcher")',
+  'class Resource:', '    RLIMIT_AS, RLIMIT_FSIZE = "AS", "FSIZE"', '    def __init__(self): self.calls = []', '    def setrlimit(self, name, value): self.calls.append(name)',
+  'seen = {}', 'for name in ("win32", "darwin", "linux"):', '    seen[name] = Resource()', '    launcher["apply_limits"](name, seen[name])',
+  'print(json.dumps({name: item.calls for name, item in seen.items()}))', '',
+].join('\n');
 
 /**
  * The full gate over a temporary data root: scripted generation and fake
@@ -123,6 +130,12 @@ describe.skipIf(!LIVE)('live Python runtime', () => {
     const result = await runner.run({ executionId: 1, workingDir: work, args: ['imports.py'], env: { AUTOMATE_OUTPUT_DIR: work }, timeoutMs: 2 * MINUTES, signal });
     expect(result.exitCode, result.stderr).toBe(0);
     expect(result.stdout.trim()).toBe(PINNED_PYTHON_VERSION);
+
+    // Which limits the launcher sets on each system, checked everywhere with a stand-in `resource` module.
+    writeFileSync(path.join(work, 'limits.py'), LIMITS_BY_PLATFORM);
+    const limits = await runner.run({ executionId: 1, workingDir: work, args: ['limits.py'], env: { AUTOMATE_OUTPUT_DIR: work, LAUNCHER: path.join(store.paths.envDir, 'automate_launch.py') }, timeoutMs: 2 * MINUTES, signal });
+    expect(limits.exitCode, limits.stderr).toBe(0);
+    expect(JSON.parse(limits.stdout)).toEqual({ win32: [], darwin: ['FSIZE'], linux: ['AS', 'FSIZE'] });
   }, 20 * MINUTES);
 
   it('detects drift: a tampered installed lock re-prepares in place; a changed committed lock records a new environment', async () => {
@@ -186,7 +199,8 @@ describe.skipIf(!LIVE)('live Python runtime', () => {
     expect(stored().run?.durationMs).toBeLessThan(25_000);
   }, 20 * MINUTES);
 
-  it.skipIf(process.platform === 'win32')('enforces the POSIX memory limit through the launcher', async () => {
+  // macOS refuses RLIMIT_AS, so the application states that no memory limit applies there.
+  it.runIf(process.platform === 'linux')('enforces the Linux memory limit through the launcher', async () => {
     const { h, stored } = await liveGate(SCRIPTS.memory, { memoryLimitBytes: 536_870_912 });
     await runToSettle(h);
     expect(stored()).toMatchObject({ run: { status: 'failed', exitCode: 93, limitBreached: 'memory' }, execution: { status: 'failed', errorCode: 'SCRIPT_LIMIT_EXCEEDED' } });

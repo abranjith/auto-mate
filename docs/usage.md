@@ -174,13 +174,13 @@ When a run is stopped by a limit, its **Result** outcome names the limit. Open *
 | ---------------------------------------- | --------------------: | --------------------------------------------------------------------------------------------------- |
 | `AUTOMATE_SCRIPT_RUN_TIMEOUT_MS`         | `900000` (15 minutes) | Wall-clock process-tree termination on every platform.                                              |
 | `AUTOMATE_MAX_RUN_OUTPUT_BYTES`          |  `1048576` per stream | Captured stdout and stderr bytes on every platform; excess text is truncated in the stored record.  |
-| `AUTOMATE_SCRIPT_MEMORY_LIMIT_BYTES`     |  `4294967296` (4 GiB) | Hard `RLIMIT_AS` on macOS and Linux; `0` disables it. **No memory limit is enforced on Windows.**   |
+| `AUTOMATE_SCRIPT_MEMORY_LIMIT_BYTES`     |  `4294967296` (4 GiB) | Hard `RLIMIT_AS` on Linux; `0` disables it. **No memory limit is enforced on Windows.** **No memory limit is enforced on macOS.** |
 | `AUTOMATE_SCRIPT_MAX_OUTPUT_FILE_BYTES`  | `536870912` (512 MiB) | A polling watchdog on every platform, plus hard `RLIMIT_FSIZE` on macOS and Linux; `0` disables it. |
 | `AUTOMATE_SCRIPT_MAX_OUTPUT_TOTAL_BYTES` |  `1073741824` (1 GiB) | Output-directory watchdog on every platform; `0` disables it.                                       |
 | `AUTOMATE_SCRIPT_MAX_OUTPUT_FILES`       |                 `200` | Output-directory watchdog on every platform; `0` disables it.                                       |
 | `AUTOMATE_OUTPUT_WATCH_INTERVAL_MS`      |                `2000` | Milliseconds between output-directory scans.                                                        |
 
-The output watchdog checks while the script runs. On macOS and Linux, the memory and per-file size limits also have hard limits the script cannot raise. A watchdog may observe an overage after its polling interval; the per-file OS limit on macOS/Linux acts sooner. These limits constrain resource use, not file or network access. The generated code has this application's access and can read any file this application can read. `--locked`, `--no-sync`, the pinned interpreter, and `PYTHONSAFEPATH` protect reproducibility and launcher selection; they do not restrict the script's network access or make it a sandbox. Restricted execution is required before a target-user pilot.
+The output watchdog checks while the script runs. The per-file size limit on macOS and Linux, and the memory limit on Linux, are also hard limits the script cannot raise. A watchdog may observe an overage after its polling interval; the per-file OS limit on macOS/Linux acts sooner. These limits constrain resource use, not file or network access. The generated code has this application's access and can read any file this application can read. `--locked`, `--no-sync`, the pinned interpreter, and `PYTHONSAFEPATH` protect reproducibility and launcher selection; they do not restrict the script's network access or make it a sandbox. Restricted execution is required before a target-user pilot.
 
 ## View and download results
 
@@ -450,7 +450,7 @@ Set environment variables before `pnpm dev`:
 | `AUTOMATE_SECURITY_TIMEOUT_MS`                               | `120000`       | One `bandit` run.                                                                                                               |
 | `AUTOMATE_SCRIPT_RUN_TIMEOUT_MS`                             | `900000`       | The script's run on your file; the script and everything it started are stopped when it runs out.                               |
 | `AUTOMATE_RUNTIME_PREPARE_ON_STARTUP`                        | `true`         | Begin non-fatal preparation after the API starts listening; `false` leaves preparation to the first task or manual retry.       |
-| `AUTOMATE_SCRIPT_MEMORY_LIMIT_BYTES`                         | `4294967296`   | Hard 4 GiB address-space limit on macOS/Linux; `0` disables it. Windows has no memory limit.                                    |
+| `AUTOMATE_SCRIPT_MEMORY_LIMIT_BYTES`                         | `4294967296`   | Hard 4 GiB address-space limit on Linux; `0` disables it. Windows and macOS have no memory limit.                                    |
 | `AUTOMATE_SCRIPT_MAX_OUTPUT_FILE_BYTES`                      | `536870912`    | Stop files past 512 MiB; POSIX also sets hard `RLIMIT_FSIZE`. `0` disables this cap.                                            |
 | `AUTOMATE_SCRIPT_MAX_OUTPUT_TOTAL_BYTES`                     | `1073741824`   | Stop when the output directory passes 1 GiB; `0` disables this cap.                                                             |
 | `AUTOMATE_SCRIPT_MAX_OUTPUT_FILES`                           | `200`          | Stop when the output directory has more than 200 files; `0` disables this cap.                                                  |
@@ -552,7 +552,7 @@ Question and answer text is persisted for replay but must not be written to appl
 - Filtered diagnostics are sent only after a failed generated test run, and only when that scope was approved.
 - Generated tests run on synthetic data built from the approved description. Passing them does not prove the script works on your real file.
 - Passing checks and tests on synthetic data is not proof the script works on your real file; the review step exists for that reason.
-- The script runs on a copy of your file, but the copy protects the original only from a buggy script. Time and output limits apply on every platform; macOS and Linux also enforce a hard memory limit. No memory limit is enforced on Windows.
+- The script runs on a copy of your file, but the copy protects the original only from a buggy script. Time and output limits apply on every platform; Linux also enforces a hard memory limit. No memory limit is enforced on Windows or macOS.
 - Output viewers and downloads are available after a run, but the app does not automatically repair a failed run on your file.
 - Interrupted provider sessions, including waiting sessions, cannot resume after a server restart.
 - There is no authentication. The local History page lets you revisit earlier runs and delete a whole task, but it has no individual transcript or output deletion control. A provider may retain material already sent to it.

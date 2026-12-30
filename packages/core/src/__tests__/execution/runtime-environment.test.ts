@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Value } from '@sinclair/typebox/value';
 import {
   LIMIT_BREACHES,
-  POSIX_MEMORY_CAPABILITY,
+  LINUX_MEMORY_CAPABILITY,
+  MACOS_MEMORY_CAPABILITY,
   WINDOWS_MEMORY_CAPABILITY,
   describeLimitBreach,
   describeRuntimeCapabilities,
@@ -22,11 +23,11 @@ describe('runtime contracts', () => {
   });
 
   it('states the platform memory gap in one place', () => {
-    expect(describeRuntimeCapabilities('win32')).toContain(WINDOWS_MEMORY_CAPABILITY);
-    for (const platform of ['darwin', 'linux']) {
-      expect(describeRuntimeCapabilities(platform)).toContain(POSIX_MEMORY_CAPABILITY);
-      expect(describeRuntimeCapabilities(platform)).not.toContain(WINDOWS_MEMORY_CAPABILITY);
+    const statements = { win32: WINDOWS_MEMORY_CAPABILITY, darwin: MACOS_MEMORY_CAPABILITY, linux: LINUX_MEMORY_CAPABILITY };
+    for (const [platform, own] of Object.entries(statements)) {
+      expect(describeRuntimeCapabilities(platform).filter((line) => /memory limit/i.test(line))).toEqual([own]);
     }
+    expect([WINDOWS_MEMORY_CAPABILITY, MACOS_MEMORY_CAPABILITY]).toEqual(['No memory limit is enforced on Windows.', 'No memory limit is enforced on macOS.']);
   });
 
   it('serializes TypeBox contracts and typed errors without a stack', () => {

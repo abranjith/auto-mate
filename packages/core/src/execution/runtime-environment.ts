@@ -66,9 +66,15 @@ export function describeLimitBreach(breach: LimitBreach, limits: RuntimeLimits =
   }
 }
 
-// This function is the only source for the platform statement, especially the Windows memory gap.
+// These are the only source for the platform statement, especially the Windows and macOS memory gaps.
 export const WINDOWS_MEMORY_CAPABILITY = 'No memory limit is enforced on Windows.';
-export const POSIX_MEMORY_CAPABILITY = 'A memory limit is enforced with RLIMIT_AS on macOS and Linux.';
+export const MACOS_MEMORY_CAPABILITY = 'No memory limit is enforced on macOS.';
+export const LINUX_MEMORY_CAPABILITY = 'A memory limit is enforced with RLIMIT_AS on Linux.';
+
+function memoryCapability(platform: string): string {
+  if (platform === 'win32') return WINDOWS_MEMORY_CAPABILITY;
+  return platform === 'darwin' ? MACOS_MEMORY_CAPABILITY : LINUX_MEMORY_CAPABILITY;
+}
 
 /**
  * Explain which limits the current host actually enforces.
@@ -80,7 +86,7 @@ export function describeRuntimeCapabilities(platform: string): string[] {
   return [
     'Wall-clock time and captured output are limited on every platform.',
     'Output directory bytes and file count are watched on every platform.',
-    platform === 'win32' ? WINDOWS_MEMORY_CAPABILITY : POSIX_MEMORY_CAPABILITY,
+    memoryCapability(platform),
     'Generated code runs with this application’s access and can read any file this application can read.',
   ];
 }

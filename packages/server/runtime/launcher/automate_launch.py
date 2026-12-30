@@ -1,6 +1,7 @@
 """Application-owned launch hygiene for generated Python.
 
-On macOS/Linux this bounds runaway allocation and file writes. It does not
+On Linux this bounds runaway allocation and file writes; on macOS only file
+writes, because macOS does not support an address-space limit. It does not
 confine a script or restrict which files it can open. Windows has no resource
 limit from this launcher. Generated code has this application's access.
 """
@@ -22,6 +23,11 @@ def limit_exit(kind, code):
     return code
 
 
+def limits_memory(platform):
+    """Only Linux supports RLIMIT_AS; setting it on macOS fails."""
+    return platform not in ("win32", "darwin")
+
+
 def apply_limits(platform=None, resource_module=None):
     """Set equal soft and hard POSIX caps; zero disables each cap."""
     if platform is None:
@@ -32,6 +38,8 @@ def apply_limits(platform=None, resource_module=None):
         import resource as resource_module
     for name, key in (("RLIMIT_AS", "AUTOMATE_MEMORY_LIMIT_BYTES"),
                       ("RLIMIT_FSIZE", "AUTOMATE_MAX_OUTPUT_FILE_BYTES")):
+        if name == "RLIMIT_AS" and not limits_memory(platform):
+            continue
         value = int(os.environ.get(key, "0"))
         if value > 0:
             resource_module.setrlimit(getattr(resource_module, name), (value, value))
@@ -48,7 +56,7 @@ def main():
     try:
         runpy.run_path(entrypoint, run_name="__main__")
     except MemoryError:
-        if sys.platform == "win32" or int(os.environ.get("AUTOMATE_MEMORY_LIMIT_BYTES", "0")) <= 0:
+        if not limits_memory(sys.platform) or int(os.environ.get("AUTOMATE_MEMORY_LIMIT_BYTES", "0")) <= 0:
             raise
         return limit_exit("memory", MEMORY_EXIT)
     except OSError as error:

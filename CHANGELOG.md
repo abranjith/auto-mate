@@ -7,6 +7,7 @@
 - Numbers written with a comma (`3,50`) are reported in the file panel and under **Things to know** in the review. They stay text, and the AI is told to convert them explicitly.
 - Saved tasks keep working when a column is now named differently, and when a remembered answer was stored by its label.
 - A failed run says which kind of failure it was: `SCRIPT_FAILED`, `RUN_START_FAILED` or the typed cause, `RUN_MANIFEST_MISSING`, `RUN_OUTPUT_MISSING`, or `SCRIPT_LIMIT_EXCEEDED`. The unused code `VERIFICATION_STALE` is gone.
+- **macOS:** an approved script can now run. The launcher tried to set a memory limit that macOS refuses, so every script stopped before it started. No memory limit is enforced on macOS, and Settings now says so.
 - Moved to Pi coding agent 1.12.0. Background cache requests are off, providers without a chat model are not listed, and a stored key that cannot be used is shown as unavailable. The Azure provider is now named `azure`; see [After upgrading](docs/features/provider-configuration.md#after-upgrading-from-an-earlier-auto-mate).
 - Removed every critical dependency advisory: `vite` 8.4.6, `concurrently` 10.1.0, and `cross-spawn` 7.1.2.
 - Added a CI workflow for pull requests on Windows, macOS, and Linux, and a dependency audit that blocks critical advisories. The live Python workflow also proves the code checkers ignore configuration left by generated code.

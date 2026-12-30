@@ -5,7 +5,7 @@ If a script stops because it used too much time, memory, or output, its run resu
 | Limit             | Variable                                 |                     Default | Platforms                                                            |
 | ----------------- | ---------------------------------------- | --------------------------: | -------------------------------------------------------------------- |
 | Wall clock        | `AUTOMATE_SCRIPT_RUN_TIMEOUT_MS`         |    `900000` ms (15 minutes) | Windows, macOS, Linux                                                |
-| Address space     | `AUTOMATE_SCRIPT_MEMORY_LIMIT_BYTES`     |  `4294967296` bytes (4 GiB) | macOS and Linux only                                                 |
+| Address space     | `AUTOMATE_SCRIPT_MEMORY_LIMIT_BYTES`     |  `4294967296` bytes (4 GiB) | Linux only                                                           |
 | One output file   | `AUTOMATE_SCRIPT_MAX_OUTPUT_FILE_BYTES`  | `536870912` bytes (512 MiB) | All through the output watchdog; macOS/Linux also use `RLIMIT_FSIZE` |
 | All output files  | `AUTOMATE_SCRIPT_MAX_OUTPUT_TOTAL_BYTES` |  `1073741824` bytes (1 GiB) | Windows, macOS, Linux                                                |
 | Output file count | `AUTOMATE_SCRIPT_MAX_OUTPUT_FILES`       |                       `200` | Windows, macOS, Linux                                                |
@@ -13,9 +13,9 @@ If a script stops because it used too much time, memory, or output, its run resu
 
 Captured stdout and stderr are bounded separately. The beginning and end are retained when the middle is dropped. The watchdog scans at intervals, so output may briefly exceed a threshold before the process tree is stopped. Timeouts and cancellation stop the process tree through `taskkill /T /F` on Windows or a process-group kill on macOS/Linux.
 
-**No memory limit is enforced on Windows.** On macOS and Linux, the launcher sets the soft and hard `RLIMIT_AS` to the same value, so an unprivileged script cannot raise it. This bounds address space, which can be much larger than memory actively used by pandas or numpy; increase the value if a legitimate workload hits it. A value of `0` disables the memory or output caps that accept zero. Timeouts and the watch interval must be positive.
+**No memory limit is enforced on Windows.** **No memory limit is enforced on macOS.** macOS refuses this kind of limit. On Linux, the launcher sets the soft and hard `RLIMIT_AS` to the same value, so an unprivileged script cannot raise it. This bounds address space, which can be much larger than memory actively used by pandas or numpy; increase the value if a legitimate workload hits it. A value of `0` disables the memory or output caps that accept zero. Timeouts and the watch interval must be positive.
 
-**Where these limits have been proven.** The live suite runs real Python against them. The time and output limits have stopped real scripts on Windows and Linux, and the memory limit has on Linux. No limit has been confirmed on macOS yet, and macOS may not enforce the memory limit even though it is set.
+**Where these limits have been proven.** The live suite runs real Python against them. The time and output limits stop real scripts on Windows, macOS, and Linux, and the memory limit does on Linux.
 
 These limits do not confine generated code. It runs with this application's access and can read any file this application can read or use the network. The pinned interpreter, locked packages, and launcher protect dependency identity and prevent accidental launcher substitution; they are not a sandbox or network restriction. Restricted execution is required before a target-user pilot.
 
