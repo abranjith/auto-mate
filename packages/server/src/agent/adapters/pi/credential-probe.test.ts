@@ -13,12 +13,14 @@ function stubFactory(spec: {
   models?: Record<string, { id: string; name?: string }[]>;
   status?: Record<string, { configured: boolean; source?: string }>;
   throwOn?: 'create' | 'providers' | 'models' | 'status';
+  dispose?: () => Promise<void>;
 }): ModelRuntimeFactory {
   const providers = spec.providers ?? ['anthropic', 'openai'];
   const runtime = {
     getProviders: () => { if (spec.throwOn === 'providers') throw new Error('unreadable'); return providers.map((id) => ({ id })); },
-    getModels: (id: string) => { if (spec.throwOn === 'models') throw new Error('unreadable'); return spec.models?.[id] ?? []; },
+    getModels: (id: string) => { if (spec.throwOn === 'models') throw new Error('unreadable'); return spec.models?.[id] ?? [{ id: `${id}-model` }]; },
     getProviderAuthStatus: (id: string) => { if (spec.throwOn === 'status') throw new Error('auth.json is corrupt'); return spec.status?.[id] ?? { configured: false }; },
+    dispose: spec.dispose ?? (() => Promise.resolve()),
   } as unknown as ModelRuntime;
   return () => (spec.throwOn === 'create' ? Promise.reject(new Error('the credential store is unreadable')) : Promise.resolve(runtime));
 }
@@ -92,15 +94,29 @@ describe('provider credential probe', () => {
         { id: 'claude-opus-5', label: 'claude-opus-5' },
       ]);
     });
-    it('returns an empty array, not undefined, when the runtime knows no models', async () => {
-      const entries = await probeProviders(options(stubFactory({})));
-      for (const entry of entries) expect(entry.models).toEqual([]);
+    it('leaves out a provider that lists no models', async () => {
+      const entries = await probeProviders(options(stubFactory({ models: { anthropic: [] } })));
+      expect(entries.map(({ id }) => id)).toEqual(['openai']);
+    });
+    it('still shows a provider whose model list cannot be read', async () => {
+      const entries = await probeProviders(options(stubFactory({ throwOn: 'models' })));
+      expect(entries.map(({ id }) => id)).toEqual(['anthropic', 'openai']);
     });
     it('sorts providers by id and gives each a readable label', async () => {
       const entries = await probeProviders(options(stubFactory({ providers: ['openai', 'anthropic', 'my-local-provider'] })));
       expect(entries.map((entry) => entry.id)).toEqual(['anthropic', 'my-local-provider', 'openai']);
       expect(entries.map((entry) => entry.label)).toEqual(['Anthropic', 'My Local Provider', 'OpenAI']);
     });
+  });
+
+  it.each([undefined, 'providers', 'models', 'status'] as const)('disposes the runtime once (failure: %s)', async (throwOn) => {
+    const dispose = vi.fn(() => Promise.resolve());
+    await probeProviders(options(stubFactory({ dispose, ...(throwOn ? { throwOn } : {}) })));
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+  it('keeps its answer when dispose rejects', async () => {
+    const entries = await probeProviders(options(stubFactory({ dispose: () => Promise.reject(new Error('busy')) })));
+    expect(entries).toHaveLength(2);
   });
 
   it('serializes with no field capable of holding key material', async () => {

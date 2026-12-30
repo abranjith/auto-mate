@@ -19,7 +19,7 @@ import {
   type AgentSession, type AgentSessionOptions, type AgentUsage,
 } from '@automate/core';
 import type { Logger } from 'pino';
-import { createPiEnvironment, type ModelRuntimeFactory, type PiEnvironment } from './environment';
+import { createPiEnvironment, disposeRuntime, type ModelRuntimeFactory, type PiEnvironment } from './environment';
 import { createDefaultEventMapContext, extractTerminalState, mapPiEvent, type PiEventMapContext, type PiTerminalState } from './event-map';
 import { createAgentSessionFile, type AgentSessionFile } from './session-file';
 import { PROVIDER_ENV_VARS } from './credential-probe';
@@ -120,6 +120,44 @@ export class PiAgentProvider implements AgentProvider {
     }));
   }
 
+  /** Every tool of one session: the provider's own, then the caller's bridged onto Pi's tool shape. */
+  private toolsFor(options: AgentSessionOptions): ToolDefinition[] {
+    const seamTools = options.customTools ?? [];
+    return [
+      ...(this.options.customTools ?? []),
+      ...seamTools.map((tool) => defineTool({
+        name: tool.name,
+        label: tool.name,
+        description: tool.description,
+        parameters: tool.parameters,
+        execute: async (callId, params) => {
+          const output = await tool.execute(params, { executionId: options.executionId, callId });
+          return { content: [{ type: 'text' as const, text: JSON.stringify(output) }], details: output };
+        },
+      })),
+    ];
+  }
+
+  /** The complete SDK options for one session: only the caller's tools, and nothing read from disk. */
+  private sessionOptions(environment: PiEnvironment, options: AgentSessionOptions, sessionFile: AgentSessionFile, selection: Pick<CreateAgentSessionOptions, 'model' | 'thinkingLevel'>): CreateAgentSessionOptions {
+    const customTools = this.toolsFor(options);
+    return {
+      cwd: options.cwd,
+      agentDir: environment.agentDir,
+      modelRuntime: environment.modelRuntime,
+      ...selection,
+      // Pi's built-in read/bash/edit/write tools are never silently available:
+      // this milestone has no execution isolation boundary (D03), so the
+      // allowlist is exactly the caller's own tools and nothing else.
+      noTools: 'all',
+      tools: customTools.map((tool) => tool.name),
+      customTools,
+      resourceLoader: environment.resourceLoader,
+      sessionManager: sessionFile.sessionManager,
+      settingsManager: environment.settingsManager,
+    };
+  }
+
   /** Open a fresh Pi-backed session for one execution. @param options Seam session options. @returns The live normalized session. @throws AgentAuthUnavailableError, AgentModelNotFoundError, or AgentSessionStartFailedError. @example await provider.open({ executionId, sessionDir, cwd, model, auth, systemPrompt }) */
   async open(options: AgentSessionOptions): Promise<AgentSession> {
     const mapContext = this.contextFor(options.cwd, options.model.provider);
@@ -136,6 +174,22 @@ export class PiAgentProvider implements AgentProvider {
       ...(this.options.createModelRuntime !== undefined ? { createModelRuntime: this.options.createModelRuntime } : {}),
     });
 
+    try { return await this.openIn(environment, options, mapContext); }
+    catch (cause) {
+      await this.releaseRuntime(environment, options.executionId);
+      throw cause;
+    }
+  }
+
+  /** Release a session's model runtime, logging instead of throwing when cleanup fails. */
+  private releaseRuntime(environment: PiEnvironment, executionId: string): Promise<void> {
+    return disposeRuntime(environment.modelRuntime, (cause) => {
+      this.options.logger.warn({ executionId, err: cause instanceof Error ? cause.name : 'unknown' }, 'agent runtime cleanup failed');
+    });
+  }
+
+  /** Resolve the credential and model, then start the session, inside an environment the caller releases on failure. */
+  private async openIn(environment: PiEnvironment, options: AgentSessionOptions, mapContext: PiEventMapContext): Promise<AgentSession> {
     if (environment.authSource === 'unavailable') {
       throw new AgentAuthUnavailableError(
         options.model.provider,
@@ -149,37 +203,7 @@ export class PiAgentProvider implements AgentProvider {
 
     const thinkingLevel = normalizeThinkingLevel(options.model.thinking);
     const sessionFile = await createAgentSessionFile({ sessionDir: options.sessionDir, cwd: options.cwd });
-    const seamTools = options.customTools ?? [];
-    const customTools = [
-      ...(this.options.customTools ?? []),
-      ...seamTools.map((tool) => defineTool({
-        name: tool.name,
-        label: tool.name,
-        description: tool.description,
-        parameters: tool.parameters,
-        execute: async (callId, params) => {
-          const output = await tool.execute(params, { executionId: options.executionId, callId });
-          return { content: [{ type: 'text' as const, text: JSON.stringify(output) }], details: output };
-        },
-      })),
-    ];
-
-    const sessionOptions: CreateAgentSessionOptions = {
-      cwd: options.cwd,
-      agentDir: environment.agentDir,
-      modelRuntime: environment.modelRuntime,
-      model,
-      ...(thinkingLevel !== undefined ? { thinkingLevel } : {}),
-      // Pi's built-in read/bash/edit/write tools are never silently available:
-      // this milestone has no execution isolation boundary (D03), so the
-      // allowlist is exactly the caller's own tools and nothing else.
-      noTools: 'all',
-      tools: customTools.map((tool) => tool.name),
-      customTools,
-      resourceLoader: environment.resourceLoader,
-      sessionManager: sessionFile.sessionManager,
-      settingsManager: environment.settingsManager,
-    };
+    const sessionOptions = this.sessionOptions(environment, options, sessionFile, { model, ...(thinkingLevel !== undefined ? { thinkingLevel } : {}) });
 
     let piSession: PiSessionLike;
     try { piSession = (await this.createSession(sessionOptions)).session; }
@@ -193,7 +217,7 @@ export class PiAgentProvider implements AgentProvider {
       { executionId: options.executionId, sessionId: piSession.sessionId, provider: options.model.provider, model: options.model.id, authSource, logPath: sessionFile.logPath() },
       'agent session opened',
     );
-    return new PiSession(piSession, sessionFile, mapContext, options.executionId, authSource, this.options.logger);
+    return new PiSession(piSession, sessionFile, mapContext, options.executionId, authSource, this.options.logger, () => this.releaseRuntime(environment, options.executionId));
   }
 }
 
@@ -239,6 +263,7 @@ class PiSession implements AgentSession {
     private readonly executionId: string,
     readonly authSource: AgentAuthSource,
     private readonly logger: Logger,
+    private readonly releaseRuntime: () => Promise<void>,
   ) {
     this.id = piSession.sessionId;
     this.logPath = sessionFile.logPath();
@@ -290,7 +315,8 @@ class PiSession implements AgentSession {
     this.closed = true;
     this.unsubscribeInternal();
     this.piSession.dispose();
-    await this.sessionFile.finalize();
+    try { await this.sessionFile.finalize(); }
+    finally { await this.releaseRuntime(); }
     this.logger.info({ executionId: this.executionId, sessionId: this.id }, 'agent session closed');
   }
 

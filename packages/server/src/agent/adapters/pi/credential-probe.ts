@@ -13,7 +13,7 @@
 
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import type { AgentConfig } from '@automate/core';
-import { resolveAuthSource, type ModelRuntimeFactory, type PiAuthSource } from './environment';
+import { disposeRuntime, resolveAuthSource, type ModelRuntimeFactory, type PiAuthSource } from './environment';
 
 /** One provider's configuration status. Contains no credential material by construction. */
 export interface ProviderCatalogEntry {
@@ -25,7 +25,7 @@ export interface ProviderCatalogEntry {
   readonly credentialAvailable: boolean;
   /** Where that credential comes from, or `unavailable`. */
   readonly credentialSource: PiAuthSource;
-  /** The models this runtime knows for the provider. Empty, never undefined. */
+  /** The models this runtime knows for the provider. Empty only when the list could not be read. */
   readonly models: readonly { readonly id: string; readonly label: string }[];
   /** Present only when no credential resolves: the concrete step that fixes it. */
   readonly remediation?: string;
@@ -71,15 +71,20 @@ function remediationFor(id: string, platform: NodeJS.Platform): string {
 }
 
 /** The subset of the runtime this probe consults. Status only — never a credential value. */
-type ProbeRuntime = Pick<ModelRuntime, 'getProviders' | 'getModels' | 'getProviderAuthStatus'>;
+type ProbeRuntime = Pick<ModelRuntime, 'getProviders' | 'getModels' | 'getProviderAuthStatus' | 'dispose'>;
 
-/** Read one provider's status, degrading an unreadable source into an honest `unavailable`. */
-function entryFor(runtime: ProbeRuntime, id: string, mode: AgentConfig['auth']['mode'], platform: NodeJS.Platform): ProviderCatalogEntry {
+/**
+ * Read one provider's status, degrading an unreadable source into an honest `unavailable`.
+ * Returns undefined for a provider that lists no models: there is nothing to choose for it.
+ */
+function entryFor(runtime: ProbeRuntime, id: string, mode: AgentConfig['auth']['mode'], platform: NodeJS.Platform): ProviderCatalogEntry | undefined {
   const credentialSource = resolveAuthSource(runtime, id, mode);
   const credentialAvailable = credentialSource !== 'unavailable';
   let models: { id: string; label: string }[];
-  try { models = runtime.getModels(id).map((model) => ({ id: model.id, label: model.name ?? model.id })); }
-  catch { models = []; }
+  try {
+    models = runtime.getModels(id).map((model) => ({ id: model.id, label: model.name ?? model.id }));
+    if (models.length === 0) return undefined;
+  } catch { models = []; }
   return {
     id,
     label: labelFor(id),
@@ -94,7 +99,7 @@ function entryFor(runtime: ProbeRuntime, id: string, mode: AgentConfig['auth']['
  * Report every provider the runtime knows, with its credential status and models.
  *
  * @param options The pinned credential and model paths, the saved selection, and the optional test seams.
- * @returns One entry per provider, sorted by id. Never contains a credential value.
+ * @returns One entry per provider that offers a model, sorted by id. Never contains a credential value.
  * @example (await probeProviders({ authPath, modelsPath, config })).filter((entry) => entry.credentialAvailable)
  */
 export async function probeProviders(options: ProbeProvidersOptions): Promise<ProviderCatalogEntry[]> {
@@ -112,8 +117,12 @@ export async function probeProviders(options: ProbeProvidersOptions): Promise<Pr
     // An unreadable credential store or models file must not become a 500.
     return [];
   }
-  let ids: string[];
-  try { ids = runtime.getProviders().map((provider) => provider.id); }
-  catch { return []; }
-  return ids.sort().map((id) => entryFor(runtime, id, options.config.auth.mode, platform));
+  try {
+    const ids = runtime.getProviders().map((provider) => provider.id).sort();
+    return ids.flatMap((id) => entryFor(runtime, id, options.config.auth.mode, platform) ?? []);
+  } catch { return []; }
+  finally {
+    // The answer is already known; a cleanup failure changes nothing a person could act on.
+    await disposeRuntime(runtime, () => undefined);
+  }
 }

@@ -14,13 +14,14 @@ const temporary: string[] = [];
 afterEach(() => { temporary.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })); vi.unstubAllEnvs(); });
 
 /** A runtime stub that knows one provider's models and reports one credential status. */
-function stubRuntimeFactory(options: { models?: string[]; status?: { configured: boolean; source?: string } } = {}): ModelRuntimeFactory {
+function stubRuntimeFactory(options: { models?: string[]; status?: { configured: boolean; source?: string }; dispose?: () => Promise<void> } = {}): ModelRuntimeFactory {
   const ids = options.models ?? ['claude-sonnet-5', 'claude-opus-5'];
   const status = options.status ?? { configured: true, source: 'stored' };
   const runtime = {
     getProviderAuthStatus: () => status,
     getModels: (provider?: string) => ids.map((id) => ({ id, provider: provider ?? 'anthropic' })),
     getModel: (_provider: string, id: string) => (ids.includes(id) ? { id, provider: 'anthropic' } : undefined),
+    dispose: options.dispose ?? (() => Promise.resolve()),
   } as unknown as ModelRuntime;
   return () => Promise.resolve(runtime);
 }
@@ -242,6 +243,35 @@ describe('PiSession.subscribe', () => {
     await expect(live.run('go')).resolves.toMatchObject({ outcome: 'completed' });
     expect(received).toEqual(['hi']);
     await live.close();
+  });
+});
+
+describe('model runtime release', () => {
+  it('disposes the runtime once on close, and not again on a second close', async () => {
+    const dispose = vi.fn(() => Promise.resolve());
+    const live = await harness({ runtime: stubRuntimeFactory({ dispose }) }).open();
+    expect(dispose).not.toHaveBeenCalled();
+    await live.close();
+    await live.close();
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    ['the credential is missing', { status: { configured: false } }, {}],
+    ['the model is unknown', { models: [] }, {}],
+    ['the session factory throws', {}, { createSession: () => Promise.reject(new Error('refused')) }],
+  ] as const)('disposes the runtime once when open fails because %s', async (_reason, runtime, overrides) => {
+    const dispose = vi.fn(() => Promise.resolve());
+    const { open } = harness({ ...overrides, runtime: stubRuntimeFactory({ ...runtime, models: 'models' in runtime ? [...runtime.models] : undefined, dispose }) });
+    await expect(open()).rejects.toThrow();
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+  it('logs a rejected dispose without failing the close', async () => {
+    const warn = vi.spyOn(logger, 'warn');
+    const live = await harness({ runtime: stubRuntimeFactory({ dispose: () => Promise.reject(new Error('secret detail')) }) }).open();
+    await expect(live.run('go')).resolves.toMatchObject({ outcome: 'completed' });
+    await expect(live.close()).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledWith({ executionId: 'exec-1', err: 'Error' }, 'agent runtime cleanup failed');
+    warn.mockRestore();
   });
 });
 

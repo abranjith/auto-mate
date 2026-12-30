@@ -11,7 +11,7 @@ afterEach(() => temporary.splice(0).forEach((dir) => rmSync(dir, { recursive: tr
 
 /** A runtime stub. Only credential status is consulted, and no network is ever reached. */
 function stubRuntime(status: { configured: boolean; source?: string }): ModelRuntime {
-  return { getProviderAuthStatus: () => status } as unknown as ModelRuntime;
+  return { getProviderAuthStatus: () => status, dispose: () => Promise.resolve() } as unknown as ModelRuntime;
 }
 
 /** Record the options handed to `ModelRuntime.create` without constructing a real one. */
@@ -94,6 +94,8 @@ describe('pinned pi environment', () => {
     // to something permissive; the in-memory values win because nothing is read.
     expect(environment.settingsManager.getQuietStartup()).toBe(true);
     expect(environment.settingsManager.getDefaultProjectTrust()).toBe('never');
+    expect(environment.settingsManager.getEnableAnalytics()).toBe(false);
+    expect(environment.settingsManager.getCacheWarmingMode()).toBe('off');
     expect(environment.settingsManager.getSessionDir()).toBe(path.join(piDir, 'sessions'));
   });
 
@@ -151,6 +153,12 @@ describe('auth source resolution', () => {
     ['models_json_command', 'managed', 'managed'],
   ] as const)('maps source %s under mode %s to %s', (source, mode, expected) => {
     expect(resolveAuthSource(stubRuntime({ configured: true, source }), 'anthropic', mode)).toBe(expected);
+  });
+  it.each(['managed', 'personal-pi'] as const)('reports a stored credential that does not resolve as unavailable under mode %s', (mode) => {
+    expect(resolveAuthSource(stubRuntime({ configured: false, source: 'stored' }), 'anthropic', mode)).toBe('unavailable');
+  });
+  it('still resolves an environment credential reported with configured false', () => {
+    expect(resolveAuthSource(stubRuntime({ configured: false, source: 'environment' }), 'anthropic', 'managed')).toBe('environment');
   });
   it('reports unavailable when nothing is configured and no source is labelled', () => {
     expect(resolveAuthSource(stubRuntime({ configured: false }), 'anthropic', 'managed')).toBe('unavailable');
