@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "hooks": [
+    {
+      "name": "prepare-worktree",
+      "enabled": false
+    },
+    {
+      "name": "commit-progress",
+      "enabled": false
+    },
+    {
+      "name": "create-pull-request",
+      "enabled": false
+    }
+  ]
+}

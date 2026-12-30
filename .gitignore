@@ -81,6 +81,7 @@ out
 # Nuxt.js build / generate output
 .nuxt
 dist
+packages/web/src/routeTree.gen.ts
 
 # Gatsby files
 .cache/
@@ -137,3 +138,25 @@ dist
 # Vite logs files
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+.idea
+
+#AI
+.pi
+.claude
+.codex
+.agents
+.github/agents
+.github/prompts
+.github/skills
+.spec-lite/reviews/
+.spec-lite/stacks/
+.spec-lite/brainstorm*.md
+.spec-lite/browser*.md
+.spec-lite/refs/
+.spec-lite/backups/
+.spec-lite/resources/
+.spec-lite/TODO.md
+hooks.log.jsonl
+.github/prompts/spec.plan.prompt.md
+.github/prompts/spec.brainstorm.prompt.md
+.spec-lite/TODO.md
