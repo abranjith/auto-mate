@@ -103,8 +103,7 @@ describe('FixtureService', () => {
     await writeStreamingWorkbook(workbook, [
       { name: 'Orders', rows: [['id', 'total'], ...Array.from({ length: 12 }, (_, index) => [index + 1, index * 2.5])] },
       { name: 'Regions', rows: [['region', 'count'], ['North', 4], ['South', 7]] },
-      // Text only: a native date column currently cannot be profiled (FEAT-104 defect, see TODO.md).
-      { name: 'Notes', rows: [['note', 'score'], ['first', 1.5], ['second', 2.5]] },
+      { name: 'Notes', rows: [['note', 'logged'], ['first', new Date(Date.UTC(2026, 0, 5))], ['second', new Date(Date.UTC(2026, 0, 9))]] },
     ]);
     const upload = await stageProfiledUpload(store.connection, store.paths, { name: 'book.xlsx', bytes: readFileSync(workbook), format: 'xlsx' });
     const [row] = await service(20).materializeFixtures(executionId, [upload.id], signal());
@@ -120,7 +119,7 @@ describe('FixtureService', () => {
         seen.push({ name: sheet.name, header: (sheet.header ?? []).map(String), rows });
       }
     } finally { opened.close(); }
-    expect(seen).toEqual([{ name: 'Orders', header: ['id', 'total'], rows: 20 }, { name: 'Regions', header: ['region', 'count'], rows: 20 }, { name: 'Notes', header: ['note', 'score'], rows: 20 }]);
+    expect(seen).toEqual([{ name: 'Orders', header: ['id', 'total'], rows: 20 }, { name: 'Regions', header: ['region', 'count'], rows: 20 }, { name: 'Notes', header: ['note', 'logged'], rows: 20 }]);
   });
 
   it('types workbook cells the way the profile saw them: numbers, booleans, and native dates', () => {

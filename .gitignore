@@ -141,6 +141,7 @@ vite.config.ts.timestamp-*
 .idea
 
 #AI
+.pi
 .claude
 .codex
 .agents
@@ -152,6 +153,8 @@ vite.config.ts.timestamp-*
 .spec-lite/brainstorm*.md
 .spec-lite/browser*.md
 .spec-lite/refs/
+.spec-lite/backups/
+.spec-lite/resources/
 .spec-lite/TODO.md
 hooks.log.jsonl
 .github/prompts/spec.plan.prompt.md

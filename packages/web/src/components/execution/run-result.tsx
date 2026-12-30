@@ -1,4 +1,4 @@
-import { describeLimitBreach, formatBytes, type ScriptRun } from '@automate/core';
+import { describeLimitBreach, formatBytes, stripTerminalCodes, type ScriptRun } from '@automate/core';
 import { ds } from '../../design-system/tokens';
 import { UntrustedText } from '../verification/run-intent-panel';
 
@@ -17,9 +17,9 @@ export function describeRunStatus(run: Pick<ScriptRun, 'status' | 'exitCode'>): 
 }
 
 /** The last lines of captured output. It may contain values from your file; it is shown as text only. */
-function tail(text: string | null): string {
+export function tail(text: string | null): string {
   if (!text) return '';
-  return text.split(/\r?\n/).slice(-TAIL_LINES).join('\n');
+  return stripTerminalCodes(text).split(/\r?\n/).slice(-TAIL_LINES).join('\n');
 }
 
 /**

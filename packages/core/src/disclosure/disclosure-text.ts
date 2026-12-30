@@ -7,7 +7,7 @@ function renderTable(table: DisclosedTable): string[] {
   const lines = [`Table: ${table.sheetName ?? `Sheet ${table.sheetIndex + 1}`}`, `Rows: ${table.rowCount}${table.rowCountExact ? '' : '+'}; columns: ${table.columnCount}; header: ${table.hasHeader ? 'yes' : 'no'}`];
   for (const column of table.columns) {
     const stats = column.stats === null ? 'none' : JSON.stringify(column.stats);
-    lines.push(`Column ${column.position + 1}: ${cleanCell(column.name)} | type=${column.inferredType} | confidence=${column.typeConfidence} | nulls=${column.nullCount} | blanks=${column.blankCount} | distinct=${column.distinctCount ?? 'high-cardinality'} | stats=${stats}`);
+    lines.push(`Column ${column.position + 1}: ${cleanCell(column.name)}${column.originalName === null ? '' : ` | heading in file=${cleanCell(JSON.stringify(column.originalName))}`} | type=${column.inferredType} | confidence=${column.typeConfidence} | nulls=${column.nullCount} | blanks=${column.blankCount} | distinct=${column.distinctCount ?? 'high-cardinality'} | stats=${stats}`);
   }
   if (table.sampleRows.length > 0) {
     lines.push('Sample rows:');

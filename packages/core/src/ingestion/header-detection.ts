@@ -12,7 +12,7 @@
 import { HEADER_SCAN_ROWS } from './limits';
 import { classifyCell, TypeTally, type CellValue } from './type-inference';
 
-/** One resolved column name, with the header text it replaced when deduplication renamed it. */
+/** One resolved column name, with the file's own heading when the two differ. */
 export interface ColumnName {
   readonly name: string;
   readonly originalName: string | null;
@@ -139,8 +139,10 @@ export function findSheetHeader(rows: readonly (readonly CellValue[])[], scanLim
  * Turn header cells into unique column names.
  *
  * Empty or missing header cells become `column_N` (1-based position). A
- * repeated name becomes `name_2`, `name_3`, … with the header text preserved
- * as `originalName`, so a rename is visible rather than silent.
+ * repeated name becomes `name_2`, `name_3`, …. Surrounding whitespace is
+ * trimmed. Whenever the name differs from a non-blank heading, the heading is
+ * preserved exactly as `originalName`: a script reads the file's own heading,
+ * so the difference must reach the disclosure and the synthetic fixture.
  *
  * @param header Header cells, or null when the table has no header.
  * @param width How many columns the table has.
@@ -156,14 +158,15 @@ export function resolveColumnNames(
   const names: ColumnName[] = [];
   for (let position = 0; position < width; position += 1) {
     const raw = header?.[position];
-    const label = raw === undefined || raw === null ? '' : String(raw).trim();
+    const heading = raw === undefined || raw === null ? '' : String(raw);
+    const label = heading.trim();
     const base = label === '' ? `column_${position + 1}` : label;
     let name = base;
     for (let suffix = 2; used.has(name); suffix += 1) name = `${base}_${suffix}`;
     used.add(name);
     const wasRenamed = name !== base && label !== '';
     if (wasRenamed) renamed.push(name);
-    names.push({ name, originalName: wasRenamed ? label : null });
+    names.push({ name, originalName: label !== '' && heading !== name ? heading : null });
   }
   return { names, renamed };
 }

@@ -25,7 +25,7 @@ function setup(behavior: (command: string, args: readonly string[]) => FakeBehav
   const fake = fakeSpawn(behavior);
   const launcher = deployLauncher(envDir);
   const provisioner = { ensureRuntime: vi.fn(async () => ({ row: {} as never, prepared: false })), getReadiness: vi.fn(() => ({ ready: true, environment: { kind: 'script' as const, status: 'ready' as const, pythonVersion: PINNED_PYTHON_VERSION, uvVersion: 'uv 0.11.32', fingerprint: 'f', lockDigest: 'a', packageCount: 0, packages: [], preparedAt: null, failureReason: null }, reason: null })), probeUv: vi.fn(async () => 'uv 0.11.32'), getLauncherDigest: () => launcher.digest };
-  const runner = new UvPythonRunner({ envDir, provisioner, platform, processes: new ProcessRunner({ spawn: fake.spawn, platform, killGroup: fake.kill }), baseEnv: { PATH: 'C:/bin', AUTOMATE_HOME: 'C:/secret', OPENAI_API_KEY: 'secret' } });
+  const runner = new UvPythonRunner({ envDir, provisioner, platform, processes: new ProcessRunner({ spawn: fake.spawn, platform, killGroup: fake.kill }), baseEnv: { FORCE_COLOR: '1', PATH: 'C:/bin', AUTOMATE_HOME: 'C:/secret', OPENAI_API_KEY: 'secret' } });
   return { fake, runner, provisioner, launcher };
 }
 
@@ -46,6 +46,8 @@ describe('UvPythonRunner', () => {
     expect(path.isAbsolute(call.args[call.args.length - 2]!)).toBe(true);
     expect(call.options).toMatchObject({ shell: false, windowsHide: true, detached: false });
     expect(call.options.env).toMatchObject({ PYTHONSAFEPATH: '1', AUTOMATE_INPUT_DIR: 'C:/input', AUTOMATE_OUTPUT_DIR: 'C:/output' });
+    expect(call.options.env).toMatchObject({ PYTHON_COLORS: '0', NO_COLOR: '1' });
+    expect(call.options.env).not.toHaveProperty('FORCE_COLOR');
     expect(call.options.env).not.toHaveProperty('AUTOMATE_HOME');
     expect(call.options.env).not.toHaveProperty('OPENAI_API_KEY');
   });

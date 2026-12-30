@@ -7,15 +7,15 @@ Codex reads this file automatically for project-level context.
 This project uses [spec-lite](https://github.com/abranjith/spec-lite) agent and skill prompts
 for structured software engineering workflows.
 
-Typical flow: brainstorm → plan → feature → implement → review → document. Memory supplies standing instructions across every role.
+Typical flow: brainstorm → UX design (optional) → plan → feature → implement → integration tests → review → document. Memory supplies standing instructions across every role.
 
-**Subagents** (`.codex/agents/`) — invoke by name (e.g., `use spec.planner`):
+**Subagents** (`.codex/agents/`) — invoke by name (e.g., `use spec-planner`):
 
-- [spec.architect](.codex/agents/spec.architect.toml)
-- [spec.brainstormer](.codex/agents/spec.brainstormer.toml)
-- [spec.planner](.codex/agents/spec.planner.toml)
-- [spec.feature_planner](.codex/agents/spec.feature_planner.toml)
-- [spec.yolo](.codex/agents/spec.yolo.toml)
+- [spec-architect](.codex/agents/spec-architect.toml)
+- [spec-brainstormer](.codex/agents/spec-brainstormer.toml)
+- [spec-loop](.codex/agents/spec-loop.toml)
+- [spec-planner](.codex/agents/spec-planner.toml)
+- [spec-feature-planner](.codex/agents/spec-feature-planner.toml)
 
 **Skills** (`.agents/skills/`) — auto-discovered by Codex based on the task:
 
@@ -28,18 +28,22 @@ Typical flow: brainstorm → plan → feature → implement → review → docum
 - [spec-document-usage](.agents/skills/spec-document-usage/SKILL.md)
 - [spec-feature](.agents/skills/spec-feature/SKILL.md)
 - [spec-fix](.agents/skills/spec-fix/SKILL.md)
+- [spec-hook-help](.agents/skills/spec-hook-help/SKILL.md)
 - [spec-implement](.agents/skills/spec-implement/SKILL.md)
 - [spec-memorize](.agents/skills/spec-memorize/SKILL.md)
 - [spec-plan-critic](.agents/skills/spec-plan-critic/SKILL.md)
 - [spec-review](.agents/skills/spec-review/SKILL.md)
+- [spec-skill-builder](.agents/skills/spec-skill-builder/SKILL.md)
+- [spec-test-ui](.agents/skills/spec-test-ui/SKILL.md)
 - [spec-todo](.agents/skills/spec-todo/SKILL.md)
 - [spec-tool-help](.agents/skills/spec-tool-help/SKILL.md)
+- [spec-ux-design](.agents/skills/spec-ux-design/SKILL.md)
 - [spec-write-integration-tests](.agents/skills/spec-write-integration-tests/SKILL.md)
 - [spec-write-unit-tests](.agents/skills/spec-write-unit-tests/SKILL.md)
 
 Suggested manual checkpoint after planning:
 
-- Use `spec.plan_critic` against `.spec-lite/plan.md` to pressure-test feasibility before implementation.
+- Use the `spec-plan-critic` skill against `.spec-lite/plan.md` to pressure-test feasibility before implementation.
 
 Planning outputs are written to `.spec-lite/`; documentation uses the directory configured in `.spec-lite.json`.
 <!-- spec-lite:end -->

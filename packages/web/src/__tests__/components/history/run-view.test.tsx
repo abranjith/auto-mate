@@ -26,7 +26,7 @@ vi.mock('../../../api/verification-queries', () => ({
   getVerification: vi.fn(async () => ({})), getIntent: vi.fn(async () => ({ intentDigest: 'i'.repeat(64) })),
   getRun: vi.fn(async () => run()), decideApproval: vi.fn(), submitReview: vi.fn(),
 }));
-vi.mock('../../../api/artifact-queries', () => ({ getArtifacts: vi.fn(async () => list([artifact()])) }));
+vi.mock('../../../api/artifact-queries', () => ({ getArtifacts: vi.fn(async () => list([artifact()])), artifactDownloadUrl: (id: number) => `/api/artifacts/${id}/download`, artifactArchiveUrl: (id: number) => `/api/executions/${id}/archive` }));
 vi.mock('../../../api/clarification-mutations', () => ({ getClarifications: vi.fn(async () => [{ id: 5 }]) }));
 vi.mock('../../../api/generation-queries', () => ({ retryExecution: vi.fn() }));
 
@@ -46,6 +46,13 @@ beforeEach(() => { for (const component of [RunIntentPanel, ReviewPanel, Artifac
 afterEach(cleanup);
 
 describe('RunView extraction', () => {
+  it('shows the reason a script failed in the result', async () => {
+    const { getRun } = await import('../../../api/verification-queries');
+    vi.mocked(getRun).mockResolvedValueOnce(run({ status: 'failed', exitCode: 1, stderr: "Traceback\nKeyError: 'region'\n" }));
+    const view = mount('failed', [{ ...ran, status: 'failed', exitCode: 1 } as ConversationEvent]);
+    await waitFor(() => expect(view.getByText("KeyError: 'region'")).toBeTruthy());
+  });
+
   it('opens the conversation while generating and closes it when finished', async () => {
     const view = mount('generating', []);
     expect(view.container.querySelector('#transcript')?.hasAttribute('open')).toBe(true);

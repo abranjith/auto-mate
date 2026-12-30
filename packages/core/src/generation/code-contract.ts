@@ -49,6 +49,8 @@ export const SYNTHETIC_DATA_WARNING = 'The data available during testing is synt
 export const AS_OF_RULE = "The run's business date is in AUTOMATE_AS_OF_DATE (YYYY-MM-DD) and the exact moment in AUTOMATE_AS_OF (ISO 8601 with offset), in the time zone AUTOMATE_TIMEZONE. Use them wherever the task needs 'today' or 'now' — never datetime.now(), date.today(), or pandas' 'now'/'today' — so the task gives the same answer when it is run again.";
 export const RERUNNABLE_TESTS_RULE = 'Tests must compute the results they expect from the input they read, never from literal values in the sample rows, so this task can be checked again against another file.';
 
+export const HEADINGS_RULE = "Column names in the file description are tidied. When a column shows 'heading in file', that is the exact text in the file. Strip spaces and tabs around column headings right after reading a file, before using any column by name, even when none is shown.";
+
 const PLATFORM_NAMES: Readonly<Record<string, string>> = { win32: 'Windows', darwin: 'macOS', linux: 'Linux' };
 
 /** Each type with the extensions it may use, for example `image (.png, .jpg, .jpeg, .webp, .gif)`. */
@@ -94,5 +96,6 @@ export function renderCodeContract(context: CodeContractContext): string {
     `6. ${SYNTHETIC_DATA_WARNING}`,
     `7. ${AS_OF_RULE}`,
     `8. ${RERUNNABLE_TESTS_RULE}`,
+    `9. ${HEADINGS_RULE}`,
   ].join('\n');
 }

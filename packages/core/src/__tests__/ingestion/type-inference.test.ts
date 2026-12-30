@@ -139,6 +139,15 @@ describe('TypeTally.resolve', () => {
     expect(resolve([midnight(1), new Date(Date.UTC(2026, 0, 2, 13, 30))]).inferredType).toBe('datetime');
   });
 
+  it.each([1, 5])('counts each of %i native workbook dates once', (count) => {
+    const dates = Array.from({ length: count }, (_, index) => new Date(Date.UTC(2026, 0, index + 1)));
+    expect(resolve(dates)).toMatchObject({ inferredType: 'date', typeConfidence: 1, isMixedType: false });
+  });
+
+  it('does not call a column a date when only half its values are native dates', () => {
+    expect(resolve([new Date(Date.UTC(2026, 0, 1)), 'pending'])).toMatchObject({ inferredType: 'string', typeConfidence: 0.5, isMixedType: true, temporal: null });
+  });
+
   it('reports empty with full confidence when nothing is populated', () => {
     expect(resolve([null, '', '  '])).toMatchObject({ inferredType: 'empty', typeConfidence: 1, isMixedType: false });
   });

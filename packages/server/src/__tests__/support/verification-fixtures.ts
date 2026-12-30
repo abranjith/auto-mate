@@ -30,9 +30,8 @@ export async function workbookBytes(): Promise<Buffer> {
   const dir = mkdtempSync(path.join(tmpdir(), 'automate-wb-'));
   try {
     const file = path.join(dir, 'book.xlsx');
-    // Text and numbers only: a native date column cannot be profiled yet (FEAT-104 defect, see TODO.md).
-    const rows = Array.from({ length: 30 }, (_, index) => [index % 2 ? 'north' : 'south', index * 1.5]);
-    await writeStreamingWorkbook(file, [{ name: 'Sales', rows: [['region', 'amount'], ...rows] }, { name: 'Notes', rows: [['note'], ['a'], ['b']] }]);
+    const rows = Array.from({ length: 30 }, (_, index) => [index % 2 ? 'north' : 'south', index * 1.5, new Date(Date.UTC(2026, 0, index + 1))]);
+    await writeStreamingWorkbook(file, [{ name: 'Sales', rows: [['region', 'amount', 'ordered'], ...rows] }, { name: 'Notes', rows: [['note'], ['a'], ['b']] }]);
     return readFileSync(file);
   } finally {
     rmSync(dir, { recursive: true, force: true });

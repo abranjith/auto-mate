@@ -25,6 +25,11 @@ describe('buildSyntheticFixture', () => {
     expect(built.rows.every((row) => row.length === 6)).toBe(true);
   });
 
+  it("uses the file's own headings, so tests meet the same column names as the real run", () => {
+    const columns = [column({ name: 'region', originalName: '\tregion' }), column({ position: 1, name: 'amount' }), column({ position: 2, name: 'amount_2', originalName: 'amount' })];
+    expect(buildSyntheticFixture(table({ columns, columnCount: 3, sampleRows: [] }), OPTIONS).header).toEqual(['\tregion', 'amount', 'amount']);
+  });
+
   it('keeps integers and decimals inside their bounds at the observed scale', () => {
     const built = buildSyntheticFixture(salesProfile(), OPTIONS);
     for (const cell of columnValues(built.rows, 2, 10).filter(Boolean)) {

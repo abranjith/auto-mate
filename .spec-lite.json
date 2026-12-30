@@ -1,18 +1,19 @@
 {
-  "version": "0.3.1",
+  "version": "0.6.0",
   "format": "v2",
   "provider": "copilot",
   "providers": [
     "copilot",
     "claude-code",
-    "codex"
+    "codex",
+    "pi"
   ],
   "installedPrompts": [
     "architect",
     "brainstorm",
+    "loop",
     "plan",
     "plan-feature",
-    "yolo",
     "build-data-model",
     "devops",
     "document",
@@ -22,19 +23,23 @@
     "document-usage",
     "feature",
     "fix",
+    "hook-help",
     "implement",
     "memorize",
     "plan-critic",
     "review",
+    "skill-builder",
+    "test-ui",
     "todo",
     "tool-help",
+    "ux-design",
     "write-integration-tests",
     "write-unit-tests",
     "help",
     "orchestrator"
   ],
   "installedAt": "2026-09-10T04:06:08.007Z",
-  "updatedAt": "2026-09-20T04:16:01.871Z",
+  "updatedAt": "2026-12-30T02:35:34.706Z",
   "documentation": {
     "directory": "docs",
     "level": "full",

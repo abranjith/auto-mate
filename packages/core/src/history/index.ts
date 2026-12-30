@@ -4,4 +4,6 @@ export { describeRunState, describeTrigger, describeNeedsYou, excerptReason, des
 export type { ExecutionTrigger, RunStateDescription } from './run-wording';
 export { describeRunFailure } from './run-failure';
 export type { RunFailure, RunFailureInput } from './run-failure';
+export { describeScriptError, stripTerminalCodes } from './script-error';
+export type { ScriptError } from './script-error';
 export { HISTORY_PAGE_DEFAULT, HISTORY_PAGE_MAX, HISTORY_SEARCH_MAX_CHARS, HISTORY_LIVE_REFRESH_MS } from './limits';

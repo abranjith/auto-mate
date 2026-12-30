@@ -25,6 +25,8 @@ import { seededRandom } from '../ingestion/seeded-random';
 export interface SyntheticColumn {
   readonly position: number;
   readonly name: string;
+  /** The file's own heading when it differs from `name`; the fixture must carry it. */
+  readonly originalName?: string | null;
   readonly inferredType: InferredType;
   readonly nullCount: number;
   readonly blankCount: number;
@@ -158,7 +160,7 @@ function columnGenerator(column: SyntheticColumn, samples: readonly string[], se
 /**
  * Build a deterministic stand-in table from a profile.
  *
- * Order and inputs are fixed: the header from column names in position order;
+ * Order and inputs are fixed: the file's own headings in position order;
  * then the approved sample rows verbatim; then synthesized rows drawn per
  * column from the disclosed type and statistics, sampling disclosed frequent
  * values by frequency for low-cardinality columns and honoring each column's
@@ -177,5 +179,5 @@ export function buildSyntheticFixture(profile: SyntheticSource, options: Synthet
   const samples = profile.sampleRows.slice(0, rowCount).map((row) => Array.from({ length: Math.max(width, row.length) }, (_, index) => row[index] ?? ''));
   const generators = columns.map((column, index) => columnGenerator(column, samples.map((row) => row[index] ?? ''), options.seed, profile.rowCount));
   const synthesized = Array.from({ length: rowCount - samples.length }, () => generators.map((next) => next()));
-  return { header: columns.map(({ name }) => name), rows: [...samples, ...synthesized], sampleRowCount: samples.length };
+  return { header: columns.map(({ name, originalName }) => originalName ?? name), rows: [...samples, ...synthesized], sampleRowCount: samples.length };
 }

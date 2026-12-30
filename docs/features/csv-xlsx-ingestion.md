@@ -124,6 +124,8 @@ Anything that would change the meaning of your data is recorded as a finding rat
 | `merged_cells`               | The sheet has merged cells, a sign it is a formatted report.                                                |
 | `formula_cells`              | The sheet has formulas. Their last saved results were used.                                                 |
 
+Spaces and tabs around a column heading are trimmed from its name. The exact heading is kept, noted in the column list, included in the description sent to the AI provider, and used in the synthetic test data.
+
 ## Limits
 
 Every limit is an environment variable. All values are **provisional**: the decision that will settle them (D14) is still open. When a limit is hit, the error names both the limit and the actual value.

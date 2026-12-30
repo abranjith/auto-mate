@@ -94,7 +94,7 @@ A run that fails, is cancelled or rejected, hits a limit, produces nothing, or p
 | Finished but wrote no manifest | *The script finished but did not say what it produced.* | Download what it wrote (if anything); try again |
 | Promised files are missing | *Some of the promised files are missing.* | Download what it produced; try again |
 | Stopped by a limit | *The run hit a limit and was stopped.* Then the limit's own sentence, for example *This script wrote more than 1 GB of output and was stopped.* | Ask for something smaller; download what it produced; see what happened |
-| Stopped with an error | *The script stopped before it finished.* | Try again; download what it produced; see what happened |
+| Stopped with an error | *The script stopped before it finished.* Then the error itself, for example `KeyError: 'region'`, with **Show the full error** for the rest. It may quote values from your file and stays on this computer. | Try again; download what it produced; see what happened |
 | Could not start | *The script could not be started.* | Open Settings to prepare Python; try again |
 | Stopped by you | *The run was stopped.* | Try again; download what it produced |
 

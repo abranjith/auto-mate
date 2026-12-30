@@ -34,7 +34,7 @@ export function RunResultLead({ execution, events, artifacts, record }: { execut
   return <section className={ds.resultLead} aria-label="Result"><h2 className={ds.sectionTitle}>Result</h2>
     {artifacts?.artifacts.length ? <ArtifactList list={artifacts} /> : null}
     {reply?.type === 'assistant_text' ? <section><h3 className={ds.sectionTitle}>Answer</h3><AssistantMessage text={reply.text} /></section> : null}
-    {failure ? <RunOutcomePanel failure={failure} retry={retry} reviewing={execution.status === 'awaiting_review'} executionId={execution.id} artifacts={artifacts} /> : null}
+    {failure ? <RunOutcomePanel failure={failure} retry={retry} reviewing={execution.status === 'awaiting_review'} executionId={execution.id} artifacts={artifacts} errorOutput={run.data?.status === 'failed' && run.data.exitCode !== 0 && !run.data.limitBreached ? run.data.stderr : null} /> : null}
     {execution.status === 'completed' ? <><SaveTaskDialog executionId={execution.id} />{!failure && retry ? <details className={ds.collapsible}><summary className={ds.collapsibleSummary}>Run it again</summary>{retry}</details> : null}</> : null}
   </section>;
 }

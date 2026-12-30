@@ -260,7 +260,6 @@ export class TypeTally {
 
   private pushNative(value: Date): void {
     const text = cellText(value);
-    this.native.count += 1;
     this.native.hasTime ||= text.length > 10;
     widen(this.native, text);
   }

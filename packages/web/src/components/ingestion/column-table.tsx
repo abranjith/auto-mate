@@ -48,7 +48,7 @@ export function ColumnTable({ columns }: { columns: readonly ColumnProfile[] }) 
               <td className={ds.tableCell}>{column.position + 1}</td>
               <td className={ds.tableCell}>
                 {column.name}
-                {column.originalName !== null ? <span className={ds.statusMuted}> (renamed from {column.originalName})</span> : null}
+                {column.originalName !== null ? <span className={ds.statusMuted}> {column.originalName.trim() === column.name ? '(the heading has extra spaces in the file)' : `(renamed from ${column.originalName.trim()})`}</span> : null}
               </td>
               <td className={ds.tableCell}>{typeText(column)}</td>
               <td className={ds.tableCell}>{(column.nullCount + column.blankCount).toLocaleString('en-US')}</td>

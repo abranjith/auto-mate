@@ -87,6 +87,28 @@ describe('ProfileService', () => {
     expect(uploads.getById(row.id)?.profileStatus).toBe('failed');
   });
 
+  it('profiles and saves a workbook with real date and datetime cells', async () => {
+    const { row } = await stagedFile('', 'xlsx', (target) =>
+      writeStreamingWorkbook(target, [{
+        name: 'Orders',
+        rows: [
+          ['ordered', 'shipped', 'amount'],
+          [new Date(Date.UTC(2026, 0, 5)), new Date(Date.UTC(2026, 0, 6, 13, 30)), 10],
+          [new Date(Date.UTC(2026, 1, 9)), new Date(Date.UTC(2026, 1, 10, 9, 15)), 20],
+        ],
+      }]),
+    );
+    await service().profile(row.id);
+    const [saved] = profiles.listByUpload(row.id);
+    expect(saved!.columns.map(({ name, inferredType, typeConfidence }) => [name, inferredType, typeConfidence])).toEqual([
+      ['ordered', 'date', 1],
+      ['shipped', 'datetime', 1],
+      ['amount', 'integer', 1],
+    ]);
+    expect(saved!.columns[0]!.stats).toMatchObject({ kind: 'temporal', min: '2026-01-05', max: '2026-02-09', detectedFormat: 'excel-native' });
+    expect(uploads.getById(row.id)?.profileStatus).toBe('profiled');
+  });
+
   it('records an empty sheet among populated ones instead of failing the workbook, and notes a sheet cap', async () => {
     const { row } = await stagedFile('', 'xlsx', (target) =>
       writeStreamingWorkbook(target, [

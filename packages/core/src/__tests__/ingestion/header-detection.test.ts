@@ -83,7 +83,14 @@ describe('resolveColumnNames', () => {
   });
 
   it('trims header text', () => {
-    expect(resolveColumnNames(['  id '], 1).names[0]!.name).toBe('id');
+    expect(resolveColumnNames(['  id '], 1).names[0]).toEqual({ name: 'id', originalName: '  id ' });
+  });
+
+  it('keeps the exact heading of a trimmed column without reporting a duplicate', () => {
+    expect(resolveColumnNames(['order_date', '\tregion'], 2)).toEqual({
+      names: [{ name: 'order_date', originalName: null }, { name: 'region', originalName: '\tregion' }],
+      renamed: [],
+    });
   });
 });
 

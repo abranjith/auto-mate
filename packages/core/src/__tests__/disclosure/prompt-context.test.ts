@@ -12,6 +12,13 @@ describe('disclosure rendering and prompt context', () => {
     expect(text).toContain('Omissions: none.');
   });
 
+  it("shows a heading's exact text only when it differs from the column name", () => {
+    expect(renderDisclosureText([payload])).not.toContain('heading in file');
+    const table = payload.tables[0]!;
+    const spaced = { ...payload, tables: [{ ...table, columns: [{ ...table.columns[0]!, originalName: '\tamount' }] }] };
+    expect(renderDisclosureText([spaced])).toContain('Column 1: amount | heading in file="\\tamount" | type=integer');
+  });
+
   it('assembles sources in a fixed provenance order', () => {
     const result = assemblePromptContext({ userPrompt: 'sum', disclosure: { text: 'approved', consentId: 1 }, diagnostics: { text: 'filtered', consentId: 1 }, appText: ['choice'] });
     expect(result.sources).toEqual(['user_prompt', 'approved_disclosure', 'filtered_diagnostics', 'application_text']);

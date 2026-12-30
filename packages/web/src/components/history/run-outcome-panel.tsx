@@ -1,12 +1,15 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import type { ArtifactListResponse, RunFailure } from '@automate/core';
+import { describeScriptError, type ArtifactListResponse, type RunFailure } from '@automate/core';
 import { ds } from '../../design-system/tokens';
+import { tail } from '../execution/run-result';
 import { NextStepControl } from '../artifacts/no-outputs-panel';
 import { useShowTechnical } from './use-technical-details';
 
 /** One readable outcome and one place to start the next run. */
-export function RunOutcomePanel({ failure, retry, reviewing, executionId, artifacts }: { failure: RunFailure; retry: ReactNode; reviewing: boolean; executionId: number; artifacts?: ArtifactListResponse }) {
+export function RunOutcomePanel({ failure, retry, reviewing, executionId, artifacts, errorOutput = null }: { failure: RunFailure; retry: ReactNode; reviewing: boolean; executionId: number; artifacts?: ArtifactListResponse; errorOutput?: string | null }) {
   const technical = useShowTechnical();
+  const error = describeScriptError(errorOutput);
+  const output = tail(errorOutput).trim();
   const retryRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const focus = () => { if (window.location.hash === '#run-again') retryRef.current?.focus(); };
@@ -18,6 +21,9 @@ export function RunOutcomePanel({ failure, retry, reviewing, executionId, artifa
     <h3 className={ds.sectionTitle}>{failure.headline}</h3>
     {failure.limit ? <p>{failure.limit}</p> : null}
     {failure.detail ? <p>{failure.detail}</p> : null}
+    {error?.explanation ? <p>{error.explanation}</p> : null}
+    {error ? <p>Error: <code>{error.message}</code></p> : null}
+    {output ? <details><summary className={ds.codeCardSummary}>Show the full error</summary><pre className={ds.outputTail}>{output}</pre></details> : null}
     {failure.attempts.length ? <ul className={ds.noteList}>{failure.attempts.map((attempt, index) => <li key={index} className={ds.noteItem}>{attempt}</li>)}</ul> : null}
     <ul className={ds.nextStepList} aria-label="Next steps">{failure.nextSteps.map((step) => <li key={step.action}><NextStepControl step={step} artifacts={artifacts} executionId={executionId} reviewing={reviewing} /></li>)}</ul>
     {technical && failure.technical.code ? <p>Code: <code>{failure.technical.code}</code></p> : null}
