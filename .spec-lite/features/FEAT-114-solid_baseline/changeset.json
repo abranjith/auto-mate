@@ -3,13 +3,13 @@
   "files": [
     {
       "path": ".gitattributes",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-001"
     },
     {
       "path": ".github/workflows/ci.yml",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-001"
     },
@@ -48,6 +48,12 @@
       "status": "M",
       "role": "implement",
       "task": "TASK-001"
+    },
+    {
+      "path": "docs/features/python-runtime-execution.md",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-003"
     },
     {
       "path": "docs/features/save-and-rerun.md",
@@ -92,6 +98,12 @@
       "task": "TASK-001"
     },
     {
+      "path": "packages/core/README.md",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-003"
+    },
+    {
       "path": "packages/core/src/__tests__/disclosure/ambiguity.test.ts",
       "status": "M",
       "role": "implement",
@@ -102,6 +114,12 @@
       "status": "M",
       "role": "implement",
       "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/__tests__/execution/runtime-environment.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-003"
     },
     {
       "path": "packages/core/src/__tests__/generation/code-contract.test.ts",
@@ -141,7 +159,7 @@
     },
     {
       "path": "packages/core/src/__tests__/ingestion/profiled-column.test.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-001"
     },
@@ -200,6 +218,18 @@
       "task": "TASK-001"
     },
     {
+      "path": "packages/core/src/execution/runtime-environment.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-003"
+    },
+    {
+      "path": "packages/core/src/execution/runtime-limits.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-003"
+    },
+    {
       "path": "packages/core/src/generation/code-contract.ts",
       "status": "M",
       "role": "implement",
@@ -249,7 +279,7 @@
     },
     {
       "path": "packages/core/src/ingestion/profiled-column.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-001"
     },
@@ -290,10 +320,22 @@
       "task": "TASK-001"
     },
     {
+      "path": "packages/server/runtime/launcher/automate_launch.py",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-003"
+    },
+    {
       "path": "packages/server/src/__tests__/db/repositories/runtime-environment-repository.test.ts",
       "status": "M",
       "role": "implement",
       "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/execution/runtime-docs.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-003"
     },
     {
       "path": "packages/server/src/__tests__/execution/script-run-service.test.ts",
@@ -405,7 +447,7 @@
     },
     {
       "path": "packages/server/src/agent/adapters/pi/sdk-contract.test.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-001"
     },
@@ -450,6 +492,12 @@
       "status": "M",
       "role": "implement",
       "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/ingestion/upload-file-store.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-003"
     },
     {
       "path": "packages/server/src/ingestion/xlsx-reader.ts",
@@ -531,13 +579,13 @@
     },
     {
       "path": "scripts/check-line-endings.mjs",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-001"
     },
     {
       "path": "scripts/check-line-endings.test.mjs",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-001"
     }
@@ -546,6 +594,7 @@
     ".spec-lite/feature-summary.md",
     ".spec-lite/features/FEAT-114-solid_baseline/changeset.json",
     ".spec-lite/features/FEAT-114-solid_baseline/spec.md",
+    ".spec-lite/memory.md",
     ".spec-lite/plan_next.md",
     "pnpm-lock.yaml"
   ],

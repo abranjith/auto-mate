@@ -10,7 +10,7 @@
 - **macOS:** an approved script can now run. The launcher tried to set a memory limit that macOS refuses, so every script stopped before it started. No memory limit is enforced on macOS, and Settings now says so.
 - Moved to Pi coding agent 1.12.0. Background cache requests are off, providers without a chat model are not listed, and a stored key that cannot be used is shown as unavailable. The Azure provider is now named `azure`; see [After upgrading](docs/features/provider-configuration.md#after-upgrading-from-an-earlier-auto-mate).
 - Removed every critical dependency advisory: `vite` 8.4.6, `concurrently` 10.1.0, and `cross-spawn` 7.1.2.
-- Added a CI workflow for pull requests on Windows, macOS, and Linux, and a dependency audit that blocks critical advisories. The live Python workflow also proves the code checkers ignore configuration left by generated code.
+- Added a CI workflow for pull requests on Windows, macOS, and Linux, and a dependency audit that blocks critical advisories. The live Python workflow also proves the code checkers ignore configuration left by generated code. First green runs on all three systems: [CI](https://github.com/abranjith/auto-mate/actions/runs/52861133832), [live Python](https://github.com/abranjith/auto-mate/actions/runs/52861133828).
 - **Existing Windows clones:** text files now use LF line endings everywhere. Refresh the clone once, as described in [Line endings](docs/quickstart.md#line-endings).
 
 ## Unreleased — FEAT-113 Run page lineage and result first
