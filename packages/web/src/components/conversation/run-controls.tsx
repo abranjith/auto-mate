@@ -19,7 +19,7 @@ export function RunControls({ execution }: { execution: ExecutionSummary }) {
     <div className={ds.stackTight}>
       <button
         type="button"
-        className={ds.btnGhost}
+        className={ds.btnPlain}
         disabled={mutation.isPending}
         onClick={() =>
           mutation.mutate(undefined, {
@@ -32,7 +32,7 @@ export function RunControls({ execution }: { execution: ExecutionSummary }) {
           })
         }
       >
-        {mutation.isPending ? 'Aborting…' : 'Cancel run'}
+        {mutation.isPending ? 'Stopping…' : 'Cancel run'}
       </button>
       {mutation.isError ? (
         <p className={ds.statusDanger} role="alert">

@@ -16,12 +16,12 @@ Two things this page must not overstate:
 ### From output files to results
 
 1. **The run settles.** After the script exits, Auto-Mate compares the files in `runs/{executionId}/output/` with the script's `manifest.json`, as before.
-2. **Every file is registered.** Each file the manifest declared, and each file the script wrote without declaring, is moved into `artifacts/{taskId}/{artifactId}{ext}`, fingerprinted with SHA-256, typed, and recorded. A file the script forgot to list is kept and marked **Not listed** (*The script wrote this but did not list it.*), not thrown away.
+2. **Every file is registered.** Each file the manifest declared, and each file the script wrote without declaring, is moved into `artifacts/{taskId}/{artifactId}{ext}`, fingerprinted with SHA-256, typed, and recorded. A file the script forgot to list is kept, with the sentence *The script wrote this but did not list it.*, not thrown away.
 3. **Where the run lands does not change.** Registration never decides whether a run succeeded. A failed run still registers whatever it wrote, because a partial result you can download is worth more than nothing.
-4. **The run page leads with the result.** Its **Result** section shows available outputs above **How this run was made** and the conversation. Each file has a card with its name, type, size, and the script's own title and description (shown as plain text), a **Show preview** control, and **Download**. When there is more than one file, **Download all N files (size) as a ZIP** appears with the count and total size on the button. Partial outputs remain available even when the run did not succeed.
+4. **The run page leads with the result.** Its **Result** section shows the outputs above everything else. Each file is a row with its title, type, name, and size, the script's description (shown as plain text), **Open**, and **Download**. Below each CSV or Excel file are the [rows and columns Auto-Mate counted](verification-execution-gate.md#what-auto-mate-counted), and below the files is **What the script says it did**. When there is more than one file, **Download all N files (size) as a ZIP** appears with the count and total size on the button. Partial outputs remain available even when the run did not succeed.
 5. **The transcript records the count.** One line such as *Kept 4 files from this run, 1 of them not listed by the script.* No file names appear in the transcript.
 
-For a completed run that did not generate a script, **Answer** shows the final assistant reply in the same **Result** section. **How this run was made** and **Conversation** are below it; both are collapsed after the run ends. The conversation remains open while a run is active.
+For a completed run that did not generate a script, **Answer** shows the final assistant reply in the same **Result** section. **How this run was made** and **Conversation** are under **More about this run**.
 
 ### The nine output types
 
@@ -34,8 +34,8 @@ These are the same nine types the `contract_outputs` check already requires scri
 | `json` | `.json` | Plain text, up to the preview limit |
 | `text` | `.txt`, `.log` | Plain text, up to the preview limit |
 | `markdown` | `.md`, `.markdown` | Formatted text, with raw HTML shown as text and never run |
-| `html` | `.html`, `.htm` | The preview frame, after you click **Show preview** |
-| `plotly-html` | `.html`, `.htm` | The preview frame, after you click **Show preview** |
+| `html` | `.html`, `.htm` | The preview frame, after you select **Open** and then **Show preview** |
+| `plotly-html` | `.html`, `.htm` | The preview frame, after you select **Open** and then **Show preview** |
 | `image` | `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif` | A picture |
 | `pdf` | `.pdf` | The preview frame, with a download prompt if the browser will not show a PDF there |
 
@@ -45,7 +45,7 @@ These are the same nine types the `contract_outputs` check already requires scri
 
 Generated HTML is code the AI wrote. Auto-Mate shows it rather than refusing to, because reports are the point of the tool, and it shows it so that the report cannot reach the rest of the app:
 
-- Nothing is loaded until you click **Show preview**. Above the button, three sentences say what is about to happen:
+- Nothing is loaded until you select **Open** on the file and then **Show preview**. Above the button, three sentences say what is about to happen:
   - *The AI wrote this report, and it may run its own scripts in your browser.*
   - *It is shown in a sealed frame: it cannot read or change the rest of this app, and it cannot send anything over the network.*
   - *That protection covers showing the report only. The Python script that made it ran on your computer with this app's access.*
@@ -69,7 +69,7 @@ When registration found formula-like cells in the first 5,000 rows, a line above
 
 ### Downloads
 
-- **Download** on a card fetches `/api/artifacts/:id/download` as an attachment. The download name is the script's file name with separators, control characters, quotes, and leading dots removed, and Windows device names such as `con` prefixed.
+- **Download** on a file fetches `/api/artifacts/:id/download` as an attachment. The download name is the script's file name with separators, control characters, quotes, and leading dots removed, and Windows device names such as `con` prefixed.
 - **Download all** streams every file of the run as one uncompressed ZIP named after the task, for example `Summarize sales by month-run-12.zip`. Entries use the same cleaned names, and two files with the same name become `report.csv` and `report (2).csv`, so nothing in the archive can extract outside its folder. Most outputs (PNG, XLSX, PDF) are already compressed, so the archive is stored rather than deflated. Archives larger than 4 GiB are refused with a message rather than written wrongly; the 1 GiB output limit makes that unreachable today.
 
 ### Self-contained outputs

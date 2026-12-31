@@ -43,7 +43,7 @@ function sparse(): RunRecord {
     execution: { id: 9, taskId: 3, runNumber: 2, status: 'failed', trigger: 'manual', retryOfExecutionId: null, provider: null, model: null, createdAt: at, startedAt: at, completedAt: at, durationMs: 1, errorCode: 'EXECUTION_INTERRUPTED', errorMessage: INTERRUPTION_MESSAGES.waiting },
     personWords: { guidance: '<script>alert(1)</script> =SUM(A1)', reviewFeedback: null }, chain: { previous: null, next: [] },
     inputs: [], inputsReadByRun: null, disclosure: null, questions: null, code: null, checks: null, approval: null, scriptRun: null, outputs: null,
-    transcript: { lastSeq: 0 }, reuse: null, asOf: null,
+    transcript: { lastSeq: 0 }, reuse: null, asOf: null, evidence: null, scriptAccount: null,
   };
 }
 function full(): RunRecord {
@@ -74,13 +74,19 @@ describe('run record', () => {
   it('keeps sparse old runs readable with the request only in the task card', async () => {
     const view = mount();
     expect(view.container.textContent).not.toContain('Summarize my sales.');
-    expect(view.container.querySelector('h2')?.textContent).toBe('How this run was made');
+    expect(view.getByRole('region', { name: 'Run record' })).toBeTruthy();
     expect(view.container.textContent).toContain('<script>alert(1)</script> =SUM(A1)');
     expect(view.container.querySelector('script')).toBeNull();
     expect([...view.container.querySelectorAll('strong')].map((title) => title.textContent)).toEqual(['Run']);
     expect(view.container.textContent).toContain('Your guidance for this run:');
     expect([...view.container.querySelectorAll('*')].some((element) => element.className === ds.statusDanger)).toBe(false);
     expect(screen.queryByRole('button', { name: 'Run again' })).toBeNull();
+  });
+
+  it.each([[0, 'Working on an answer'], [1, 'Writing code']])('says what a run given %i files is doing', (files, label) => {
+    mock.record = { ...full(), execution: { ...full().execution, status: 'generating' }, inputs: full().inputs.slice(0, files), scriptRun: null };
+    const view = mount();
+    expect(view.container.textContent?.match(/Writing code|Working on an answer/g)).toEqual([label, label]);
   });
 
   it('summarizes every section of a full record in one line each', async () => {

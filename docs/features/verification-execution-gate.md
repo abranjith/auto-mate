@@ -18,12 +18,12 @@ Before any generated code starts, Auto-Mate also reads it and refuses to start c
 
 ### From a finished script to a result
 
-1. **Checking.** When code generation ends with a final version, the run moves to checking. The conversation shows **Checking the code…**.
-2. **The report.** Auto-Mate runs eight checks in a fixed order and shows a one-line verdict. For example: **All checks passed.**, **No blocking problems found; 2 advisory findings to review.**, or **This code can't run yet: 1 high-severity security finding and 1 failing test.**
+1. **Checking.** When code generation ends with a final version, the run moves to checking. The page shows **Checking the code**.
+2. **The report.** Auto-Mate runs eight checks in a fixed order and records a one-line verdict. The full report is under **More about this run → How this run was made → Checks**. For example: **All checks passed.**, **No blocking problems found; 2 advisory findings to review.**, or **This code can't run yet: 1 high-severity security finding and 1 failing test.**
 3. **A blocked run stops here.** If anything blocks, the run ends as failed with code `VERIFICATION_BLOCKED` and the verdict as its message. When the `safeguard` check found something, the code is `SAFEGUARD_BLOCKED` and the page says **Auto-Mate stopped this code before it ran.** There is no button that runs it anyway.
-4. **The approval gate.** If nothing blocks, the run waits for you, with no time limit. A panel headed **Before you run** shows what will happen. Nothing runs until you select **Run it**.
+4. **The approval gate.** If nothing blocks, the run waits for you, with no time limit. A panel headed **Run this on your file?** shows what will happen. Nothing runs until you select **Run it**.
 5. **The run.** The script runs once, against a verified copy of your file.
-6. **The review.** If the script finished and wrote everything it said it would, the run waits again. The panel asks **Did this do what you wanted?** The run counts as completed only when you say yes.
+6. **The review.** If the script finished and wrote everything it said it would, the run waits again. **Result** shows what it made and what Auto-Mate counted, then asks **Did this do what you wanted?** The run counts as completed only when you say yes.
 
 ### The eight checks
 
@@ -90,7 +90,7 @@ These are advisory:
 - A column type difference in `contract_inputs`. For example, the script treats a column as `integer` but your file looks like `decimal`. Scripts usually still work in that case, so it is shown but does not block.
 - A check shown as skipped, such as `contract_inputs` when no file is attached.
 
-Advisory findings appear in the report and in the approval panel. You must confirm you have read them before **Run it** becomes available.
+Advisory findings appear in the report, and in the approval panel as warnings in plain words. You must confirm you have read them before **Run it** becomes available.
 
 Whether each check and finding blocked is stored with it when it is recorded. A later change to these rules does not rewrite why an earlier run was allowed.
 
@@ -103,26 +103,30 @@ A check result applies to two things:
 
 If both are unchanged, Auto-Mate reuses the earlier result instead of checking again. If Python, `uv`, or any package changes, the old result no longer covers the run and the code is checked again. The gate names the concrete change rather than showing a hash. For example: **Python changed from 3.12.4 to 3.13.1**, **pandas changed from 2.3.1 to 2.4.0**, or **openpyxl 3.1.5 was added**. The earlier result stays stored, because it is still true about the earlier setup.
 
-The report and the approval panel include a runtime line such as **Checked against Python 3.12.4 on Windows (x64). If Python or an installed package changes, the code is checked again before it can run.**
+The report, and the approval panel's technical details, include a runtime line such as **Checked against Python 3.12.4 on Windows (x64). If Python or an installed package changes, the code is checked again before it can run.**
 
 ### The approval gate
 
 Every run that passes its checks stops at this gate. There is no setting to skip it.
 
-The **Before you run** panel shows:
+The panel is headed **Run this on your file?** and answers three questions:
 
-- **It will read:** each attached file by its original name and size.
-- **It says it will write:** each declared output by file name, type, and title.
-- **What was checked:** the check summary and the verdict.
-- **The runtime line:** what the code was checked against.
+- **What it will read:** each attached file by its original name and size, with its sheets for a workbook.
+- **What it will make:** each output by title, description, type, and file name.
+- **What was assumed:** the choices behind this run, each with who made it: **Auto-Mate decided this**, **The AI says it assumed this**, **Kept from an earlier run**, **You chose this**, or **The date this run uses**. The AI is asked to state at most 10 assumptions of up to 300 characters. They are its own words, shown as text, and Auto-Mate has not checked them. When a run has no such record, for example because it is older than this feature, the panel says that there may be more than is listed. It never shows a missing record as "none".
+
+Below them:
+
 - **The caveats.** These three sentences are shown word for word:
   > The checks and tests ran on synthetic rows shaped like your file, not on your file itself. Passing them is evidence about the code's shape, not proof it will work on your data.
   >
   > The script is handed a copy of your file, so the original is not the file it opens. The copy guards against a buggy script; it is not a security boundary.
   >
   > This runs on your computer with the same access you have. Auto-Mate checks it first, but can't contain it.
-- **A confirmation box**, only when there are advisory findings: **I have read the 2 advisory findings in the report above.**
+- **The warnings**, only when there are advisory findings. **Read the 2 warnings** opens them in plain words, and **I have read the warnings** must be ticked before the run can start. The box stays off until the warnings have loaded.
 - **Run it** and **Cancel**. **Cancel** ends the run as cancelled (`aborted`).
+
+With **Show technical details** on, the panel also shows the code version, the check summary, the runtime line, and technical choices such as the detected separator. No fingerprint appears otherwise.
 
 Your approval covers exactly three things: the code's fingerprint, the runtime fingerprint, and a fingerprint of exactly what the panel showed you. If any of them changes, the approval no longer applies. That can happen in three ways:
 
@@ -156,9 +160,25 @@ A result panel shows the outcome in words, the declared outputs with type and si
 
 Since FEAT-109 the output files are registered when the run settles and appear in the panel with a viewer and a download each; see [Results, Outputs, and Downloads](results-outputs-downloads.md).
 
+### What Auto-Mate counted
+
+When a script finishes everything it promised, Auto-Mate opens each CSV and Excel output and counts it before the run waits for you. **Result** then shows, for each file:
+
+- The rows beside your file's rows, for example **1,204 → 1,180 rows**, with **24 fewer than your file.** The two are compared only when exactly one of the tables you gave holds rows. With several, **What you gave it** lists each table's count instead.
+- **Added columns** and **columns not in this result**, by name, or **Same columns.** Up to 50 names are kept for each list; the count is always the full one.
+- A note at the top when a table has no rows. It can be right, so the note does not call it a mistake.
+
+Under the counts, the page says **Auto-Mate counted the rows. It can't tell whether they are the ones you wanted.** The counts are facts about the files, not a check that the result is right.
+
+**What the script says it did** is separate, because it is a claim: up to 10 sentences the script wrote about rows it dropped, filled, or changed. Auto-Mate shows them as text and says **Auto-Mate has not checked this.** If the script wrote none, it says **The script did not say.**
+
+Counting never decides whether a run succeeded and never blocks your answer. It stops after 1,000,000 rows across all outputs or 30 seconds; counts then read **at least**, or a sentence says which files were not reached. Both limits [can be changed](../runtime-limits.md). A file that cannot be read says so. Images, PDFs, and HTML reports are not counted. Runs from before this feature say they were not measured.
+
+The counts, column names, and the script's sentences stay in the local database, are deleted with the task, are never logged, and are never sent to an AI.
+
 ### The review
 
-A successful run shows **Did this do what you wanted?** with two answers:
+A successful run shows **Did this do what you wanted?** below the counts, with two answers:
 
 - **Yes, this is what I wanted** The run becomes completed. On this path, completed means a person said so.
 - **No — here's what's wrong.** A box opens: **What is wrong? The next attempt will be told exactly this.** Feedback is required, cannot be blank, and can be up to 2,000 characters. **Try again with this** does the following:
@@ -201,10 +221,10 @@ A run waiting at either gate does not hold the single active slot, so other task
 ### In the browser
 
 1. Describe the task, attach a file, and approve the review as usual. Code generation runs and chooses a final version.
-2. Wait for **Checking the code…** to change into the report under **Code check results**. Open a check to see its findings, grouped by file.
+2. Wait while the page shows **Checking the code**. To see each check and its findings, open **More about this run → How this run was made → Checks**.
 3. If the run is blocked, read the verdict. Start again with guidance, or start a new task.
-4. At **Before you run**, read what it will read and write, the checks, the runtime line, and the three caveats. If there are advisory findings, tick the confirmation box. Select **Run it**, or **Cancel**.
-5. When the run finishes, read **What it produced** and the script's output.
+4. At **Run this on your file?**, read what it will read, what it will make, what was assumed, and the three caveats. If there are warnings, open them and tick **I have read the warnings**. Select **Run it**, or **Cancel**.
+5. When the run finishes, compare the row counts in **Result** with your file, open the outputs, and read **What the script says it did**.
 6. Answer **Did this do what you wanted?**
 
 ### Use the local API
@@ -241,7 +261,7 @@ curl -X POST http://127.0.0.1:4317/api/executions/9/review \
 | --- | --- | --- |
 | `GET /api/executions/:id/verification` | A positive run id | The latest check pass: its id, run and version ids, `contentDigest`, `runtimeFingerprint`, `runtime` (Python, uv, platform, arch, packages) and `runtimeDescription`, `status`, `blockingCount`, `advisoryCount`, `summary`, timings, `checks` in the fixed check order (key, status, whether it blocked, summary, detail, duration), and `findings` (check, rule code, severity, confidence, relative file path, line, column, message, whether it blocks). `VERIFICATION_NOT_FOUND` before any pass. |
 | `POST /api/executions/:id/verify` | None | `202 { "status": "verifying" }`. Checks again with a fresh runtime probe; an unchanged code-and-runtime pair reuses its result. Allowed only while checking or waiting for approval. |
-| `GET /api/executions/:id/intent` | A positive run id | `{ intent, intentDigest }`. `intent` is everything the approval panel shows: code version (short digest, file count, line count, entry point), the agent's summary, inputs (original name, size, short SHA-256, sheets), declared outputs, checks, verdict, counts, test totals and synthetic row count, runtime, and `caveats`. `VERIFICATION_BLOCKED` when the latest pass did not allow the run. |
+| `GET /api/executions/:id/intent` | A positive run id | `{ intent, intentDigest }`. `intent` is everything the approval panel shows: code version (short digest, file count, line count, entry point), the agent's summary, inputs (original name, size, short SHA-256, sheets), declared outputs, `assumptions` (question, answer, source, and whether it is technical) with `assumptionsNote` when a source is missing, checks, verdict, counts, test totals and synthetic row count, runtime, and `caveats`. `VERIFICATION_BLOCKED` when the latest pass did not allow the run. |
 | `POST /api/executions/:id/approval` | `{ intentDigest, decision: "approved" \| "cancelled", acknowledgedWarnings }`; no other fields | `{ outcome, approvalId, runtimeChanges, status }`. `outcome` is `approved` (the run starts; `status` is `executing`), `cancelled` (`aborted`), or `reverify` (the runtime changed; `approvalId` is `null`, `runtimeChanges` lists the changes, and `status` is `verifying`). |
 | `GET /api/executions/:id/run` | A positive run id | The run record: status (`running`, `succeeded`, `failed`, `errored`, `timed_out`, `aborted`), `exitCode`, `stdout`, `stderr`, `outputTruncated`, `manifestPresent`, `declaredOutputs` (file name, type, title, description, byte size, whether present), declared and produced counts, inputs (upload id, size, short SHA-256), the code and runtime fingerprints it ran with, and timings. `RUN_NOT_FOUND` before the run starts. |
 | `POST /api/executions/:id/review` | `{ verdict: "accepted" \| "rejected", feedback? }`; feedback is required and non-blank for a rejection, at most 2,000 characters | `{ status, retryExecutionId }`: `completed` and `null`, or `rejected` and the new run's id. |

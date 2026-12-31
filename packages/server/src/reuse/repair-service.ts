@@ -1,4 +1,4 @@
-import { AutoMateError, ERROR_CODES, ReplayNotAvailableError, ValidationError, buildTableIndex, classifyFindings, isTerminal, rekeyRules, renderMappingInstructions, validateMapping, type AsOf, type ExecutionStatus, type RepairMapping } from '@automate/core';
+import { AutoMateError, ERROR_CODES, ReplayNotAvailableError, ValidationError, buildTableIndex, classifyFindings, isTerminal, rekeyRules, renderMappingInstructions, validateMapping, type AsOf, type ExecutionStatus, type Finding, type RepairMapping, type TableProfile } from '@automate/core';
 import type { Logger } from 'pino';
 import type { DatabaseConnection } from '../db/client';
 import type { TaskRepository } from '../db/repositories/task-repository';
@@ -20,9 +20,14 @@ export interface RepairExecutionRequest { readonly mapping?: RepairMapping; read
 
 function hasChoices(mapping: RepairMapping): boolean { return mapping.columns.length + mapping.sheets.length + mapping.decisions.length > 0; }
 function emptyMapping(note: string | null): RepairMapping { return { columns: [], sheets: [], decisions: [], note }; }
-function preflightChoices(mapping: RepairMapping, tables: readonly import('@automate/core').TableProfile[]) {
-  const required = new Set(classifyFindings(tables).required.map((finding) => finding.findingKey));
-  return mapping.decisions.filter((item) => required.has(item.findingKey)).map((item) => ({ findingKey: item.findingKey, choice: item.answer }));
+/** Every question these tables raise, whether it must be answered or has a default. */
+function questionsAbout(tables: readonly TableProfile[]): Finding[] {
+  const { required, demoted } = classifyFindings(tables);
+  return [...required, ...demoted];
+}
+function preflightChoices(mapping: RepairMapping, findings: readonly Finding[]) {
+  const known = new Set(findings.map((finding) => finding.findingKey));
+  return mapping.decisions.filter((item) => known.has(item.findingKey)).map((item) => ({ findingKey: item.findingKey, choice: item.answer }));
 }
 
 /** AI repair from approved new-file disclosure, with saved code kept out of the prompt. */
@@ -33,13 +38,14 @@ export class RepairService {
     const checked = this.deps.compatibility.checkStaged(templateId, request);
     const template = this.deps.templates.getById(templateId)!;
     const tables = request.uploadIds.flatMap((id, inputPosition) => this.deps.profiles.listByUpload(id).map((table) => ({ inputPosition, table })));
-    validateMapping(request.mapping, checked.report, tables);
+    const findings = questionsAbout(tables.map(({ table }) => table));
+    validateMapping(request.mapping, checked.report, tables, findings);
     if (!hasChoices(request.mapping) && !request.mapping.note?.trim()) throw new ValidationError('Add a note explaining what you want repaired.');
     const consent = this.deps.disclosure.verifyAcknowledgement(request.consent.consentId, request.consent.payloadDigest, request.uploadIds);
     const inputs = request.uploadIds.map((id, position) => ({ position, uploadId: id, inputName: checked.contract.inputs[position]?.inputName ?? '', label: this.deps.uploads.getById(id)?.originalFilename ?? '', format: this.deps.uploads.getById(id)?.format as 'csv' | 'xlsx', sourceSha256: this.deps.uploads.getById(id)?.sha256 ?? '', tables: this.deps.profiles.listByUpload(id) }));
     const index = buildTableIndex(inputs);
-    const seeded = new Map(Object.entries(rekeyRules(checked.contract.rules, index, classifyFindings(index.map(({ table }) => table)).required)));
-    const decisions = this.deps.preflight.resolveDecisions(request.uploadIds, preflightChoices(request.mapping, inputs.flatMap((input) => input.tables)), undefined, seeded);
+    const seeded = new Map(Object.entries(rekeyRules(checked.contract.rules, index, findings)));
+    const decisions = this.deps.preflight.resolveDecisions(request.uploadIds, preflightChoices(request.mapping, findings), undefined, seeded);
     const guidance = renderMappingInstructions(request.mapping, checked.contract);
     this.deps.registry.assertCapacity();
     let claimed: ReturnType<UploadService['attachWithinTransaction']> = [];
@@ -66,12 +72,14 @@ export class RepairService {
     const uploadIds = sourceBindings.length ? sourceBindings.map((binding) => binding.uploadId) : this.deps.uploads.listByTask(task.id).map(({ id }) => id);
     const consent = this.deps.disclosure.verifyAcknowledgement(request.consent.consentId, request.consent.payloadDigest, uploadIds);
     const checked = origin.templateRevisionId ? this.deps.compatibility.checkExecution(executionId) : null;
-    if (request.mapping && !checked) throw new AutoMateError(ERROR_CODES.TEMPLATE_REVISION_NOT_FOUND, 'The saved task was deleted. Add a note to repair this run without a mapping.');
+    if (request.mapping && !checked && (request.mapping.columns.length + request.mapping.sheets.length > 0 || request.mapping.decisions.length === 0)) throw new AutoMateError(ERROR_CODES.TEMPLATE_REVISION_NOT_FOUND, 'The saved task was deleted. Add a note to repair this run without a mapping.');
     const mapping = request.mapping ?? emptyMapping(request.note?.trim() || null);
-    if (checked) validateMapping(mapping, checked.report, uploadIds.flatMap((id, inputPosition) => this.deps.profiles.listByUpload(id).map((table) => ({ inputPosition, table }))));
-    if (!hasChoices(mapping) && !mapping.note?.trim()) throw new ValidationError('Add a note explaining what you want repaired.');
+    const tables = uploadIds.flatMap((id, inputPosition) => this.deps.profiles.listByUpload(id).map((table) => ({ inputPosition, table })));
+    const findings = questionsAbout(tables.map(({ table }) => table));
+    if (checked) validateMapping(mapping, checked.report, tables, findings);
+    if ((!checked || !hasChoices(mapping)) && !mapping.note?.trim()) throw new ValidationError('Add a note explaining what you want repaired.');
     const guidance = checked ? renderMappingInstructions(mapping, checked.contract) : mapping.note!;
-    const decisions = this.deps.preflight.resolveDecisions(uploadIds, preflightChoices(mapping, uploadIds.flatMap((id) => this.deps.profiles.listByUpload(id))), task.id);
+    const decisions = this.deps.preflight.resolveDecisions(uploadIds, preflightChoices(mapping, findings), task.id);
     this.deps.registry.assertCapacity();
     const run = this.deps.connection.db.transaction((tx) => {
       if (consent.taskId === null) this.deps.consents.attachToTask(consent.id, task.id);

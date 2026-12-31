@@ -7,10 +7,14 @@ import type { ExecutionRow } from '../../db/repositories/execution-repository';
 import { VerificationRepository } from '../../db/repositories/verification-repository';
 import { ApprovalRepository } from '../../db/repositories/approval-repository';
 import { ExecutionReuseRepository } from '../../db/repositories/execution-reuse-repository';
+import { TemplateRepository } from '../../db/repositories/template-repository';
 import { ExecutionInputs } from '../../execution/execution-inputs';
 import { ScriptRunRepository } from '../../db/repositories/script-run-repository';
 import { ArtifactRepository } from '../../db/repositories/artifact-repository';
 import { ArtifactRegistrar, type ArtifactRegistrarDependencies } from '../../artifacts/artifact-registrar';
+import { ResultEvidenceRepository } from '../../db/repositories/result-evidence-repository';
+import { EvidenceService, type EvidenceServiceDependencies } from '../../evidence/evidence-service';
+import { TableMeasurer } from '../../evidence/table-measurer';
 import { ExecutionStateWriter } from '../../verification/execution-state-writer';
 import { VerificationService } from '../../verification/verification-service';
 import { RunIntentService } from '../../verification/run-intent-service';
@@ -38,6 +42,8 @@ export interface VerificationHarnessOptions extends HarnessOptions {
   /** FEAT-109: `false` runs without registration (as FEAT-107 did); a function replaces the registrar. Registers by default, as production does. */
   readonly registrar?: false | ((deps: ArtifactRegistrarDependencies) => Pick<ArtifactRegistrar, 'registerRunOutputs'>);
   readonly maxArtifactsPerRun?: number;
+  /** FEAT-117: `false` runs without measuring; a partial replaces parts of the service. Measures by default, as production does. */
+  readonly evidence?: false | ((deps: EvidenceServiceDependencies) => EvidenceServiceDependencies);
 }
 
 /** Build generation plus the FEAT-107 gate; runs are started by `run()` and hand off to verification. */
@@ -50,11 +56,13 @@ export async function createVerificationHarness(options: VerificationHarnessOpti
     onHandOff: (row: ExecutionRow) => { ref.verification!.start(row.id); },
   });
   const c = h.store.connection;
-  const logger = pino({ level: 'silent' });
-  const repos = { ...h.repos, verifications: new VerificationRepository(c), approvals: new ApprovalRepository(c), scriptRuns: new ScriptRunRepository(c), artifacts: new ArtifactRepository(c), reuse: new ExecutionReuseRepository(c) };
+  const logger = options.logLines ? pino({ level: 'info' }, { write: (line: string) => { options.logLines!.push(line); } }) : pino({ level: 'silent' });
+  const repos = { ...h.repos, verifications: new VerificationRepository(c), approvals: new ApprovalRepository(c), scriptRuns: new ScriptRunRepository(c), artifacts: new ArtifactRepository(c), reuse: new ExecutionReuseRepository(c), templates: new TemplateRepository(c), evidence: new ResultEvidenceRepository(c) };
   const inputs = new ExecutionInputs(repos.executions, repos.reuse, repos.uploads);
   const registrarDeps: ArtifactRegistrarDependencies = { paths: h.store.paths, artifacts: repos.artifacts, logger, maxArtifactsPerRun: options.maxArtifactsPerRun ?? 200, scan: { formulaScanRows: 5_000, maxInflatedBytes: 1 << 30 } };
   const registrar = options.registrar === false ? undefined : options.registrar ? options.registrar(registrarDeps) : new ArtifactRegistrar(registrarDeps);
+  const evidenceDeps: EvidenceServiceDependencies = { inputs, profiles: repos.profiles, artifacts: repos.artifacts, evidence: repos.evidence, measurer: new TableMeasurer({ root: h.store.paths.root, limits: { maxRows: 10_000, timeoutMs: 30_000, maxSheets: 20, maxInflatedBytes: 1 << 24 } }), logger };
+  const evidence = options.evidence === false ? undefined : new EvidenceService(options.evidence ? options.evidence(evidenceDeps) : evidenceDeps);
   const publish = (executionId: number, event: Parameters<typeof h.registry.publish>[1]) => h.registry.publish(executionId, event);
   const state = new ExecutionStateWriter(repos.executions, publish);
   const probe = new FakeRuntimeProbe();
@@ -62,9 +70,9 @@ export async function createVerificationHarness(options: VerificationHarnessOpti
   const pass = { integrity: { project: (id: number) => h.workspace.project(id), fixtures: h.fixtureService }, safeguard: { safeguard: h.safeguard, logger }, checkers, runner: h.safeguarded, limits: { lintTimeoutMs: 60_000, securityTimeoutMs: 120_000, testRunTimeoutMs: 120_000 } };
   const verification = new VerificationService({ executions: repos.executions, versions: repos.versions, verifications: repos.verifications, fixtures: repos.fixtures, uploads: repos.uploads, inputs, reuse: repos.reuse, profiles: repos.profiles, probe, pass, paths: h.store.paths, state, publish, track: (id, job) => h.registry.track(id, job), logger, ...(options.verificationTimeoutMs ? { timeoutMs: options.verificationTimeoutMs } : {}) });
   ref.verification = verification;
-  const intents = new RunIntentService({ executions: repos.executions, versions: repos.versions, verifications: repos.verifications, uploads: repos.uploads, inputResolver: inputs, reuse: repos.reuse, profiles: repos.profiles });
+  const intents = new RunIntentService({ executions: repos.executions, versions: repos.versions, verifications: repos.verifications, uploads: repos.uploads, inputResolver: inputs, reuse: repos.reuse, profiles: repos.profiles, clarifications: repos.clarifications, templates: repos.templates });
   const approved: number[] = [];
-  const scriptRun = new ScriptRunService({ executions: repos.executions, versions: repos.versions, uploads: repos.uploads, inputs, scriptRuns: repos.scriptRuns, runner: h.safeguarded, probe, project: (id) => h.workspace.project(id), paths: h.store.paths, state, publish, track: (id, job) => h.registry.track(id, job), logger, ...(options.provisioner ? { provisioner: options.provisioner } : {}), ...(options.scriptRunTimeoutMs ? { timeoutMs: options.scriptRunTimeoutMs } : {}), ...(options.maxRunOutputBytes ? { maxOutputBytes: options.maxRunOutputBytes } : {}), ...(registrar ? { registrar, artifacts: repos.artifacts } : {}) });
+  const scriptRun = new ScriptRunService({ executions: repos.executions, versions: repos.versions, uploads: repos.uploads, inputs, scriptRuns: repos.scriptRuns, runner: h.safeguarded, probe, project: (id) => h.workspace.project(id), paths: h.store.paths, state, publish, track: (id, job) => h.registry.track(id, job), logger, ...(options.provisioner ? { provisioner: options.provisioner } : {}), ...(options.scriptRunTimeoutMs ? { timeoutMs: options.scriptRunTimeoutMs } : {}), ...(options.maxRunOutputBytes ? { maxOutputBytes: options.maxRunOutputBytes } : {}), ...(registrar ? { registrar, artifacts: repos.artifacts } : {}), ...(evidence ? { evidence } : {}) });
   const hooks = { onApproved: (id: number) => { approved.push(id); if (options.onApproved) options.onApproved(id); else scriptRun.start(id); } };
   const approval = new ApprovalService({ executions: repos.executions, approvals: repos.approvals, intents, probe, state, publish, assertCapacity: () => h.registry.assertCapacity(), onApproved: (id) => hooks.onApproved(id), reverify: (id) => { verification.start(id); }, logger });
   const review = new ReviewService({ executions: repos.executions, reuse: repos.reuse, state, publish, retry: (id, feedback) => h.service.retry(id, feedback, 'feedback'), logger, ...(options.onAccepted ? { onAccepted: options.onAccepted } : {}) });

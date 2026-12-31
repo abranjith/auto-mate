@@ -6,7 +6,7 @@ import { getCompatibility, startTemplateRepair, startTemplateRun, useTemplate } 
 import { SlotComposer } from '../components/saved/slot-composer';
 import { AsOfField } from '../components/saved/as-of-field';
 import { CompatibilityReport } from '../components/saved/compatibility-report';
-import { MappingForm, initialMapping } from '../components/saved/mapping-form';
+import { MappingForm, choicesOf, initialMapping, withChoices } from '../components/saved/mapping-form';
 import { InstructionPreview } from '../components/saved/instruction-preview';
 import { RepairReview } from '../components/saved/repair-review';
 import { ds } from '../design-system/tokens';
@@ -47,7 +47,7 @@ function SavedRun() {
     <AsOfField date={date} onChange={setDate} zone={zone} />
     {!ready ? <p className={ds.hint}>Choose and analyze a file for every slot to see the fit check.</p> : compatibility.isPending ? <p>Checking the files…</p> : compatibility.isError ? <p role="alert" className={ds.statusDanger}>{compatibility.error.message}</p> : compatibility.data ? <><CompatibilityReport report={compatibility.data.report} />
       {compatibility.data.report.status === 'incompatible' || review ? <><MappingForm report={compatibility.data.report} uploads={slots} value={mapping} onChange={setMapping} /><InstructionPreview mapping={mapping} contract={contract} />
-        {review ? <RepairReview uploadIds={uploadIds} instructions={instructions} decisions={Object.fromEntries(mapping.decisions.map(({ findingKey, answer }) => [findingKey, answer]))} onDecisionsChange={(choices) => setMapping((current) => ({ ...current, decisions: current.decisions.map((entry) => ({ ...entry, answer: choices[entry.findingKey] ?? entry.answer })) }))} onApproved={repair} onCancel={() => setReview(false)} /> : <button type="button" className={ds.btnPrimary} onClick={() => setReview(true)}>Continue to review</button>}</> : <><p className={ds.keepsNote}>{REUSE_NOTHING_SENT}</p><button type="button" className={ds.btnPrimary} disabled={pending} onClick={() => void start()}>{pending ? 'Starting…' : 'Start'}</button><button type="button" className={ds.btnGhost} onClick={() => setReview(true)}>Repair with AI instead</button></>}
+        {review ? <RepairReview uploadIds={uploadIds} instructions={instructions} decisions={choicesOf(mapping)} onDecisionsChange={(choices) => setMapping((current) => withChoices(current, choices))} onApproved={repair} onCancel={() => setReview(false)} /> : <button type="button" className={ds.btnPrimary} onClick={() => setReview(true)}>Continue to review</button>}</> : <><p className={ds.keepsNote}>{REUSE_NOTHING_SENT}</p><button type="button" className={ds.btnPrimary} disabled={pending} onClick={() => void start()}>{pending ? 'Starting…' : 'Start'}</button><button type="button" className={ds.btnGhost} onClick={() => setReview(true)}>Repair with AI instead</button></>}
     </> : null}
     {error ? <p role="alert" className={ds.statusDanger}>{error}</p> : null}
   </main>;

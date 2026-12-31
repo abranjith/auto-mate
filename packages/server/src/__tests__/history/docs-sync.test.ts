@@ -17,6 +17,7 @@ describe('docs/features/execution-history.md matches the code', () => {
     const labels = new Set(EXECUTION_STATUSES.map((status) => describeRunState({ status }).label));
     labels.add(describeRunState({ status: 'failed', errorCode: ERROR_CODES.EXECUTION_INTERRUPTED }).label);
     labels.add(describeRunState({ status: 'aborted', errorCode: ERROR_CODES.EXECUTION_STOPPED_ON_SHUTDOWN }).label);
+    for (const inputCount of [0, null]) labels.add(describeRunState({ status: 'generating', inputCount }).label);
     for (const label of labels) expect(doc, label).toContain(label);
     for (const wording of [describeTrigger('manual', { hasGuidance: false }), describeTrigger('rerun', { hasGuidance: false }), describeTrigger('rerun', { hasGuidance: true }), describeTrigger('feedback', { hasGuidance: true })]) expect(doc, wording).toContain(wording);
     for (const status of PARKED_STATUSES) expect(doc, status).toContain(describeNeedsYou(status));

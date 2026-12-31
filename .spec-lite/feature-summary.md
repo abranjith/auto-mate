@@ -19,6 +19,11 @@ Every execution records an as-of instant, date, zone, and source, passed to Pyth
 
 ## Execution History
 
+**FEAT-117 — Results a Person Can Judge** _(updated: 2026-12-31 by implement)_
+Source spec: [spec.md](features/FEAT-117-results_a_person_can_judge/spec.md)
+
+A run page has one status line (a four-step trail for a run with a file), at most one panel with one filled button, **Result**, and one closed fold, **More about this run**, with the request, record, conversation, other runs, technical-details switch, and **Delete task**. Focus moves to the next panel only after the person's own decision. A `generating` run without a file reads **Working on an answer** on every screen; timeline items carry `inputCount`. The journey from New task to download works at 360 px, with wide tables in named, focusable scroll areas.
+
 **FEAT-113 — Run Page Lineage & Result First** _(updated: 2026-09-28 by implement)_
 Source spec: [spec.md](features/FEAT-113-run_page_lineage_result_first/spec.md)
 
@@ -35,6 +40,11 @@ Whole-task deletion removes database rows first and then the task's upload and a
 
 ## Results & Outputs
 
+**FEAT-117 — Results a Person Can Judge** _(updated: 2026-12-31 by implement)_
+Source spec: [spec.md](features/FEAT-117-results_a_person_can_judge/spec.md)
+
+Before a successful run waits for review, Auto-Mate counts the rows and columns of its CSV and Excel outputs and stores them once per script run. **Result** shows them beside the input's rows (only when exactly one input table holds rows), with added and missing columns, and points out empty tables. The script's own notes (at most 10 of 300 characters) appear apart as **What the script says it did**, marked unchecked. Counting stops at `AUTOMATE_MAX_EVIDENCE_ROWS` (1,000,000) or `AUTOMATE_EVIDENCE_TIMEOUT_MS` (30,000), is stored as `measured`, `partial`, or `unavailable`, never changes the run's outcome, and never blocks the answer. `GET /api/executions/:id/record` returns `evidence` and `scriptAccount`; neither enters a prompt or a log. Output files are rows with **Open** and **Download**.
+
 **FEAT-109 — Results, Outputs & Downloads** _(updated: 2026-09-25 by implement)_
 Source spec: [spec.md](features/FEAT-109-results_outputs_downloads/spec.md)
 
@@ -43,6 +53,11 @@ When a run settles, every file the script wrote — declared in `manifest.json` 
 ---
 
 ## Verification & Execution
+
+**FEAT-117 — Results a Person Can Judge** _(updated: 2026-12-31 by implement)_
+Source spec: [spec.md](features/FEAT-117-results_a_person_can_judge/spec.md)
+
+The approval panel **Run this on your file?** shows what the run will read, what it will make, what was assumed (each choice with its source), warnings in plain words, and the three fixed caveats. Digests, checks, and the runtime line appear only with technical details on. `finalize_script` takes up to 10 `assumptions` of 300 characters; a missing record is said to be missing, never shown as none. A default changed in the disclosure review is recorded as the person's and used, and a saved task keeps the stated assumptions.
 
 **FEAT-118 — Safeguards for Unrestricted Runs** _(updated: 2026-12-30 by implement)_
 Source spec: [spec.md](features/FEAT-118-safeguards_for_unrestricted_runs/spec.md)
@@ -126,6 +141,11 @@ An abort during fixture preparation cancels that work and settles the execution 
 ---
 
 ## Task Execution & Conversation
+
+**FEAT-117 — Results a Person Can Judge** _(updated: 2026-12-31 by implement)_
+Source spec: [spec.md](features/FEAT-117-results_a_person_can_judge/spec.md)
+
+A request without a file can only be answered in words. New task says so under the file area, and the AI is told Auto-Mate's scope, to name the CSV or Excel file a new task needs, and not to paste programs to save. Its prompt is built by `assemblePromptContext`, like every other.
 
 **FEAT-104 — Composer File Attachment** _(updated: 2026-09-24 by implement)_
 Source spec: [spec.md](features/FEAT-104-csv_xlsx_ingestion_profiling/spec.md)

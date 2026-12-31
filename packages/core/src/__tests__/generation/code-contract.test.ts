@@ -48,6 +48,14 @@ describe('renderCodeContract', () => {
     expect(text).toMatch(/readings=decimal\|thousands/);
   });
 
+  it('asks for the script\'s own account, counted while it runs, and an empty list when there is nothing to say', () => {
+    const rule = renderCodeContract(context).split('\n').find((line) => line.startsWith('12. '));
+    expect(rule).toContain('"notes"');
+    expect(rule).toContain('works out while it runs');
+    expect(rule).toContain('Never write a count you saw in the test data.');
+    expect(rule).toContain('Write an empty list');
+  });
+
   it('states the attempt budget and what to do when it is spent', () => {
     expect(renderCodeContract(context)).toContain('You have 3 test runs.');
     expect(renderCodeContract({ ...context, attemptLimit: 1 })).toContain('You have 1 test run.');

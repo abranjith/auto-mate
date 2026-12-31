@@ -33,17 +33,17 @@ export function SaveTaskDialog({ executionId }: { executionId: number }) {
   };
   if (preview.data?.alreadySaved) return <p>Saved as <Link to="/saved/$templateId" params={{ templateId: String(preview.data.alreadySaved.templateId) }}>{preview.data.alreadySaved.name}</Link> (revision {preview.data.alreadySaved.revisionNumber}).</p>;
   if (preview.data && !preview.data.saveable) return <p className={ds.hint}>{preview.data.reason}</p>;
-  return <><button ref={trigger} type="button" className={ds.btnGhost} disabled={preview.isPending} onClick={() => { setName(preview.data?.defaultName ?? ''); setOpen(true); }}>Save this task</button>
-    {open && preview.data ? <div role="dialog" aria-modal="true" aria-label="Save this task" className={ds.card} onKeyDown={(event) => { if (event.key === 'Escape') close(); }}>
-      <h2 className={ds.sectionTitle}>Save this task</h2>
+  return <div className={ds.section}><div><button ref={trigger} type="button" className={open ? ds.btnPlain : ds.btnMain} disabled={preview.isPending} onClick={() => { setName(preview.data?.defaultName ?? ''); setOpen(true); }}>Save this task</button></div>
+    {open && preview.data ? <div role="dialog" aria-modal="true" aria-label="Save this task" className={ds.section} onKeyDown={(event) => { if (event.key === 'Escape') close(); }}>
+      <h3 className={ds.subheading}>Save this task</h3>
       <label className={ds.field}>Name<input ref={field} className={ds.input} value={name} maxLength={120} onChange={(event) => setName(event.target.value)} /></label>
-      <h3>What will be kept</h3>
+      <h4 className={ds.fieldLabel}>What will be kept</h4>
       <ul className={ds.noteList}>{preview.data.keeps.inputs.map((input, index) => <li key={index}>{input.label} ({input.format}){input.sheets.length ? ` · sheets: ${input.sheets.join(', ')}` : ''}{input.requiredColumns.length ? ` · required columns: ${input.requiredColumns.join(', ')}` : ''}</li>)}</ul>
       <p>{preview.data.keeps.ruleCount} remembered choices · {preview.data.keeps.noteCount} notes</p>
       <p className={ds.keepsNote}>{SAVED_TASK_KEEPS}</p>
       {preview.data.readsWallClock.length ? <p className={ds.statusDanger}>This code reads the computer clock at {preview.data.readsWallClock.map((item) => `${item.path}:${item.line}`).join(', ')}. Choosing an as-of date may not control that read.</p> : null}
       {preview.data.promoteTarget ? <label className={ds.checkboxRow}><input type="checkbox" checked={newTask} onChange={(event) => setNewTask(event.target.checked)} /> Save as a new saved task</label> : null}
       {error ? <p role="alert" className={ds.statusDanger}>{error}</p> : null}
-      <div className={ds.row}><button type="button" className={ds.btnPrimary} disabled={pending || !name.trim()} onClick={() => void save()}>{pending ? 'Saving…' : preview.data.promoteTarget && !newTask ? `Save as revision ${preview.data.promoteTarget.nextRevisionNumber} of '${preview.data.promoteTarget.name}'` : 'Save task'}</button><button type="button" className={ds.btnGhost} onClick={close}>Cancel</button></div>
-    </div> : null}</>;
+      <div className={ds.row}><button type="button" className={ds.btnMain} disabled={pending || !name.trim()} onClick={() => void save()}>{pending ? 'Saving…' : preview.data.promoteTarget && !newTask ? `Save as revision ${preview.data.promoteTarget.nextRevisionNumber} of '${preview.data.promoteTarget.name}'` : 'Save task'}</button><button type="button" className={ds.btnPlain} onClick={close}>Cancel</button></div>
+    </div> : null}</div>;
 }

@@ -3,9 +3,10 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { AutoMateError, CHECK_KEYS, ERROR_CODES, RUN_INTENT_CAVEATS, type ApprovalResponse, type ConversationEvent, type ExecutionSummary, type ProviderReadiness, type ReviewResponse, type RunIntentResponse, type ScriptRun, type VerificationReport as Report } from '@automate/core';
+import { AutoMateError, CHECK_KEYS, ERROR_CODES, RUN_INTENT_CAVEATS, type ApprovalResponse, type Assumption, type ConversationEvent, type ExecutionSummary, type ProviderReadiness, type ReviewResponse, type RunIntentResponse, type ScriptRun, type VerificationReport as Report } from '@automate/core';
 import { VerificationReport } from '../../../components/verification/verification-report';
-import { RunIntentPanel } from '../../../components/verification/run-intent-panel';
+import { RunIntentPanel, type RunIntentPanelProps } from '../../../components/verification/run-intent-panel';
+import { TechnicalDetailsContext } from '../../../components/shared/use-technical-details';
 import { RunResult } from '../../../components/execution/run-result';
 import { ReviewPanel } from '../../../components/review/review-panel';
 import { ConversationView } from '../../../components/conversation/conversation-view';
@@ -36,7 +37,7 @@ function report(overrides: Partial<Report> = {}, message = 'Undefined name `x`')
 function intent(overrides: Partial<RunIntentResponse['intent']> = {}): RunIntentResponse {
   return {
     intentDigest: D,
-    intent: { executionId: 2, codeVersion: { id: 3, shortDigest: 'aaaaaaaaaaaa', contentDigest: D, fileCount: 2, lineCount: 20, entrypoint: 'main.py' }, verificationRunId: 1, summary: 'Totals sales by region.', inputs: [{ uploadId: 1, originalFilename: 'sales.csv', byteSize: 2048, shortSha256: 'cccccccccccc', sheets: [] }], outputs: [{ filename: 'totals.csv', type: 'csv', title: 'Totals', description: 'Per region.' }], checks: [], verdict: 'All checks passed.', blockingCount: 0, advisoryCount: 0, tests: { total: 3, passed: 3, fixtureRowCount: 200 }, runtime: { fingerprint: D, description: 'Python 3.12.4 on Linux (x64)', packages: [] }, caveats: [...RUN_INTENT_CAVEATS], ...overrides },
+    intent: { executionId: 2, codeVersion: { id: 3, shortDigest: 'aaaaaaaaaaaa', contentDigest: D, fileCount: 2, lineCount: 20, entrypoint: 'main.py' }, verificationRunId: 1, summary: 'Totals sales by region.', inputs: [{ uploadId: 1, originalFilename: 'sales.csv', byteSize: 2048, shortSha256: 'cccccccccccc', sheets: [] }], outputs: [{ filename: 'totals.csv', type: 'csv', title: 'Totals', description: 'Per region.' }], checks: [], verdict: 'All checks passed.', blockingCount: 0, advisoryCount: 0, tests: { total: 3, passed: 3, fixtureRowCount: 200 }, runtime: { fingerprint: D, description: 'Python 3.12.4 on Linux (x64)', packages: [] }, assumptions: [], assumptionsNote: null, asOf: null, caveats: [...RUN_INTENT_CAVEATS], ...overrides },
   };
 }
 function run(overrides: Partial<ScriptRun> = {}): ScriptRun {
@@ -67,41 +68,86 @@ describe('VerificationReport', () => {
 });
 
 describe('RunIntentPanel', () => {
-  it('renders all three caveats verbatim from the constant', () => {
-    render(<RunIntentPanel data={intent()} onDecide={vi.fn()} onStale={vi.fn()} />);
-    for (const caveat of RUN_INTENT_CAVEATS) expect(screen.getByText(caveat).textContent).toBe(caveat);
-    expect(screen.getAllByRole('listitem').filter((item) => RUN_INTENT_CAVEATS.includes(item.textContent as never))).toHaveLength(3);
+  const panel = (data: RunIntentResponse, props: Partial<RunIntentPanelProps> = {}, technical = false) => <TechnicalDetailsContext.Provider value={technical}><RunIntentPanel data={data} report={report()} onDecide={vi.fn(() => Promise.resolve(approved))} onStale={vi.fn()} {...props} /></TechnicalDetailsContext.Provider>;
+  const assumption = (over: Partial<Assumption> = {}): Assumption => ({ source: 'stated_by_ai', question: null, answer: 'Refunds count as negative.', technical: false, ...over });
+  const text = () => document.body.textContent ?? '';
+
+  it('answers the three questions in order, in plain words', () => {
+    render(panel(intent({ inputs: [{ uploadId: 1, originalFilename: 'sales.xlsx', byteSize: 2048, shortSha256: 'c', sheets: ['Q1', 'Q2'] }], assumptions: [assumption(), assumption({ source: 'answered_by_you', question: 'Blank regions?', answer: 'Keep them' })] })));
+    expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['Run this on your file?', 'What it will read', 'What it will make', 'What was assumed', 'Before you run it']);
+    for (const shown of ['sales.xlsx', '2 KB', 'Sheets: Q1, Q2', 'Table (CSV), totals.csv', 'Refunds count as negative.', 'The AI says it assumed this', 'Blank regions? Keep them', 'You chose this']) expect(text()).toContain(shown);
   });
-  it('keeps Run it disabled until advisory findings are acknowledged, then sends the decision', async () => {
+
+  it.each([[false], [true]])('shows the caveats verbatim, with technical details %s', (technical) => {
+    render(panel(intent(), {}, technical));
+    expect(within(screen.getByRole('list', { name: 'Before you run it' })).getAllByRole('listitem').map((item) => item.textContent)).toEqual([...RUN_INTENT_CAVEATS]);
+  });
+
+  it('keeps digests, the runtime, check names, and file-format facts behind the technical switch', () => {
+    const data = intent({ assumptions: [assumption({ source: 'decided_by_app', question: 'Detected delimiter', answer: 'Tab', technical: true })], reuse: { templateName: 'Monthly', revisionNumber: 2, revisionDigestShort: 'dddddddddddd', compatibility: { status: 'compatible', advisories: [] }, runtimeChanges: [] } });
+    const technicalText = ['aaaaaaaaaaaa', 'dddddddddddd', 'Python 3.12.4', 'All checks passed.', '3 of 3 tests passed against 200 synthetic rows.', 'Code errors (ruff)', 'Detected delimiter'];
+    const view = render(panel(data));
+    for (const hidden of technicalText) expect(text()).not.toContain(hidden);
+    expect(text()).toContain('Nothing needed to be assumed.');
+    view.rerender(panel(data, {}, true));
+    for (const shown of technicalText) expect(text()).toContain(shown);
+  });
+
+  it('shows the note about a missing record instead of saying nothing was assumed', () => {
+    render(panel(intent({ assumptionsNote: 'The AI was not asked.' })));
+    expect(text()).toContain('The AI was not asked.');
+    expect(text()).not.toContain('Nothing needed to be assumed.');
+  });
+
+  it('shows every assumption in full', () => {
+    const long = 'x'.repeat(300);
+    render(panel(intent({ assumptions: [...Array.from({ length: 11 }, (_, index) => assumption({ answer: `Choice ${index}.` })), assumption({ answer: long })] })));
+    expect(screen.getAllByText('The AI says it assumed this')).toHaveLength(12);
+    expect(text()).toContain(long);
+  });
+
+  it('always shows what is different for a saved task', () => {
+    render(panel(intent({ reuse: { templateName: 'Monthly', revisionNumber: 2, revisionDigestShort: 'd', compatibility: { status: 'compatible_with_warnings', advisories: ['The columns are in another order'] }, runtimeChanges: ['pandas changed from 2 to 3'] } })));
+    for (const shown of ['Monthly', '(revision 2)', 'The columns are in another order', 'pandas changed from 2 to 3']) expect(text()).toContain(shown);
+  });
+
+  it('lets the warnings be read, and keeps Run it disabled until they are', async () => {
     const onDecide = vi.fn(() => Promise.resolve(approved));
-    render(<RunIntentPanel data={intent({ advisoryCount: 2 })} onDecide={onDecide} onStale={vi.fn()} />);
-    const run = screen.getByRole('button', { name: 'Run it' }) as HTMLButtonElement;
+    render(panel(intent({ advisoryCount: 1 }), { onDecide }));
+    const run = screen.getByRole<HTMLButtonElement>('button', { name: 'Run it' });
     expect(run.disabled).toBe(true);
-    await userEvent.click(screen.getByRole('checkbox'));
-    expect(run.disabled).toBe(false);
+    expect(document.getElementById(run.getAttribute('aria-describedby')!)?.textContent).toBe('To run it, first confirm you have read the warning.');
+    expect(within(screen.getByText('Read the 1 warning').closest('details')!).getByText('Undefined name `x`')).toBeTruthy();
+    expect(text()).not.toContain('report above');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'I have read the warning' }));
     await userEvent.click(run);
     expect(onDecide).toHaveBeenCalledWith('approved', true);
   });
-  it('refetches on a stale page and returns the button to disabled', async () => {
+
+  it('does not take "I have read them" for warnings that did not load', async () => {
+    const onRetryReport = vi.fn();
+    render(panel(intent({ advisoryCount: 2 }), { report: undefined, reportFailed: true, onRetryReport }));
+    expect(screen.getByRole<HTMLInputElement>('checkbox').disabled).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(onRetryReport).toHaveBeenCalledOnce();
+  });
+
+  it.each([['Run it', 'approved'], ['Cancel', 'cancelled']] as const)('sends one decision for a double click on %s', async (name, decision) => {
+    const onDecide = vi.fn(() => new Promise<ApprovalResponse>(() => undefined));
+    render(panel(intent(), { onDecide }));
+    await userEvent.dblClick(screen.getByRole('button', { name }));
+    expect(onDecide.mock.calls).toEqual([[decision, false]]);
+  });
+
+  it('can be answered again after a failure', async () => {
+    const onDecide = vi.fn().mockRejectedValueOnce(new Error('Not saved.')).mockResolvedValueOnce(approved);
     const onStale = vi.fn();
-    const onDecide = vi.fn(() => Promise.reject(new AutoMateError(ERROR_CODES.APPROVAL_INTENT_MISMATCH, 'This page is out of date.')));
-    render(<RunIntentPanel data={intent({ advisoryCount: 1 })} onDecide={onDecide} onStale={onStale} />);
-    await userEvent.click(screen.getByRole('checkbox'));
+    render(panel(intent(), { onDecide, onStale }));
     await userEvent.click(screen.getByRole('button', { name: 'Run it' }));
-    await waitFor(() => expect(onStale).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole('alert').textContent).toBe('This page is out of date.');
-    expect((screen.getByRole('button', { name: 'Run it' }) as HTMLButtonElement).disabled).toBe(true);
-  });
-  it('shows the concrete runtime changes when the run goes back to checking', async () => {
-    render(<RunIntentPanel data={intent()} onDecide={() => Promise.resolve({ outcome: 'reverify', approvalId: null, runtimeChanges: ['Python changed from 3.12.4 to 3.13.1'], status: 'verifying' })} onStale={vi.fn()} />);
+    expect((await screen.findByRole('alert')).textContent).toBe('Not saved.');
+    expect(onStale).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Run it' }));
-    expect(await screen.findByText('Python changed from 3.12.4 to 3.13.1.')).toBeTruthy();
-  });
-  it('cancels', async () => {
-    const onDecide = vi.fn(() => Promise.resolve({ ...approved, outcome: 'cancelled' as const }));
-    render(<RunIntentPanel data={intent()} onDecide={onDecide} onStale={vi.fn()} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(onDecide).toHaveBeenCalledWith('cancelled', false);
+    expect(onDecide).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -178,7 +224,7 @@ describe('untrusted content renders as literal text on every surface', () => {
     const events: ConversationEvent[] = [{ seq: 1, type: 'verification_finished', verificationRunId: 1, codeVersionId: 3, status: 'passed', blockingCount: 0, advisoryCount: 0, summary: payload, runtimeDescription: 'Python 3.12.4 on Linux (x64)', at }];
     return [
       ['the report', <VerificationReport report={report({}, payload)} />],
-      ['the intent panel', <RunIntentPanel data={intent({ summary: payload, outputs: [{ filename: 'a.csv', type: 'csv', title: payload, description: payload }] })} onDecide={vi.fn()} onStale={vi.fn()} />],
+      ['the intent panel', <RunIntentPanel data={intent({ summary: payload, outputs: [{ filename: 'a.csv', type: 'csv', title: payload, description: payload }], assumptions: [{ source: 'answered_by_you', question: payload, answer: payload, technical: false }] })} report={report({}, payload)} onDecide={vi.fn()} onStale={vi.fn()} />],
       ['the run result', <RunResult run={run({ stdout: payload, declaredOutputs: [{ filename: 'a.csv', type: 'csv', title: payload, description: payload, byteSize: 1, present: true }] })} />],
       ['the transcript', <ConversationView events={events} />],
     ];
@@ -197,19 +243,69 @@ describe('untrusted content renders as literal text on every surface', () => {
 });
 
 describe('GateSection', () => {
-  const api = (overrides: Partial<GateApi> = {}): GateApi => ({ getVerification: vi.fn(() => Promise.resolve(report())), getIntent: vi.fn(() => Promise.resolve(intent())), decideApproval: vi.fn(() => Promise.resolve(approved)), submitReview: vi.fn(() => Promise.resolve({ status: 'completed', retryExecutionId: null })), ...overrides });
+  const api = (overrides: Partial<GateApi> = {}): GateApi => ({ getVerification: vi.fn(() => Promise.resolve(report())), getIntent: vi.fn(() => Promise.resolve(intent())), decideApproval: vi.fn(() => Promise.resolve(approved)), ...overrides });
   const finished: ConversationEvent = { seq: 5, type: 'verification_finished', verificationRunId: 1, codeVersionId: 3, status: 'passed', blockingCount: 0, advisoryCount: 0, summary: 'All checks passed.', runtimeDescription: 'Python 3.12.4 on Linux (x64)', at };
   const base: ExecutionSummary = { id: 2, taskId: 1, status: 'verifying', trigger: 'manual', retryOfExecutionId: null, provider: null, model: null, usage: {}, startedAt: at, completedAt: null, durationMs: null, error: null, createdAt: at };
+  const waiting = { ...base, status: 'awaiting_approval' as const };
+  const blockedReport = () => report({ status: 'failed', blockingCount: 1, summary: 'This code can\'t run yet.', findings: [{ id: 1, checkKey: 'security', ruleCode: 'B602', severity: 'high', confidence: null, filePath: 'main.py', line: 4, column: 1, message: 'It starts another program', isBlocking: true }, { id: 2, checkKey: 'lint', ruleCode: 'F401', severity: 'low', confidence: null, filePath: 'main.py', line: 1, column: 1, message: 'An unused import', isBlocking: false }] });
   it('says it is checking while verifying', () => {
     render(wrap(<GateSection execution={base} events={[]} api={api()} />));
-    expect(screen.getByText('Checking the code…')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Checking the code' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cancel run' })).toBeTruthy();
   });
-  it('shows the report and the gate at awaiting_approval, and sends the displayed digest', async () => {
+  it('sends the same displayed digest with technical details on or off, without loading anything again', async () => {
     const gate = api();
-    render(wrap(<GateSection execution={{ ...base, status: 'awaiting_approval' }} events={[finished]} api={gate} />));
-    await userEvent.click(await screen.findByRole('button', { name: 'Run it' }));
+    const at = (technical: boolean) => wrap(<TechnicalDetailsContext.Provider value={technical}><GateSection execution={waiting} events={[finished]} api={gate} /></TechnicalDetailsContext.Provider>);
+    const view = render(at(false));
+    await screen.findByRole('button', { name: 'Run it' });
+    expect(screen.queryByLabelText('Code check results')).toBeNull();
+    view.rerender(at(true));
+    expect(await screen.findByLabelText('Code check results')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Run it' }));
     expect(gate.decideApproval).toHaveBeenCalledWith(2, { intentDigest: D, decision: 'approved', acknowledgedWarnings: false });
-    expect(screen.getByLabelText('Code check results')).toBeTruthy();
+    expect(gate.getIntent).toHaveBeenCalledOnce();
+    expect(gate.getVerification).toHaveBeenCalledOnce();
+  });
+  it('says when the approval cannot be loaded, and tries again', async () => {
+    const getIntent = vi.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValue(intent());
+    render(wrap(<GateSection execution={waiting} events={[finished]} api={api({ getIntent })} />));
+    expect(screen.getByText('Loading what this run will do…')).toBeTruthy();
+    expect((await screen.findByRole('alert')).textContent).toBe('What this run will do could not be loaded.');
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('button', { name: 'Run it' })).toBeTruthy();
+  });
+  it('loads a changed run again, says so, and needs the warnings read again', async () => {
+    const getIntent = vi.fn().mockResolvedValueOnce(intent({ advisoryCount: 1 })).mockResolvedValue({ ...intent({ advisoryCount: 1, summary: 'Changed.' }), intentDigest: 'b'.repeat(64) });
+    const onActed = vi.fn();
+    render(wrap(<GateSection execution={waiting} events={[finished]} onActed={onActed} api={api({ getIntent, decideApproval: vi.fn(() => Promise.reject(new AutoMateError(ERROR_CODES.APPROVAL_INTENT_MISMATCH, 'Out of date.'))) })} />));
+    await waitFor(() => expect(screen.getByRole<HTMLInputElement>('checkbox').disabled).toBe(false));
+    await userEvent.click(screen.getByRole('checkbox'));
+    await userEvent.click(screen.getByRole('button', { name: 'Run it' }));
+    expect(await screen.findByText('Changed.')).toBeTruthy();
+    expect(screen.getByText(/changed while the page was open/)).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Run it' }).disabled).toBe(true);
+    expect(onActed.mock.calls).toEqual([[true], [false]]);
+  });
+  it('keeps saying why the run went back to checking', async () => {
+    const gate = api({ decideApproval: vi.fn(() => Promise.resolve({ outcome: 'reverify' as const, approvalId: null, runtimeChanges: ['Python changed from 3.12.4 to 3.13.1'], status: 'verifying' as const })) });
+    const view = render(wrap(<GateSection execution={waiting} events={[finished]} api={gate} />));
+    await userEvent.click(await screen.findByRole('button', { name: 'Run it' }));
+    view.rerender(wrap(<GateSection execution={base} events={[finished]} api={gate} />));
+    expect(await screen.findByText('Python changed from 3.12.4 to 3.13.1.')).toBeTruthy();
+    expect(screen.getByText(/checking the code again before it runs/)).toBeTruthy();
+  });
+  it('shows what blocked a run with technical details off, and nothing for a run that failed later', async () => {
+    const failed = { ...base, status: 'failed' as const };
+    const view = render(wrap(<GateSection execution={failed} events={[finished]} api={api({ getVerification: () => Promise.resolve(blockedReport()) })} />));
+    expect(await screen.findByText('It starts another program')).toBeTruthy();
+    expect(view.container.textContent).toContain("This code can't run yet.");
+    expect(view.container.textContent).not.toContain('An unused import');
+    expect(view.container.textContent).not.toContain('B602');
+    cleanup();
+    const later = api();
+    const other = render(wrap(<GateSection execution={failed} events={[finished]} api={later} />));
+    await waitFor(() => expect(later.getVerification).toHaveBeenCalled());
+    expect(other.container.textContent).toBe('');
   });
   it('shows progress with the honest access line while executing, and no gate', () => {
     render(wrap(<GateSection execution={{ ...base, status: 'executing' }} events={[finished]} api={api()} now={Date.parse(at) + 65_000} />));
@@ -217,10 +313,8 @@ describe('GateSection', () => {
     expect(screen.getByText('This is running on your computer with the same access this application has.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Run it' })).toBeNull();
   });
-  it('shows the review question but leaves the result to the result lead at awaiting_review', async () => {
-    const events: ConversationEvent[] = [finished, { seq: 9, type: 'run_finished', scriptRunId: 1, status: 'succeeded', exitCode: 0, durationMs: 5, declaredOutputCount: 1, producedOutputCount: 1, outputTruncated: false, at }];
-    render(wrap(<GateSection execution={{ ...base, status: 'awaiting_review' }} events={events} api={api()} />));
-    expect(await screen.findByText('Did this do what you wanted?')).toBeTruthy();
-    expect(screen.queryByLabelText('Run result')).toBeNull();
+  it('leaves the review question to the result it asks about', () => {
+    const { container } = render(wrap(<GateSection execution={{ ...base, status: 'awaiting_review' }} events={[finished]} api={api()} />));
+    expect(container.textContent).toBe('');
   });
 });

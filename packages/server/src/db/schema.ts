@@ -133,6 +133,8 @@ export const templateRevision = sqliteTable('template_revision', {
   runtimeDetail: text('runtime_detail').notNull(),
   readsWallClock: integer('reads_wall_clock', { mode: 'boolean' }).notNull(),
   note: text('note'),
+  /** Copied from the saved run's version, with the same meaning of NULL and `[]`. */
+  assumptions: text('assumptions'),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
 }, (table) => [
   check('template_revision_number_check', sql`${table.revisionNumber} >= 1`),
@@ -487,6 +489,8 @@ export const codeVersion = sqliteTable(
     declaredOutputs: text('declared_outputs'),
     /** The agent's own description. Model output, therefore untrusted input to the DOM. */
     summary: text('summary'),
+    /** JSON list of what the AI said it assumed: untrusted text. NULL means it was not asked; `[]` means it stated none. */
+    assumptions: text('assumptions'),
     sealedAt: integer('sealed_at', { mode: 'timestamp' }),
     createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
   },
@@ -747,6 +751,29 @@ export const scriptRun = sqliteTable(
     uniqueIndex('script_run_execution').on(table.executionId),
   ],
 );
+
+/**
+ * What Auto-Mate measured about one run's outputs (FEAT-117). `evidence_json`
+ * is a `ResultEvidenceFacts` object: counts and column names, never a cell
+ * value, and never logged. A run is found through `script_run`; a second link
+ * to the execution could disagree with it.
+ */
+export const resultEvidence = sqliteTable('result_evidence', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  scriptRunId: integer('script_run_id').notNull().references(() => scriptRun.id, { onDelete: 'cascade' }),
+  status: text('status').notNull(),
+  /** NULL only when everything was measured. */
+  reason: text('reason'),
+  evidenceJson: text('evidence_json').notNull(),
+  durationMs: integer('duration_ms').notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
+}, (table) => [
+  check('result_evidence_status_check', sql`${table.status} in ('measured','partial','unavailable')`),
+  check('result_evidence_reason_check', sql`${table.reason} is null or ${table.reason} in ('time_limit','row_limit','unreadable_file','stopped','internal')`),
+  check('result_evidence_measured_check', sql`(${table.status} = 'measured') = (${table.reason} is null)`),
+  check('result_evidence_duration_check', sql`${table.durationMs} >= 0`),
+  uniqueIndex('result_evidence_script_run').on(table.scriptRunId),
+]);
 
 /** One prepared, fingerprinted runtime scope. Historical rows survive task deletion. */
 export const runtimeEnvironment = sqliteTable('runtime_environment', {

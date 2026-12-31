@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyFindings } from '../../disclosure/ambiguity';
+import { classifyFindings, describeDefaultValue } from '../../disclosure/ambiguity';
 import type { TableProfile } from '../../contracts/upload-api';
 
 const profile = (sheetIndex: number, notes: TableProfile['notes']): TableProfile => ({
@@ -30,7 +30,17 @@ describe('ambiguity classification', () => {
     ])], { maxDecisions: 1 });
     expect(findings.required).toHaveLength(1);
     expect(findings.required[0]?.impact).toBe('data_loss');
-    expect(findings.defaults.some(({ demoted }) => demoted)).toBe(true);
+    expect(findings.demoted).toEqual([expect.objectContaining({ findingKey: '0:date:ambiguous_date_format', impact: 'meaning', proposedDefault: 'DD/MM', rationale: expect.any(String) })]);
+    expect(findings.defaults.filter(({ demoted }) => demoted).map(({ findingKey }) => findingKey)).toEqual(findings.demoted.map(({ findingKey }) => findingKey));
+  });
+
+  it.each([
+    [{ value: ',' }, ','],
+    [{ value: '\t' }, 'Tab'],
+    [{ value: 'header', options: [{ value: 'header', label: 'Row 1 is a header' }] }, 'Row 1 is a header'],
+    [{ value: 'gone', options: [{ value: 'header', label: 'Row 1 is a header' }] }, 'gone'],
+  ])('reads the default %j as %s', (item, expected) => {
+    expect(describeDefaultValue(item)).toBe(expected);
   });
 
   it('does not mistake separate single-sheet files for one multi-sheet workbook', () => {

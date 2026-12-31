@@ -44,7 +44,7 @@ const writesOutput: FakePythonRun = {
   onRun: (request) => {
     if (!request.env.AUTOMATE_OUTPUT_DIR || !request.args.includes('main.py')) return;
     writeFileSync(path.join(request.env.AUTOMATE_OUTPUT_DIR, 'totals.csv'), 'region,total\nnorth,1\n');
-    writeFileSync(path.join(request.env.AUTOMATE_OUTPUT_DIR, 'manifest.json'), JSON.stringify({ artifacts: [{ filename: 'totals.csv', type: 'csv', title: 'Totals', description: 'Report' }] }));
+    writeFileSync(path.join(request.env.AUTOMATE_OUTPUT_DIR, 'manifest.json'), JSON.stringify({ artifacts: [{ filename: 'totals.csv', type: 'csv', title: 'Totals', description: 'Report' }], notes: ['Left out 3 rows.'] }));
   },
   result: { stdout: 'done', exitCode: 0, outcome: 'passed' },
 };
@@ -107,6 +107,16 @@ describe('GET /api/tasks', () => {
 });
 
 describe('GET /api/tasks/:taskId/runs', () => {
+  it('says how many files each run was given, for a task without a file and one with two', async () => {
+    const s = await fixture();
+    const [none, two] = [s.tasks.createWithExecution('No file'), s.tasks.createWithExecution('Two files')];
+    const attach = s.store.connection.client.prepare("insert into upload (task_id, original_filename, stored_filename, file_path, format, mime_type, byte_size, sha256) values (?, 'a.csv', ?, 'uploads/x', 'csv', 'text/csv', 1, ?)");
+    for (const name of ['1-a.csv', '2-a.csv']) attach.run(two.task.id, name, 'a'.repeat(64));
+    const counts = async (taskId: number) => (await (await fetch(`${s.base}/api/tasks/${taskId}/runs`)).json() as { items: { inputCount: number }[] }).items.map((item) => item.inputCount);
+    expect(await counts(none.task.id)).toEqual([0]);
+    expect(await counts(two.task.id)).toEqual([2]);
+  });
+
   it('pages 25 runs as 20 + 5, newest first, and answers an unknown task with the typed envelope', async () => {
     const s = await fixture();
     const created = s.tasks.createWithExecution('Many runs');
@@ -153,6 +163,8 @@ describe('GET /api/executions/:id/record', () => {
     expect(record.approval).toMatchObject({ acknowledgedWarnings: Boolean(row<{ ack: number }>("select acknowledged_warnings ack from execution_approval where execution_id = ? and decision = 'approved'").ack), decidedAt: expect.any(String) });
     expect(record.scriptRun).toMatchObject({ status: 'succeeded', exitCode: 0, limitBreach: null, artifactCount: 1 });
     expect(record.outputs).toEqual({ count: 1 });
+    expect(record.evidence).toMatchObject({ status: 'measured', reason: null, facts: { outputs: [{ filename: 'totals.csv', tables: [{ rowCount: 1 }] }] } });
+    expect(record.scriptAccount).toEqual(['Left out 3 rows.']);
     expect(record.transcript.lastSeq).toBe(row<{ n: number }>('select max(seq) n from conversation_event where execution_id = ?').n);
 
     // A manifest digest that differs from the upload's: the run did not read exactly these files.
@@ -161,6 +173,20 @@ describe('GET /api/executions/:id/record', () => {
     // A time-limit stop quotes FEAT-108's sentence verbatim.
     c.prepare("update script_run set status = 'timed_out', limit_breached = 'time' where execution_id = ?").run(id);
     expect((await (await fetch(`${base}/api/executions/${id}/record`)).json() as RunRecord).scriptRun?.limitBreach).toBe(describeLimitBreach('time'));
+  });
+});
+
+describe('evidence on the record', () => {
+  it('survives a damaged row, and is null on its own or with the account for an earlier run', async () => {
+    const { h, base } = await fullyPopulated();
+    const c = h.store.connection.client;
+    const read = async () => { const response = await fetch(`${base}/api/executions/${h.execution.id}/record`); expect(response.status).toBe(200); return await response.json() as RunRecord; };
+    c.exec("update result_evidence set evidence_json = '{broken'");
+    expect(await read()).toMatchObject({ evidence: { status: 'unavailable', reason: 'internal', facts: { inputs: [], outputs: [] } }, scriptAccount: ['Left out 3 rows.'] });
+    c.exec('delete from result_evidence');
+    expect(await read()).toMatchObject({ evidence: null, scriptAccount: ['Left out 3 rows.'] });
+    c.exec("update script_run set manifest_json = '{\"artifacts\":[]}'");
+    expect(await read()).toMatchObject({ evidence: null, scriptAccount: null });
   });
 });
 

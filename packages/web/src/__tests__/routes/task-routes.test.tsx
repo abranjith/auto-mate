@@ -30,20 +30,17 @@ const component = async (path: string) => ((await import(path)) as { Route: { op
 function mount(Component: () => ReactNode) {
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Component /></QueryClientProvider>);
 }
-const timelineItem = (id: number): RunTimelineItem => ({ id, taskId: 3, runNumber: id - 9, status: 'failed', trigger: id === 10 ? 'manual' : 'rerun', retryOfExecutionId: id === 10 ? null : id - 1, hasGuidance: false, hasReviewFeedback: false, reason: null, savedAs: [], createdAt: at, completedAt: at, durationMs: 5, errorCode: null, outputCount: 0, reuse: null });
+const timelineItem = (id: number): RunTimelineItem => ({ id, taskId: 3, runNumber: id - 9, status: 'failed', trigger: id === 10 ? 'manual' : 'rerun', retryOfExecutionId: id === 10 ? null : id - 1, hasGuidance: false, hasReviewFeedback: false, reason: null, savedAs: [], createdAt: at, completedAt: at, durationMs: 5, errorCode: null, outputCount: 0, inputCount: 1, reuse: null });
 
 beforeEach(() => { vi.mocked(RunView).mockClear(); mock.task.mockReset(); mock.execution.mockReset(); mock.timeline.mockReset(); mock.pages = []; });
 afterEach(cleanup);
 
 describe('task layout /tasks/$taskId', () => {
-  it('renders the prompt verbatim as text, newlines and markup included', async () => {
+  it('shows the name as text, above the open run', async () => {
     mock.params = { taskId: '3' };
-    const description = 'Line one\n<script>alert(1)</script>\n=SUM(A1)';
-    mock.task.mockResolvedValue({ task: { id: 3, name: 'Monthly', description, createdAt: at, updatedAt: at }, executions: [], counts: { runs: 1, inputs: 0, outputs: 0, openRunId: null } });
+    mock.task.mockResolvedValue({ task: { id: 3, name: '<script>Monthly</script>', description: 'Total it', createdAt: at, updatedAt: at }, executions: [], counts: { runs: 1, inputs: 0, outputs: 0, openRunId: null } });
     const view = mount(await component('../../routes/tasks.$taskId'));
-    await waitFor(() => expect(view.container.textContent).toContain('What you asked'));
-    const prompt = [...view.container.querySelectorAll('p')].find((element) => element.textContent === description);
-    expect(prompt).toBeDefined();
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('<script>Monthly</script>');
     expect(view.container.querySelector('script')).toBeNull();
     expect(screen.getByText('outlet')).toBeTruthy();
   });

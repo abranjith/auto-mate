@@ -11,6 +11,6 @@ export class TaskHasOpenRunError extends AutoMateError {
    * @example new TaskHasOpenRunError(12, 'awaiting_approval')
    */
   constructor(runId: number, status: ExecutionStatus) {
-    super(ERROR_CODES.TASK_HAS_OPEN_RUN, `Run ${runId} is ${describeRunState({ status }).label.toLowerCase()}. Finish or cancel it first.`);
+    super(ERROR_CODES.TASK_HAS_OPEN_RUN, `Run ${runId} is ${describeRunState({ status, inputCount: null }).label.toLowerCase()}. Finish or cancel it first.`);
   }
 }

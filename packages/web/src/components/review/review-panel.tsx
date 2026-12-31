@@ -25,8 +25,11 @@ export function ReviewPanel({ onReview, onRetried, savedCode = false, taskId, ex
       const response = await onReview(verdict, verdict === 'rejected' ? feedback : undefined);
       if (response.retryExecutionId !== null) onRetried?.(response.retryExecutionId);
       if (verdict === 'rejected') setNextSteps(response.nextSteps);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Your answer could not be saved.'); }
-    finally { sending.current = false; setPending(false); }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Your answer could not be saved.');
+      // Only a failure re-arms the buttons: a saved answer is final.
+      sending.current = false; setPending(false);
+    }
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -35,28 +38,28 @@ export function ReviewPanel({ onReview, onRetried, savedCode = false, taskId, ex
     void send('rejected');
   };
   return (
-    <section className={ds.reviewPanel} aria-label="Review the result">
-      <h2 className={ds.sectionTitle}>Did this do what you wanted?</h2>
+    <section className={ds.answer} aria-label="Review the result">
+      <h2 className={ds.panelTitle}>Did this do what you wanted?</h2>
       {rejecting ? (
-        <form className={ds.stackTight} onSubmit={submit}>
-          <label className={ds.field}>
-            <span className={ds.label}>{savedCode ? 'What is wrong? You can use this note in an AI repair after a new disclosure review.' : 'What is wrong? The next attempt will be told exactly this.'}</span>
-            <textarea className={ds.textarea} value={feedback} maxLength={MAX_REVIEW_FEEDBACK_CHARS} onChange={(event) => setFeedback(event.target.value)} />
+        <form className={ds.section} onSubmit={submit}>
+          <label className={ds.fieldGroup}>
+            <span className={ds.fieldLabel}>{savedCode ? 'What is wrong? You can use this note in an AI repair after a new disclosure review.' : 'What is wrong? The next attempt will be told exactly this.'}</span>
+            <textarea className={ds.fieldArea} value={feedback} maxLength={MAX_REVIEW_FEEDBACK_CHARS} onChange={(event) => setFeedback(event.target.value)} />
           </label>
           {savedCode ? null : <ProviderNotice>{"Your answer is saved, but a new attempt can't start until one is."}</ProviderNotice>}
           <span className={ds.counter}>{feedback.length.toLocaleString('en-US')} / {MAX_REVIEW_FEEDBACK_CHARS.toLocaleString('en-US')}</span>
           <div className={ds.row}>
-            <button type="submit" className={ds.btnPrimary} disabled={pending}>{savedCode ? 'Save feedback' : 'Try again with this'}</button>
-            <button type="button" className={ds.btnGhost} disabled={pending} onClick={() => { setRejecting(false); setError(undefined); }}>Back</button>
+            <button type="submit" className={ds.btnMain} disabled={pending}>{savedCode ? 'Save feedback' : 'Try again with this'}</button>
+            <button type="button" className={ds.btnPlain} disabled={pending} onClick={() => { setRejecting(false); setError(undefined); }}>Back</button>
           </div>
         </form>
       ) : (
         <div className={ds.row}>
-          <button type="button" className={ds.btnPrimary} disabled={pending} onClick={() => void send('accepted')}>Yes, this is what I wanted</button>
-          <button type="button" className={ds.btnGhost} disabled={pending} onClick={() => setRejecting(true)}>No — here's what's wrong</button>
+          <button type="button" className={ds.btnMain} disabled={pending} onClick={() => void send('accepted')}>Yes, this is what I wanted</button>
+          <button type="button" className={ds.btnPlain} disabled={pending} onClick={() => setRejecting(true)}>No — here's what's wrong</button>
         </div>
       )}
-      {error ? <p className={ds.statusDanger} role="alert">{error}</p> : null}
+      {error ? <p className={ds.dangerText} role="alert">{error}</p> : null}
       {nextSteps?.includes('connect_provider') ? <p role="status">Your answer is saved. <Link className={ds.linkButton} to="/setup">Connect an AI service</Link>, then run the task again.</p> : null}
       {nextSteps?.includes('repair') && taskId && executionId ? <div className={ds.row}><Link to="/tasks/$taskId/runs/$executionId/repair" params={{ taskId: String(taskId), executionId: String(executionId) }}>Repair with AI</Link><Link to="/tasks/$taskId/runs/$executionId" params={{ taskId: String(taskId), executionId: String(executionId) }}>Run again exactly</Link></div> : null}
     </section>

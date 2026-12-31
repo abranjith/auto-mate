@@ -56,6 +56,19 @@ export const ARTIFACT_TYPE_POLICY: Readonly<Record<ArtifactType, ArtifactTypePol
   pdf: { extensions: ['.pdf'], mimeTypes: { '.pdf': 'application/pdf' }, renderMode: 'sandboxed_pdf', previewable: false },
 });
 
+const TYPE_WORDS: Readonly<Record<ArtifactType, string>> = { csv: 'Table (CSV)', xlsx: 'Table (Excel)', json: 'Data (JSON)', text: 'Text', markdown: 'Text (Markdown)', html: 'Report (web page)', 'plotly-html': 'Chart (web page)', image: 'Picture', pdf: 'Report (PDF)' };
+
+/**
+ * Name an output's type the way a person would.
+ *
+ * @param type A declared or registered type.
+ * @returns Plain words.
+ * @example describeArtifactType('csv') // 'Table (CSV)'
+ */
+export function describeArtifactType(type: ArtifactType): string {
+  return TYPE_WORDS[type];
+}
+
 /**
  * The type an UNDECLARED file is registered as, by extension. `html` rather
  * than `plotly-html` for an HTML file nobody described: the two render

@@ -10,7 +10,7 @@ vi.mock('../../../api/history-queries', () => ({ useRunTimeline: () => ({ data: 
 vi.mock('@tanstack/react-router', () => ({ Link: ({ children, to, params, ...rest }: { children: ReactNode; to: string; params: Record<string, string>; 'aria-current'?: 'page' }) => <a href={to.replace('$taskId', params.taskId ?? '').replace('$executionId', params.executionId ?? '').replace('$templateId', params.templateId ?? '')} aria-current={rest['aria-current']}>{children}</a> }));
 
 const at = '2026-09-26T10:00:00.000Z';
-const item = (id: number): RunTimelineItem => ({ id, taskId: 3, runNumber: id, status: 'completed', trigger: id === 1 ? 'manual' : 'rerun', retryOfExecutionId: id === 1 ? null : id - 1, hasGuidance: id > 1, hasReviewFeedback: false, reason: id > 1 ? 'Use totals' : null, savedAs: [], createdAt: at, completedAt: at, durationMs: 1000, errorCode: null, outputCount: 0, reuse: null });
+const item = (id: number): RunTimelineItem => ({ id, taskId: 3, runNumber: id, status: 'completed', trigger: id === 1 ? 'manual' : 'rerun', retryOfExecutionId: id === 1 ? null : id - 1, hasGuidance: id > 1, hasReviewFeedback: false, reason: id > 1 ? 'Use totals' : null, savedAs: [], createdAt: at, completedAt: at, durationMs: 1000, errorCode: null, outputCount: 0, inputCount: 1, reuse: null });
 afterEach(() => { cleanup(); mock.pages = []; mock.hasNextPage = false; mock.isError = false; mock.fetchNextPage.mockClear(); });
 
 describe('LineageRail', () => {
@@ -22,6 +22,12 @@ describe('LineageRail', () => {
     expect(text.indexOf('Run 2')).toBeLessThan(text.indexOf('Run 3'));
     expect(screen.getAllByText('Tried again with your guidance')).toHaveLength(2);
     expect(view.container.querySelector('[aria-current="page"]')?.textContent).toBe('Run 2');
+  });
+
+  it.each([[0, 'Working on an answer'], [2, 'Writing code']])('says what a run given %i files is doing', (inputCount, label) => {
+    mock.pages = [{ items: [{ ...item(1), status: 'generating', inputCount }] }];
+    render(<LineageRail taskId={3} />);
+    expect(screen.getByText(new RegExp(`^${label} ·`))).toBeTruthy();
   });
 
   it('quotes words as text and links saved revisions and task origins', () => {

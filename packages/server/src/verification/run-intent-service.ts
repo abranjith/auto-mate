@@ -24,9 +24,11 @@ import {
   isSavedCodeRun,
   describeCompatibilityFinding,
   describeRuntimeChange,
+  type AsOf,
   type CompatibilityReport,
   type CheckKey,
   type CheckStatus,
+  type InputContract,
   type RunIntent,
   type RuntimeDetail,
 } from '@automate/core';
@@ -35,8 +37,11 @@ import type { ExecutionRepository, ExecutionRow } from '../db/repositories/execu
 import type { UploadProfileRepository } from '../db/repositories/upload-profile-repository';
 import type { UploadRepository } from '../db/repositories/upload-repository';
 import type { VerificationRepository, VerificationRunWithChecks } from '../db/repositories/verification-repository';
-import { resolveGeneratedInputs, type ExecutionInputs } from '../execution/execution-inputs';
-import type { ExecutionReuseRepository } from '../db/repositories/execution-reuse-repository';
+import type { ClarificationRepository } from '../db/repositories/clarification-repository';
+import type { TemplateRepository } from '../db/repositories/template-repository';
+import { resolveGeneratedInputs, type ExecutionInputs, type ResolvedInput } from '../execution/execution-inputs';
+import type { ExecutionReuseRepository, ExecutionReuseRow } from '../db/repositories/execution-reuse-repository';
+import { assembleRunAssumptions, type RunAssumptions } from './run-assumptions';
 
 export interface RunIntentServiceDependencies {
   readonly executions: ExecutionRepository;
@@ -46,6 +51,8 @@ export interface RunIntentServiceDependencies {
   readonly inputResolver?: ExecutionInputs;
   readonly reuse?: ExecutionReuseRepository;
   readonly profiles: UploadProfileRepository;
+  readonly clarifications: ClarificationRepository;
+  readonly templates: TemplateRepository;
 }
 
 /** An intent and the digest an approval must carry. */
@@ -60,6 +67,8 @@ const detailOf = (run: VerificationRunWithChecks, key: CheckKey): Record<string,
   const text = run.checks.find(({ checkKey }) => checkKey === key)?.detail ?? null;
   try { return text ? (JSON.parse(text) as Record<string, unknown>) : {}; } catch { return {}; }
 };
+/** The stored as-of date, or null for a run made before there was one. */
+const asOfOf = ({ asOfAt, asOfDate, asOfTimezone, asOfSource }: ExecutionRow): AsOf | null => (asOfAt && asOfDate && asOfTimezone && asOfSource ? { at: Math.floor(asOfAt.getTime() / 1000), date: asOfDate, timeZone: asOfTimezone, source: asOfSource as AsOf['source'] } : null);
 const count = (value: unknown) => (typeof value === 'number' ? value : null);
 
 /** Builds the gate's intent from stored rows. */
@@ -87,13 +96,15 @@ export class RunIntentService {
     const runtime = JSON.parse(run.runtimeDetail) as RuntimeDetail;
     const execution = this.deps.executions.getById(executionId)!;
     const reuse = this.deps.reuse?.getByExecution(executionId);
+    const resolved = this.deps.inputResolver?.resolve(executionId) ?? resolveGeneratedInputs(this.deps.uploads.listByTask(taskId));
+    const asOf = asOfOf(execution);
     const report = reuse?.compatibilityReport ? JSON.parse(reuse.compatibilityReport) as CompatibilityReport : null;
     return {
       executionId,
       codeVersion: { id: version.id, shortDigest: shortDigest(run.contentDigest), contentDigest: run.contentDigest, fileCount: version.files.length, lineCount: version.files.reduce((sum, { content }) => sum + countLines(content), 0), entrypoint: version.entrypoint },
       verificationRunId: run.id,
       summary: version.summary,
-      inputs: this.inputs(taskId, executionId),
+      inputs: this.inputs(resolved),
       outputs: this.outputs(version),
       checks: run.checks.map(({ checkKey, status, isBlocking, summary }) => ({ checkKey: checkKey as CheckKey, status: status as CheckStatus, isBlocking, summary })),
       verdict: run.summary ?? '',
@@ -101,10 +112,24 @@ export class RunIntentService {
       advisoryCount: run.advisoryCount,
       tests: { total: count(tests.total), passed: count(tests.passed), fixtureRowCount: count(tests.fixtureRowCount) },
       runtime: { fingerprint: run.runtimeFingerprint, description: describeRuntime(runtime), packages: runtime.packages.map(({ name, version: packageVersion }) => ({ name, version: packageVersion })) },
-      asOf: execution.asOfAt && execution.asOfDate && execution.asOfTimezone && execution.asOfSource ? { at: Math.floor(execution.asOfAt.getTime() / 1000), date: execution.asOfDate, timeZone: execution.asOfTimezone, source: execution.asOfSource as 'now' | 'chosen' | 'copied' } : null,
+      ...this.assumptions(executionId, version, resolved, reuse, asOf),
+      asOf,
       reuse: reuse && isSavedCodeRun(reuse.kind as 'run' | 'replay' | 'repair') ? { templateName: reuse.templateName, revisionNumber: reuse.revisionNumber, revisionDigestShort: shortDigest(reuse.revisionDigest), compatibility: { status: report?.status ?? 'compatible', advisories: report?.findings.filter((finding) => finding.severity === 'advisory').map((finding) => describeCompatibilityFinding(finding).headline) ?? [] }, runtimeChanges: this.runtimeChanges(execution, reuse.kind, report, runtime) } : null,
       caveats: reuse && isSavedCodeRun(reuse.kind as 'run' | 'replay' | 'repair') ? [...RUN_INTENT_CAVEATS, REUSE_INTENT_CAVEAT] : [...RUN_INTENT_CAVEATS],
     };
+  }
+
+  /** The choices behind the run. Saved code carries the revision's; new code carries what this run asked. */
+  private assumptions(executionId: number, version: CodeVersionWithFiles, resolved: readonly ResolvedInput[], reuse: ExecutionReuseRow | undefined, asOf: AsOf | null): RunAssumptions {
+    const saved = reuse && isSavedCodeRun(reuse.kind as 'run' | 'replay' | 'repair');
+    const revision = saved && reuse.templateRevisionId !== null ? this.deps.templates.getRevision(reuse.templateRevisionId) : undefined;
+    return assembleRunAssumptions({
+      inputs: resolved.map(({ position, inputName, upload }) => ({ position, inputName, label: upload.originalFilename, format: upload.format as 'csv' | 'xlsx', sourceSha256: upload.sha256, tables: this.deps.profiles.listByUpload(upload.id)})),
+      stated: version.assumptions,
+      asOf,
+      clarifications: saved ? [] : this.deps.clarifications.listByExecution(executionId),
+      ...(saved ? { savedContract: revision ? (JSON.parse(revision.inputContract) as InputContract) : null } : {}),
+    });
   }
 
   /**
@@ -120,8 +145,7 @@ export class RunIntentService {
   }
 
   /** What will be read: the person's own files, by display name, size, and short digest. */
-  private inputs(taskId: number, executionId: number): RunIntent['inputs'] {
-    const resolved = this.deps.inputResolver?.resolve(executionId) ?? resolveGeneratedInputs(this.deps.uploads.listByTask(taskId));
+  private inputs(resolved: readonly ResolvedInput[]): RunIntent['inputs'] {
     return resolved.map(({ upload }) => ({
       uploadId: upload.id,
       originalFilename: upload.originalFilename,

@@ -6,7 +6,7 @@ import { useRunRecord } from '../api/history-queries';
 import { useTaskUploads } from '../api/upload-mutations';
 import { getExecutionCompatibility, repairExecution, useTemplate } from '../api/template-queries';
 import { CompatibilityReport } from '../components/saved/compatibility-report';
-import { MappingForm, initialMapping } from '../components/saved/mapping-form';
+import { MappingForm, choicesOf, initialMapping, withChoices } from '../components/saved/mapping-form';
 import { RepairReview } from '../components/saved/repair-review';
 import { InstructionPreview } from '../components/saved/instruction-preview';
 import { ds } from '../design-system/tokens';
@@ -27,12 +27,12 @@ function RepairRun() {
   const instructions = renderMappingInstructions(mapping, contract);
   const uploadIds = uploads.data.uploads.map((upload) => upload.upload.id);
   const start = async (consent: { consentId: number; payloadDigest: string }) => { try {
-    const created = await repairExecution(id, { ...(check.data ? { mapping } : {}), consent, note: mapping.note ?? undefined });
+    const created = await repairExecution(id, { ...(check.data || mapping.decisions.length ? { mapping } : {}), consent, note: mapping.note ?? undefined });
     await navigate({ to: '/tasks/$taskId/runs/$executionId', params: { taskId, executionId: String(created.execution.id) } });
   } catch (cause) { setError(cause instanceof Error ? cause.message : 'The repair could not start.'); throw cause; } };
   return <section className={ds.cardStack}><section className={ds.card}><h2 className={ds.sectionTitle}>Repair with AI</h2><p>Your file description and these instructions will be sent to the AI after you approve them. The saved code is not included in the prompt.</p></section>
     {check.data ? <><CompatibilityReport report={check.data.report} /><MappingForm report={check.data.report} uploads={uploads.data.uploads} value={mapping} onChange={setMapping} /><InstructionPreview mapping={mapping} contract={contract} /></> : <label className={ds.field}>What should the AI change?<textarea className={ds.textarea} value={mapping.note ?? ''} onChange={(event) => setMapping({ ...mapping, note: event.target.value || null })} /></label>}
-    {review ? <RepairReview uploadIds={uploadIds} instructions={instructions} taskId={task} onApproved={start} onCancel={() => setReview(false)} /> : <button type="button" className={ds.btnPrimary} disabled={!mapping.note && !mapping.columns.length && !mapping.sheets.length && !mapping.decisions.length} onClick={() => setReview(true)}>Continue to review</button>}
+    {review ? <RepairReview uploadIds={uploadIds} instructions={instructions} taskId={task} decisions={choicesOf(mapping)} onDecisionsChange={(choices) => setMapping((current) => withChoices(current, choices))} onApproved={start} onCancel={() => setReview(false)} /> : <button type="button" className={ds.btnPrimary} disabled={!mapping.note && !mapping.columns.length && !mapping.sheets.length && !mapping.decisions.length} onClick={() => setReview(true)}>Continue to review</button>}
     {error ? <p role="alert" className={ds.statusDanger}>{error}</p> : null}
   </section>;
 }

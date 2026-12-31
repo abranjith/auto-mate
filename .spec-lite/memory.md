@@ -87,6 +87,7 @@
 - **Effects that tear down in cleanup must re-arm on mount.** `main.tsx` renders under `<StrictMode>`, which mounts, unmounts, and remounts in development; a `disposed`/`closed` ref set in cleanup must be reset in the same effect's setup, and tests of such hooks render with `reactStrictMode: true`. _(auto-captured 2026-09-27 — fix pnpm-dev run failures)_
 - **People see per-task run numbers, never execution ids.** "Run 2" is a task's second run (`runNumber`, computed from the task's own rows); the execution id stays in URLs and API ids only. _(auto-captured 2026-09-27 — fix pnpm-dev run failures)_
 - **Keep screens uncluttered**: one column, few sections, space instead of divider lines, and secondary content in one fold. The design record for the next features is `.spec-lite/ux_design_next.md`; tokens and component rules are in `.spec-lite/DESIGN.md`. *(auto-captured 2026-12-30)*
+- **Every table sits in `ds.tableScroll` with `role="region"`, an accessible name, and `tabIndex={0}`**, so a wide table scrolls in its own area and the page never scrolls sideways on a phone. *(auto-captured 2026-12-31)*
 
 ## Architecture
 

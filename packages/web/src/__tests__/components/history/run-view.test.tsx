@@ -2,9 +2,9 @@
 // Each owning feature's leaf component is replaced by a vi.fn stub, so the
 // assertions are by component identity: that exact export was mounted.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { ConversationEvent, ExecutionStatus, ExecutionSummary } from '@automate/core';
+import type { ConversationEvent, ExecutionStatus, ExecutionSummary, RunRecord } from '@automate/core';
 import { RunView } from '../../../components/history/run-view';
 import { RunIntentPanel } from '../../../components/verification/run-intent-panel';
 import { ReviewPanel } from '../../../components/review/review-panel';
@@ -15,6 +15,8 @@ import { artifact, list, run } from '../artifacts/artifact-fixtures';
 const mock = vi.hoisted(() => ({ stream: null as unknown }));
 vi.mock('../../../api/use-execution-stream', () => ({ useExecutionStream: () => mock.stream }));
 vi.mock('../../../components/history/run-record-panel', () => ({ RunRecordPanel: () => null }));
+vi.mock('../../../components/history/lineage-rail', () => ({ LineageRail: () => null }));
+vi.mock('../../../components/history/task-inputs', () => ({ TaskInputs: () => null }));
 vi.mock('../../../components/generation/generation-section', () => ({ GenerationSection: () => null, isGenerationRun: () => false }));
 vi.mock('../../../components/saved/save-task-dialog', () => ({ SaveTaskDialog: () => null }));
 vi.mock('../../../components/verification/verification-report', () => ({ VerificationReport: () => null }));
@@ -38,9 +40,15 @@ const registered: ConversationEvent = { seq: 4, type: 'artifacts_registered', sc
 const asked: ConversationEvent = { seq: 2, type: 'clarification_requested', clarificationId: 5, at };
 const prompt: ConversationEvent = { seq: 1, type: 'user_prompt', text: 'Total it', at };
 
-function mount(status: ExecutionStatus, events: ConversationEvent[]) {
+let client: QueryClient;
+/** As much of the run record as the page's wording needs. */
+const recordWith = (files: number) => ({ execution: { runNumber: 1 }, inputs: Array.from({ length: files }, (_, id) => ({ id })), chain: { previous: null, next: [] }, evidence: null, scriptAccount: null }) as unknown as RunRecord;
+
+function mount(status: ExecutionStatus, events: ConversationEvent[], record?: RunRecord) {
   mock.stream = { execution: summary(status), events: [prompt, ...events], connection: 'closed', retry: vi.fn() };
-  return render(<QueryClientProvider client={new QueryClient()}><RunView taskId="3" executionId={9} /></QueryClientProvider>);
+  client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  if (record) client.setQueryData(['run-record', 9], record);
+  return render(<QueryClientProvider client={client}><RunView taskId="3" executionId={9} /></QueryClientProvider>);
 }
 beforeEach(() => { for (const component of [RunIntentPanel, ReviewPanel, ArtifactList, ClarificationCard]) vi.mocked(component).mockClear(); });
 afterEach(cleanup);
@@ -53,31 +61,59 @@ describe('RunView extraction', () => {
     await waitFor(() => expect(view.getByText("KeyError: 'region'")).toBeTruthy());
   });
 
-  it('opens the conversation while generating and closes it when finished', async () => {
+  it('keeps the rest in one closed fold, and opens the conversation for a link to it', async () => {
     const view = mount('generating', []);
-    expect(view.container.querySelector('#transcript')?.hasAttribute('open')).toBe(true);
-    mock.stream = { ...mock.stream as object, execution: summary('completed') };
-    view.rerender(<QueryClientProvider client={new QueryClient()}><RunView taskId="3" executionId={9} /></QueryClientProvider>);
-    await waitFor(() => expect(view.container.querySelector('#transcript')?.hasAttribute('open')).toBe(false));
-  });
-
-  it('opens the conversation for a transcript link', async () => {
-    const view = mount('completed', []);
-    expect(view.container.querySelector('#transcript')?.hasAttribute('open')).toBe(false);
+    expect(view.container.querySelectorAll('details[open]')).toHaveLength(0);
     window.location.hash = '#transcript';
     fireEvent(window, new HashChangeEvent('hashchange'));
-    await waitFor(() => expect(view.container.querySelector('#transcript')?.hasAttribute('open')).toBe(true));
+    await waitFor(() => expect(document.activeElement?.id).toBe('transcript'));
+    expect(view.container.querySelector('#more-about-run')?.hasAttribute('open')).toBe(true);
     window.history.replaceState(null, '', window.location.pathname);
   });
 
-  it('keeps the conversation open when a person opened it during the run', async () => {
-    const view = mount('generating', []);
-    const summaryElement = view.container.querySelector('#transcript summary')!;
-    fireEvent.click(summaryElement);
-    fireEvent.click(summaryElement);
-    mock.stream = { ...mock.stream as object, execution: summary('completed') };
-    view.rerender(<QueryClientProvider client={new QueryClient()}><RunView taskId="3" executionId={9} /></QueryClientProvider>);
-    expect(view.container.querySelector('#transcript')?.hasAttribute('open')).toBe(true);
+  it.each<[ExecutionStatus, ConversationEvent[], string]>([['generating', [], 'Writing code'], ['verifying', [], 'Checking the code'], ['executing', [verified], 'Running on your file']])('shows one panel, about what is happening, while %s', (status, events, title) => {
+    const view = mount(status, events, recordWith(1));
+    const headings = [...view.container.querySelectorAll('h2')].map((item) => item.textContent);
+    expect(headings).toEqual([title]);
+  });
+
+  it.each<[string, number | undefined, string, string[]]>([
+    ['without a file', 0, 'Working on an answer', ['Writing code', 'Working on it']],
+    ['whose files are not known yet', undefined, 'Working on it', ['Writing code', 'Working on an answer']],
+    ['with a file', 1, 'Writing code', ['Working on an answer', 'Working on it']],
+  ])('says the same thing in the panel, the status line, and the conversation for a run %s', (_name, files, label, never) => {
+    const started: ConversationEvent = { seq: 2, type: 'state_changed', from: 'pending', to: 'generating', at };
+    const view = mount('generating', [started], files === undefined ? undefined : recordWith(files));
+    expect(view.container.querySelector('h2')?.textContent).toBe(label);
+    expect(view.getAllByRole('status').some((item) => item.textContent?.includes(label))).toBe(true);
+    expect(view.container.querySelector('#transcript')?.textContent).toContain(label);
+    for (const words of never) expect(view.container.textContent).not.toContain(words);
+  });
+
+  it('moves focus to the new panel after the person\'s own decision, and not after a change that happens by itself', async () => {
+    const view = mount('awaiting_approval', [verified]);
+    await waitFor(() => expect(RunIntentPanel).toHaveBeenCalled());
+    const { decideApproval } = await import('../../../api/verification-queries');
+    const next = (status: ExecutionStatus) => { mock.stream = { ...mock.stream as object, execution: summary(status) }; view.rerender(<QueryClientProvider client={client}><RunView taskId="3" executionId={9} /></QueryClientProvider>); };
+    vi.mocked(decideApproval).mockResolvedValueOnce({ outcome: 'approved', approvalId: 1, runtimeChanges: [], status: 'executing' });
+    await act(async () => { await vi.mocked(RunIntentPanel).mock.lastCall![0].onDecide('approved', false); });
+    next('executing');
+    expect(document.activeElement?.textContent).toBe('Running on your file');
+    (document.activeElement as HTMLElement).blur();
+    next('verifying');
+    expect(document.activeElement).toBe(document.body);
+  });
+  it('reads the record again once when the run moves on, and not when it first appears', () => {
+    mount('executing', [verified]).unmount();
+    const view = mount('executing', [verified]);
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    const show = () => view.rerender(<QueryClientProvider client={client}><RunView taskId="3" executionId={9} /></QueryClientProvider>);
+    show();
+    const records = () => invalidate.mock.calls.filter(([filter]) => (filter?.queryKey as unknown[])[0] === 'run-record');
+    expect(records()).toHaveLength(0);
+    mock.stream = { ...mock.stream as object, execution: summary('awaiting_review') };
+    show(); show();
+    expect(records()).toEqual([[{ queryKey: ['run-record', 9] }]]);
   });
   it('mounts FEAT-107\'s intent gate for a run at awaiting_approval', async () => {
     mount('awaiting_approval', [verified]);
@@ -97,6 +133,7 @@ describe('RunView extraction', () => {
     const body = view.container.textContent ?? '';
     expect(body.indexOf('Result')).toBeLessThan(body.indexOf('How this run was made'));
     expect(body.indexOf('How this run was made')).toBeLessThan(body.indexOf('Conversation'));
+    expect(body.indexOf('Result')).toBeLessThan(body.indexOf('More about this run'));
   });
 
   it('puts the final text-only answer once above the conversation', async () => {
@@ -109,7 +146,10 @@ describe('RunView extraction', () => {
   });
 
   it('mounts FEAT-105\'s clarification card for a waiting run', async () => {
-    mount('waiting', [asked]);
+    const view = mount('waiting', [asked]);
     await waitFor(() => expect(ClarificationCard).toHaveBeenCalled());
+    // The question is asked once: in the panel, not again in the conversation.
+    expect(view.getAllByText('clarification card')).toHaveLength(1);
+    expect(view.container.querySelector('#transcript')?.textContent).toContain('It is at the top of this page.');
   });
 });

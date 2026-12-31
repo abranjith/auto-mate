@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Type } from '@sinclair/typebox';
-import { assemblePromptContext, CLARIFICATION_STYLE_RULES } from '@automate/core';
+import { assemblePromptContext, CLARIFICATION_STYLE_RULES, TEXT_ONLY_SYSTEM_PROMPT } from '@automate/core';
 import { DisclosureRunStrategy } from '../../disclosure/disclosure-run-strategy';
 
 const task = { id: 4, name: 'Task', description: 'Summarize', createdAt: new Date(), updatedAt: new Date() };
@@ -16,16 +16,34 @@ describe('DisclosureRunStrategy', () => {
     const built = strategy.buildRun(task, execution);
     expect(built.prompt).toBe(assemblePromptContext({ userPrompt: 'Summarize', disclosure: { text: 'APPROVED BYTES', consentId: 2 }, appText: [] }).text);
     expect(record).toHaveBeenCalledOnce();
-    expect(built.systemPrompt).toContain(CLARIFICATION_STYLE_RULES);
+    expect(built.systemPrompt).toBe(CLARIFICATION_STYLE_RULES);
     expect(built.events?.[0]).toMatchObject({ type: 'disclosure_sent', transmissionId: 9 });
   });
 
-  it('gives text-only tasks the shared question rules and records no receipt', () => {
+  it('tells the AI what a task without a file can do, and records no receipt', () => {
     const verify = vi.fn(); const record = vi.fn();
     const strategy = new DisclosureRunStrategy({ disclosure: { verifyForTransmission: verify } as never, transmissions: { record } as never, uploads: { listByTask: () => [] } as never, clarifications: { listByExecution: () => [] } as never, executions: { getById: () => execution } as never, clarificationTool: tool });
-    expect(strategy.buildRun(task, execution).prompt).toBe('Summarize');
-    expect(strategy.buildRun(task, execution).systemPrompt).toContain(CLARIFICATION_STYLE_RULES);
+    const built = strategy.buildRun(task, execution);
+    expect(built.prompt).toBe('[USER REQUEST]\nSummarize');
+    expect(built.systemPrompt).toBe(TEXT_ONLY_SYSTEM_PROMPT);
+    expect(built.customTools).toEqual([tool]);
+    expect(built.events).toBeUndefined();
     expect(verify).not.toHaveBeenCalled(); expect(record).not.toHaveBeenCalled();
+  });
+
+  it('builds a retry without a file from the person\'s words and their earlier answers only, each once', () => {
+    const strategy = new DisclosureRunStrategy({ disclosure: { verifyForTransmission: vi.fn() } as never, transmissions: { record: vi.fn() } as never, uploads: { listByTask: () => [] } as never, clarifications: { listByExecution: () => [], priorAgentAnswersForTask: () => ['Which region?: South'] } as never, executions: { getById: () => execution } as never, clarificationTool: tool });
+    const { prompt } = strategy.buildRun(task, execution, { guidance: 'Keep it short' });
+    expect(prompt).toBe('[USER REQUEST]\nSummarize\n\nKeep it short\n\n[APPLICATION CONTEXT]\nWhich region?: South');
+  });
+
+  it('sends each stored choice once, including one made by default', () => {
+    const record = vi.fn(() => ({ id: 9, executionId: 8, consentId: 2, kind: 'context', payloadDigest: consent.payloadDigest, payloadSnapshot: null, byteSize: 14, summary: '{}', provider: 'test', model: 'fake', at: new Date() }));
+    const questions = [{ promptText: 'Dates in a?', answer: 'MM/DD', answerSource: 'user', proposedDefault: 'DD/MM' }, { promptText: 'Dates in d?', answer: 'DD/MM', answerSource: 'default', proposedDefault: 'DD/MM' }];
+    const strategy = new DisclosureRunStrategy({ disclosure: { verifyForTransmission: () => consent } as never, transmissions: { record } as never, uploads: { listByTask: () => [{}] } as never, clarifications: { listByExecution: () => [{ source: 'preflight', status: 'answered', questions }] } as never, executions: { getById: () => execution } as never, clarificationTool: tool });
+    const { prompt } = strategy.buildRun(task, execution);
+    expect(prompt.split('Dates in a?: MM/DD')).toHaveLength(2);
+    expect(prompt.split('Dates in d?: DD/MM')).toHaveLength(2);
   });
 
   it('carries answered agent questions into an attachment retry as application text', () => {

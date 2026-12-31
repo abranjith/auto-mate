@@ -1,5 +1,6 @@
 import { Type, type Static } from '@sinclair/typebox';
 import { ValidationError } from '../errors/index';
+import type { Finding } from '../disclosure/ambiguity';
 import type { TableProfile } from '../contracts/upload-api';
 import type { CompatibilityReport } from './compatibility';
 import type { InputContract } from './input-contract';
@@ -22,18 +23,20 @@ function sameColumn(left: { inputPosition: number; sheet: string | null; expecte
 }
 
 /** Require one valid choice for every blocking mapping or decision, and no unrelated choice.
+ * The disclosure review also lets a person answer the new file's own questions, so those may be added.
  * @param mapping The person's requested repair choices.
  * @param report The compatibility findings being resolved.
  * @param candidateTables Profiled tables available as mapping targets.
+ * @param findings The new file's current questions, which may be answered besides the report's.
  * @returns Nothing when all choices are valid; otherwise throws.
  * @example validateMapping({ columns: [], sheets: [], decisions: [], note: null }, report, [])
  */
-export function validateMapping(mapping: RepairMapping, report: CompatibilityReport, candidateTables: readonly CandidateTable[]): void {
+export function validateMapping(mapping: RepairMapping, report: CompatibilityReport, candidateTables: readonly CandidateTable[], findings: readonly Finding[] = []): void {
   if (mapping.note && mapping.note.length > MAX_MAPPING_NOTE_CHARS) throw new ValidationError('The repair note is too long.');
   const columns = report.findings.filter((item) => item.code === 'column_missing');
   const sheets = report.findings.filter((item) => item.code === 'sheet_missing');
   const decisions = report.findings.filter((item) => item.code === 'decision_unrecorded' || item.code === 'rule_conflict');
-  if (mapping.columns.length !== columns.length || mapping.sheets.length !== sheets.length || mapping.decisions.length !== decisions.length) throw new ValidationError('Choose one mapping or answer for every missing item.');
+  if (mapping.columns.length !== columns.length || mapping.sheets.length !== sheets.length || !decisions.every((item) => mapping.decisions.some(({ findingKey }) => findingKey === (item.finding as { findingKey?: string } | undefined)?.findingKey))) throw new ValidationError('Choose one mapping or answer for every missing item.');
   if (new Set(mapping.columns.map((item) => `${item.inputPosition}:${item.sheet ?? ''}:${item.expected}`)).size !== mapping.columns.length || new Set(mapping.sheets.map((item) => `${item.inputPosition}:${item.expected}`)).size !== mapping.sheets.length || new Set(mapping.decisions.map((item) => item.findingKey)).size !== mapping.decisions.length) throw new ValidationError('Choose each mapping or answer only once.');
   for (const entry of mapping.columns) {
     if (!columns.some((item) => sameColumn(entry, { inputPosition: item.inputPosition, sheet: item.sheet, expected: item.column ?? '' }))) throw new ValidationError(`Column ${entry.expected} was not requested by the report.`);
@@ -45,9 +48,9 @@ export function validateMapping(mapping: RepairMapping, report: CompatibilityRep
   }
   for (const entry of mapping.decisions) {
     const issue = decisions.find((item) => (item.finding as { findingKey?: string } | undefined)?.findingKey === entry.findingKey);
-    if (!issue) throw new ValidationError(`Decision ${entry.findingKey} was not requested by the report.`);
-    const options = (issue.finding as { options?: readonly { value: string }[] } | undefined)?.options ?? [];
-    if (!options.some((option) => option.value === entry.answer)) throw new ValidationError(`Decision ${entry.findingKey} has an invalid answer.`);
+    const finding = (issue?.finding as Partial<Finding> | undefined) ?? findings.find(({ findingKey }) => findingKey === entry.findingKey);
+    if (!finding) throw new ValidationError(`Decision ${entry.findingKey} was not requested by the report.`);
+    if (!finding.options?.some((option) => option.value === entry.answer)) throw new ValidationError(`Decision ${entry.findingKey} has an invalid answer.`);
   }
 }
 

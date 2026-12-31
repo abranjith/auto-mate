@@ -22,7 +22,7 @@ export function FixtureNote({ fixtures }: { fixtures?: readonly SyntheticFixture
         <details className={ds.receipt}>
           <summary>Show the test data</summary>
           {fixtures.map((fixture) => fixture.preview.map((table, index) => (
-            <div key={`${fixture.id}-${index}`} className={ds.tableScroll}>
+            <div key={`${fixture.id}-${index}`} className={ds.tableScroll} role="region" aria-label={`Test data for ${fixture.fileName}${table.sheetName ? `, ${table.sheetName}` : ''}`} tabIndex={0}>
               <p className={ds.hint}>{fixture.fileName}{table.sheetName ? ` — ${table.sheetName}` : ''}: first {table.rows.length} of {fixture.rowCount} rows</p>
               <table className={ds.dataTable}>
                 <thead className={ds.tableHead}><tr>{table.header.map((name, column) => <th key={column} className={ds.tableHeaderCell}>{name}</th>)}</tr></thead>

@@ -46,7 +46,7 @@ export const SURVIVES_RESTART = RESTART_SURVIVING_STATUSES;
 /** The explanation stored when reconciliation interrupts a run. */
 export const INTERRUPTION_MESSAGES: Readonly<Record<(typeof INTERRUPTED_ON_RESTART)[number], string>> = {
   pending: 'This run was interrupted before it started. Run it again to retry.',
-  generating: 'This run was interrupted while writing code. Run it again to retry.',
+  generating: 'This run was interrupted while the AI was working. Run it again to retry.',
   verifying: 'This run was interrupted while checking the code. Run it again to retry.',
   executing: 'This run was interrupted while running on your file. Run it again to retry.',
   waiting: "This run was interrupted while it waited for your answer. Run it again — your earlier answers are kept, so you won't be asked twice.",

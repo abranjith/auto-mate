@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { assemblePromptContext, CLARIFICATION_STYLE_RULES, filterDiagnostics, utf8ByteLength, type AgentProvider, type AgentSession, type AgentSessionOptions, type UnnumberedConversationEvent } from '@automate/core';
+import { assemblePromptContext, CLARIFICATION_STYLE_RULES, filterDiagnostics, TEXT_ONLY_SYSTEM_PROMPT, utf8ByteLength, type AgentProvider, type AgentSession, type AgentSessionOptions, type UnnumberedConversationEvent } from '@automate/core';
 
 const CLARIFICATION_SYSTEM_PROMPT = CLARIFICATION_STYLE_RULES;
 import type { ClarificationRepository } from '../db/repositories/clarification-repository';
@@ -53,7 +53,7 @@ export class DisclosureRunStrategy implements RunStrategy {
 
   buildRun(task: TaskRow, execution: ExecutionRow, extras: PromptExtras = {}) {
     const priorAgentAnswers = this.deps.clarifications.priorAgentAnswersForTask?.(task.id, execution.id) ?? [];
-    if (this.deps.uploads.listByTask(task.id).length === 0) return { prompt: [userWords(task, extras), ...priorAgentAnswers].join('\n\n'), systemPrompt: CLARIFICATION_SYSTEM_PROMPT, customTools: [this.deps.clarificationTool] };
+    if (this.deps.uploads.listByTask(task.id).length === 0) return { prompt: assemblePromptContext({ userPrompt: userWords(task, extras), appText: priorAgentAnswers }).text, systemPrompt: TEXT_ONLY_SYSTEM_PROMPT, customTools: [this.deps.clarificationTool] };
     const consent = this.deps.disclosure.verifyForTransmission(task.id, 'context');
     const answers = this.deps.clarifications.listByExecution(execution.id).filter(({ source, status }) => source === 'preflight' && status === 'answered').flatMap(({ questions }) => questions.map((question) => `${question.promptText}: ${question.answer ?? question.proposedDefault}`));
     const context = assemblePromptContext({ userPrompt: userWords(task, extras), disclosure: { text: consent.payloadSnapshot, consentId: consent.id }, appText: [...answers, ...priorAgentAnswers, ...(extras.appText ?? [])] });

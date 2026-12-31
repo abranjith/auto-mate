@@ -13,6 +13,7 @@
 import { Type, type Static, type TSchema } from '@sinclair/typebox';
 import { CODE_FILE_ROLES, CODE_VERSION_STATUSES } from '../generation/code-version';
 import { MAX_CODE_PATH_CHARS, MAX_GUIDANCE_CHARS } from '../generation/limits';
+import { MAX_ASSUMPTION_CHARS, MAX_STATED_ASSUMPTIONS } from '../verification/assumptions';
 import { FileFormatSchema, InferredTypeSchema } from './upload-api';
 
 const Nullable = <T extends TSchema>(schema: T) => Type.Union([schema, Type.Null()]);
@@ -140,6 +141,7 @@ export const FinalizeScriptArgsSchema = Type.Object({
   summary: Type.String({ minLength: 1, maxLength: 4000, description: 'What the script does, in plain English for a non-programmer.' }),
   declaredInputs: Type.Array(DeclaredInputSchema, { maxItems: 20 }),
   declaredOutputs: Type.Array(DeclaredOutputSchema, { maxItems: 50 }),
+  assumptions: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: MAX_ASSUMPTION_CHARS }), { maxItems: MAX_STATED_ASSUMPTIONS, description: 'Choices you made that the request and the files did not settle, one short sentence each, in plain English for a non-programmer. The person reads them before approving the run. Send [] when there were none.' })),
 }, Closed);
 
 export const CodeVersionListResponseSchema = Type.Object({ codeVersions: Type.Array(CodeVersionSummarySchema) });

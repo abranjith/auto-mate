@@ -1,35 +1,37 @@
 import { useEffect, useState } from 'react';
-import type { ApprovalRequest, ApprovalResponse, ArtifactListResponse, ConversationEvent, ExecutionSummary, ReviewRequest, ReviewResponse, RunIntentResponse, VerificationReport as Report } from '@automate/core';
-import { decideApproval, getIntent, getVerification, submitReview } from '../../api/verification-queries';
+import type { ApprovalRequest, ApprovalResponse, ArtifactListResponse, ConversationEvent, ExecutionSummary, RunIntentResponse, VerificationReport as Report } from '@automate/core';
+import { decideApproval, getIntent, getVerification } from '../../api/verification-queries';
 import { getArtifacts } from '../../api/artifact-queries';
 import { ds } from '../../design-system/tokens';
+import { WorkingPanel } from '../conversation/working-panel';
 import { RunProgress } from '../execution/run-progress';
-import { ReviewPanel } from '../review/review-panel';
+import { BlockingFindings } from './blocking-findings';
 import { RunIntentPanel } from './run-intent-panel';
-import { VerificationReport } from './verification-report';
 
 /** Server calls the gate makes; injectable for tests. */
 export interface GateApi {
   readonly getVerification: (executionId: number) => Promise<Report>;
   readonly getIntent: (executionId: number) => Promise<RunIntentResponse>;
   readonly decideApproval: (executionId: number, request: ApprovalRequest) => Promise<ApprovalResponse>;
-  readonly submitReview: (executionId: number, request: ReviewRequest) => Promise<ReviewResponse>;
 }
-const DEFAULT_API: GateApi = { getVerification, getIntent, decideApproval, submitReview };
+const DEFAULT_API: GateApi = { getVerification, getIntent, decideApproval };
+const STALE_NOTICE = 'Something about this run changed while the page was open, so it was loaded again. Read it once more before you choose.';
 
+interface Loaded<T> { readonly value: T | undefined; readonly failed: boolean; retry(): void }
 
-/** Load one resource whenever `key` changes; `undefined` until it arrives or when `enabled` is false. */
-function useLoaded<T>(enabled: boolean, key: string, load: () => Promise<T>): [T | undefined, () => void] {
-  const [loaded, setLoaded] = useState<{ key: string; value: T }>();
+/** Load one resource whenever `key` changes. A failure is reported, and a value already on screen stays until a newer one arrives. */
+function useLoaded<T>(enabled: boolean, key: string, load: () => Promise<T>): Loaded<T> {
+  const [loaded, setLoaded] = useState<{ key: string; value?: T; failed: boolean }>();
   const [nonce, setNonce] = useState(0);
   useEffect(() => {
     if (!enabled) return;
     let live = true;
-    void load().then((result) => { if (live) setLoaded({ key, value: result }); }, () => undefined);
+    void load().then((value) => { if (live) setLoaded({ key, value, failed: false }); }, () => { if (live) setLoaded((old) => ({ key, ...(old?.key === key ? { value: old.value } : {}), failed: true })); });
     return () => { live = false; };
     // `load` is recreated each render on purpose: `key` and `nonce` alone decide when to fetch.
   }, [enabled, key, nonce]);
-  return [enabled && loaded?.key === key ? loaded.value : undefined, () => setNonce((current) => current + 1)];
+  const current = enabled && loaded?.key === key ? loaded : undefined;
+  return { value: current?.value, failed: current?.failed ?? false, retry: () => { setLoaded((old) => (old ? { ...old, failed: false } : old)); setNonce((count) => count + 1); } };
 }
 
 const count = (events: readonly ConversationEvent[], type: ConversationEvent['type']) => events.filter((event) => event.type === type).length;
@@ -38,33 +40,67 @@ const count = (events: readonly ConversationEvent[], type: ConversationEvent['ty
 export function useRunArtifacts(execution: ExecutionSummary | null | undefined, events: readonly ConversationEvent[]): ArtifactListResponse | undefined {
   const ran = count(events, 'run_finished');
   const registered = count(events, 'artifacts_registered');
-  const [artifacts] = useLoaded(!!execution && ran > 0, `${execution?.id}:${ran}:${registered}`, () => getArtifacts(execution!.id));
-  return artifacts;
+  return useLoaded(!!execution && ran > 0, `${execution?.id}:${ran}:${registered}`, () => getArtifacts(execution!.id)).value;
+}
+
+/** The clock behind "so far", ticking only while the script runs. */
+function useNow(ticking: boolean, fixed: number | undefined): number {
+  const [now, setNow] = useState(() => fixed ?? Date.now());
+  useEffect(() => {
+    if (!ticking || fixed !== undefined) return;
+    const timer = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(timer);
+  }, [ticking, fixed]);
+  return now;
+}
+
+/** Why the code is being checked a second time, in the person's terms. */
+function RuntimeChanged({ changes }: { changes: readonly string[] }) {
+  return changes.length ? <div className={ds.noteWarning}><p>Python or a package changed since the last check, so Auto-Mate is checking the code again before it runs.</p><ul className={ds.bullets}>{changes.map((change) => <li key={change}>{change}.</li>)}</ul></div> : null;
+}
+
+interface GateProps { readonly execution: ExecutionSummary; readonly events: readonly ConversationEvent[]; readonly api: GateApi; readonly onActed: (acted: boolean) => void }
+
+/** The approval step: load what the person approves, show it, and send their answer with its digest. */
+function ApprovalStep({ execution, events, api, onActed, onRuntimeChanges }: GateProps & { onRuntimeChanges: (changes: readonly string[]) => void }) {
+  const key = `${execution.id}:${count(events, 'verification_finished')}`;
+  const intent = useLoaded(true, key, () => api.getIntent(execution.id));
+  const report = useLoaded(true, key, () => api.getVerification(execution.id));
+  const [stale, setStale] = useState(false);
+  const data = intent.value;
+  if (!data) return <section className={ds.panel} aria-label="Review before running">{intent.failed ? <><p role="alert">What this run will do could not be loaded.</p><div><button type="button" className={ds.btnPlain} onClick={intent.retry}>Try again</button></div></> : <p className={ds.textMuted}>Loading what this run will do…</p>}</section>;
+  const decide = async (decision: ApprovalRequest['decision'], acknowledgedWarnings: boolean) => {
+    onActed(true);
+    try {
+      const response = await api.decideApproval(execution.id, { intentDigest: data.intentDigest, decision, acknowledgedWarnings });
+      onRuntimeChanges(response.outcome === 'reverify' ? response.runtimeChanges : []);
+      return response;
+    } catch (cause) { onActed(false); throw cause; }
+  };
+  return <RunIntentPanel key={data.intentDigest} data={data} report={report.value} reportFailed={report.failed} onRetryReport={report.retry} onStale={() => { setStale(true); intent.retry(); }} onDecide={decide} {...(stale ? { notice: STALE_NOTICE } : {})} />;
+}
+
+/** Why the checks stopped a run that failed at them; nothing for a run that failed later. */
+function BlockedStep({ execution, events, api }: Omit<GateProps, 'onActed'>) {
+  const report = useLoaded(true, `${execution.id}:${count(events, 'verification_finished')}`, () => api.getVerification(execution.id));
+  if (report.value) return report.value.status === 'passed' ? null : <BlockingFindings report={report.value} />;
+  return report.failed ? <p role="alert">What the checks found could not be loaded. <button type="button" className={ds.linkButton} onClick={report.retry}>Try again</button></p> : null;
 }
 
 /**
- * FEAT-107's part of a run: the check report, the approval gate, the run in
- * progress, its result, and the review — each shown only when it applies.
+ * The gate's part of a run: checking, the approval, the run in progress, and
+ * what stopped it, each shown only when it applies. The review belongs to the
+ * result it asks about, in `RunResultLead`.
  */
-export function GateSection({ execution, events, onRetried, api = DEFAULT_API, now: fixedNow }: { execution: ExecutionSummary; events: readonly ConversationEvent[]; onRetried?: (retryExecutionId: number) => void; api?: GateApi; now?: number }) {
-  const status = execution.status;
-  const verified = count(events, 'verification_finished');
-  const [report] = useLoaded(verified > 0, `${execution.id}:${verified}:${status}`, () => api.getVerification(execution.id));
-  const [intent, refreshIntent] = useLoaded(status === 'awaiting_approval', `${execution.id}:${verified}`, () => api.getIntent(execution.id));
-  const [now, setNow] = useState(() => fixedNow ?? Date.now());
-  useEffect(() => {
-    if (status !== 'executing' || fixedNow !== undefined) return;
-    const timer = setInterval(() => setNow(Date.now()), 1_000);
-    return () => clearInterval(timer);
-  }, [status, fixedNow]);
-  if (verified === 0 && status !== 'verifying') return null;
-  return (
-    <div className={ds.stack}>
-      {status === 'verifying' ? <p className={ds.runProgress} role="status">Checking the code…</p> : null}
-      {report ? <VerificationReport report={report} /> : null}
-      {status === 'awaiting_approval' && intent ? <RunIntentPanel key={intent.intentDigest} data={intent} onStale={refreshIntent} onDecide={(decision, acknowledgedWarnings) => api.decideApproval(execution.id, { intentDigest: intent.intentDigest, decision, acknowledgedWarnings })} /> : null}
-      {status === 'executing' ? <RunProgress execution={execution} now={now} /> : null}
-      {status === 'awaiting_review' ? <div id="review" tabIndex={-1}><ReviewPanel onReview={(verdict, feedback) => api.submitReview(execution.id, { verdict, ...(feedback === undefined ? {} : { feedback }) })} savedCode={events.some((event) => event.type === 'reuse_started')} taskId={execution.taskId} executionId={execution.id} {...(onRetried ? { onRetried } : {})} /></div> : null}
-    </div>
-  );
+export function GateSection({ execution, events, onActed = () => undefined, api = DEFAULT_API, now: fixedNow }: { execution: ExecutionSummary; events: readonly ConversationEvent[]; onActed?: (acted: boolean) => void; api?: GateApi; now?: number }) {
+  const [changes, setChanges] = useState<readonly string[]>([]);
+  const now = useNow(execution.status === 'executing', fixedNow);
+  const gate = { execution, events, api, onActed };
+  switch (execution.status) {
+    case 'verifying': return <WorkingPanel title="Checking the code" execution={execution}><RuntimeChanged changes={changes} /></WorkingPanel>;
+    case 'awaiting_approval': return <ApprovalStep {...gate} onRuntimeChanges={setChanges} />;
+    case 'executing': return <RunProgress execution={execution} now={now} />;
+    case 'failed': return count(events, 'verification_finished') > 0 ? <BlockedStep {...gate} /> : null;
+    default: return null;
+  }
 }

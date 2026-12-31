@@ -42,7 +42,7 @@ export function ArtifactTable({ artifact, pageSize = DEFAULT_TABLE_PAGE_ROWS, lo
     <div className={ds.stackTight}>
       {notice ? <p className={ds.formulaNotice}>{notice}</p> : null}
       {page.otherSheets.length > 0 ? <p className={ds.hint}>Showing the first sheet{page.sheet ? <>, “{page.sheet}”</> : null}. The file also has: {page.otherSheets.join(', ')}. Download it to see those.</p> : null}
-      <div className={ds.tableScroll}>
+      <div className={ds.tableScroll} role="region" aria-label={`Table: ${artifact.title || artifact.filename}`} tabIndex={0}>
         <table className={ds.dataTable}>
           <thead className={ds.tableHead}>
             <tr>{page.columns.map((column, index) => <th key={index} scope="col" className={ds.tableHeaderCell}><Cell value={column} /></th>)}</tr>

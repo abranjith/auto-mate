@@ -71,6 +71,7 @@ describe('/saved/$templateId', () => {
     expect(container.textContent).toContain('=HYPERLINK("x")');
     expect(screen.getByRole('cell', { name: 'numbers' })).toBeTruthy();
     expect(screen.getByRole('cell', { name: 'dates' })).toBeTruthy();
+    for (const table of screen.getAllByRole('table')) expect(table.closest<HTMLElement>('[role="region"][aria-label^="Columns needed in "]')?.tabIndex).toBe(0);
     expect(screen.getByText(/main.py:4/)).toBeTruthy();
     expect(screen.getByText('From a task since deleted')).toBeTruthy();
   });

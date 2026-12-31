@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { createApp } from './app';
 import { getAppPaths, ensureAppDirectories } from './config/app-paths';
-import { getArtifactConfig, getGenerationConfig, getIngestionConfig, getServerConfig, getVerificationConfig, getRuntimeConfig } from './config/env';
+import { getArtifactConfig, getEvidenceConfig, getGenerationConfig, getIngestionConfig, getServerConfig, getVerificationConfig, getRuntimeConfig } from './config/env';
 import { ArtifactService } from './artifacts/artifact-service';
 import { ArtifactSweeper } from './artifacts/artifact-sweeper';
 import { openDatabase } from './db/client';
@@ -46,6 +46,7 @@ const generationConfig = getGenerationConfig();
 const verificationConfig = getVerificationConfig();
 const runtimeConfig = getRuntimeConfig();
 const artifactConfig = getArtifactConfig();
+const evidenceConfig = getEvidenceConfig();
 const logger = createLogger(config.logLevel);
 
 /** Start the local preview. @returns Resolves once listening; opens storage and a loopback listener after preflight. */
@@ -132,7 +133,7 @@ async function start(): Promise<void> {
       workspace: generation.workspace, fixtureService: generation.fixtureService, generation: generation.service,
       registry: () => registryRef.current!,
       onAccepted: (executionId) => setup.onAccepted(executionId),
-      artifactConfig, maxInflatedBytes: ingestionLimits.maxInflatedBytes,
+      artifactConfig, evidenceConfig, maxInflatedBytes: ingestionLimits.maxInflatedBytes, maxSheets: ingestionLimits.maxSheets,
     });
     // FEAT-109: the read model behind the artifact routes. No provider session is opened here either.
     const artifactService = new ArtifactService({ paths, artifacts: verification.artifacts, scriptRuns: verification.scriptRuns, executions, tasks, config: artifactConfig, maxInflatedBytes: ingestionLimits.maxInflatedBytes });

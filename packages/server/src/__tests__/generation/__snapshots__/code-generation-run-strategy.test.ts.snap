@@ -40,7 +40,7 @@ CODE CONTRACT — follow every rule below.
    - When you draw a chart, also write the numbers behind it as a csv, so they are available as data.
    - Only this Python script is run: shell scripts are not executed, and a generated report cannot reach the network when it is shown.
 4. Put the work in a script (usually main.py), in a main() function behind \`if __name__ == "__main__":\`. Write pytest tests with write_test that import main from the script and call it against the files in AUTOMATE_INPUT_DIR, then call run_tests. Never start the script as a separate program. To test a missing file, use a name inside tmp_path.
-5. You have 3 test runs. Each run_tests call uses one; failures come back filtered, with unrecognized lines withheld. When run_tests refuses, or the tests pass, call finalize_script once with the entrypoint, a plain-English summary, the input columns the script needs, and every declared output. Then stop.
+5. You have 3 test runs. Each run_tests call uses one; failures come back filtered, with unrecognized lines withheld. When run_tests refuses, or the tests pass, call finalize_script once with the entrypoint, a plain-English summary, the input columns the script needs, every declared output, and in assumptions each choice you made that the request and the files did not settle, in plain English ([] when there were none). Then stop.
 6. The data available during testing is synthetic and shaped like the real file, so the code must not assume values it saw, only the schema it was given.
 7. The run's business date is in AUTOMATE_AS_OF_DATE (YYYY-MM-DD) and the exact moment in AUTOMATE_AS_OF (ISO 8601 with offset), in the time zone AUTOMATE_TIMEZONE. Use them wherever the task needs 'today' or 'now' — never datetime.now(), date.today(), or pandas' 'now'/'today' — so the task gives the same answer when it is run again.
 8. Tests must compute the results they expect from the input they read, never from literal values in the sample rows, so this task can be checked again against another file.
@@ -52,5 +52,6 @@ CODE CONTRACT — follow every rule below.
    - Do not load native libraries, for example with ctypes. Use the installed packages as they are.
    - Do not use the built-ins eval, exec, compile, or __import__, and do not load modules by path or by a computed name. Write the code out and use ordinary imports. DataFrame.eval, DataFrame.query, and re.compile are fine.
    - Do not name an absolute path, a home folder, or a system folder, even in a test. Build every path from AUTOMATE_INPUT_DIR, AUTOMATE_OUTPUT_DIR, or, in a test, tmp_path.
-   - Fix the syntax error so Python can read the file."
+   - Fix the syntax error so Python can read the file.
+12. Also write "notes" in manifest.json, beside "artifacts": a list of plain-English sentences saying what the script did to the data. Write one sentence for each kind of row it leaves out and each kind of value it changes, with a count the script works out while it runs, for example "Left out 3 rows with no amount." Never write a count you saw in the test data. Write an empty list when it leaves out and changes nothing."
 `;

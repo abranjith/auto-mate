@@ -90,9 +90,12 @@ The pnpm workspace has three TypeScript ESM packages with one-way dependencies f
   - the `RunIntent` shape, `buildIntentDigest`, and `RUN_INTENT_CAVEATS`, the only copy of the gate's three warnings
   - `safeguard.ts` (FEAT-118): the rule names, every sentence about a block, and the unrestricted-run notice, reminder, and pilot rules
   - `evaluateApproval`, which returns the first reason an approval does not cover a run
-  - `parseOutputManifest` and `reconcileOutputs`, a tolerant parser for the untrusted `manifest.json`
+  - `parseOutputManifest`, `parseScriptAccount`, and `reconcileOutputs`, a tolerant parser for the untrusted `manifest.json`
+  - `assumptions.ts` (FEAT-117): the choices behind a run, each with who made it
   - `feedbackProblem` for review feedback
   - the provisional verification and review limits; real-run limits live in `src/execution/runtime-limits.ts`
+
+  `src/evidence/` (FEAT-117) holds the shape of result evidence, the rules for what may be compared, and every sentence about a count.
 
   `contracts/verification-api.ts` holds the REST schemas, and `errors/verification-errors.ts` holds eleven typed errors.
 
@@ -148,7 +151,7 @@ The pnpm workspace has three TypeScript ESM packages with one-way dependencies f
 
 `RunSettlement.status` may also be `verifying`. That value is a hand-off, not a settlement. `GenerationLifecycle` returns it for a finalized version whenever `handOffToVerification` is set, and the composition root always sets it. The provider session is over, so `TaskSession` records usage with `ExecutionRepository.markHandedOff` and records the `generating -> verifying` event. It does not mark the execution settled. When the session's promise resolves in a non-terminal status, the registry drops the session and calls `onHandOff`, which starts `VerificationService.start` as a tracked `PhaseJob`. If verification cannot start, the execution settles `failed` instead of staying in `verifying`.
 
-`CodeGenerationRunStrategy` is the composed default. For a text-only task, it delegates to `DisclosureRunStrategy`, and the run has no fixtures, generation tools, or lifecycle. For a task with uploads, it builds the run in six steps:
+`CodeGenerationRunStrategy` is the composed default. For a text-only task, it delegates to `DisclosureRunStrategy`, which builds the prompt with `assemblePromptContext` and uses `TEXT_ONLY_SYSTEM_PROMPT`; the run has no fixtures, generation tools, or lifecycle. For a task with uploads, it builds the run in six steps:
 
 1. Verify the context consent before writing anything.
 2. Create the execution's `GenerationBudget` and `GenerationRun`, and register the run so cancellation can reach fixture preparation.
@@ -717,6 +720,8 @@ The pass settles `passed` or `failed`, or `aborted`, `timed_out`, or `errored` w
 
 Stdout and stderr are each capped head-and-tail at `AUTOMATE_MAX_RUN_OUTPUT_BYTES` (1 MiB by default). They are stored in `script_run` and never logged, because they can contain the person's cell values. The runner's capture limit is raised to at least twice that value. `manifest.json` is untrusted, and `parseOutputManifest` parses it. It is reconciled with the files actually present. A run that exits 0 with a valid manifest and every declared file present settles `succeeded`, and the execution moves to `awaiting_review`. Other endings settle `script_run` as `failed`, `errored`, `timed_out`, or `aborted`. An aborted run settles the execution `aborted`. Any other failure settles it `failed` with a sentence and the code for its kind: the typed start failure (such as `PYTHON_RUNTIME_UNAVAILABLE` or `SAFEGUARD_BLOCKED`) or `RUN_START_FAILED` when nothing ran, `SCRIPT_LIMIT_EXCEEDED`, `SCRIPT_FAILED` for a non-zero exit, `RUN_MANIFEST_MISSING`, or `RUN_OUTPUT_MISSING` when a declared file is absent. Every ending appends one `run_finished` event.
 
+**Evidence.** After a run succeeds and its outputs are registered, and before it moves to `awaiting_review`, `ScriptRunService` asks `EvidenceService` to measure it (FEAT-117). `TableMeasurer` streams each CSV and Excel output with the ingestion readers and counts rows and columns, up to `AUTOMATE_MAX_EVIDENCE_ROWS` across the run and `AUTOMATE_EVIDENCE_TIMEOUT_MS`. The counts are compared with the stored profiles of the inputs, so no upload is opened again. One `result_evidence` row is stored. A failure is stored as `partial` or `unavailable` with a reason and never changes where the run lands. The run record serves the evidence and the script's own `notes`; neither enters a prompt or a log.
+
 **Review.** `POST /api/executions/:id/review` accepts `accepted` or `rejected`. Acceptance moves `awaiting_review -> completed`. Rejection requires non-blank feedback of at most 2,000 characters and stores it before settling the execution `rejected`. For generated code, it seeds a new execution through FEAT-106's `GenerationService.retry` with `trigger = 'feedback'`, and the feedback becomes that execution's guidance. A retry refused at the concurrency cap does not roll the rejection back. For saved code, it creates no retry and returns replay and repair as the next steps. A `review_decided` event carries the verdict and a retry id only when one was created.
 
 The FEAT-107 routes are:
@@ -774,6 +779,8 @@ sequenceDiagram
       X->>R: digest-checked launcher runs Python entrypoint
       Note over R: POSIX RLIMIT_AS and RLIMIT_FSIZE; output watchdog on every platform
       X->>D: Store capped output, settle script_run, append run_finished
+      X->>X: Count rows and columns of the outputs
+      X->>D: Store result_evidence
       X->>D: executing to awaiting_review
       U->>W: POST review
       W->>D: accepted to completed, or rejected plus a feedback retry
@@ -835,6 +842,8 @@ The tenth, `20260926160041_save_and_rerun`, adds four as-of columns on `executio
 
 `20261231023051_safeguards` (FEAT-118) widens two CHECK constraints: `generation_attempt.status` accepts `blocked`, and `verification_check.check_key` accepts `safeguard`. It rebuilds both tables, keeps every row and index, and ends with a `foreign_key_check` guard.
 
+Three migrations belong to FEAT-117. `20261231150621_assumptions` adds a nullable `assumptions` column to `code_version` and `template_revision`; null means that the AI was not asked. `20261231150623_assumptions_trigger` makes the saved copy immutable, because the older trigger lists its columns by name. `20261231171546_result_evidence` creates `result_evidence`.
+
 `migrateDatabase` turns foreign keys off before drizzle's `BEGIN` and back on afterwards, even on failure. This matters because drizzle wraps every pending migration in one transaction, and inside a transaction SQLite ignores `PRAGMA foreign_keys`. With foreign keys still on, `DROP TABLE execution` would fire every `ON DELETE CASCADE` and empty every child table. A migration test demonstrates that failure.
 
 ```mermaid
@@ -866,6 +875,7 @@ erDiagram
   CODE_VERSION ||--o{ EXECUTION_APPROVAL : binds
   EXECUTION ||--o| SCRIPT_RUN : "runs once"
   EXECUTION_APPROVAL ||--o| SCRIPT_RUN : authorizes
+  SCRIPT_RUN ||--o| RESULT_EVIDENCE : "measured as"
   CODE_VERSION ||--o{ SCRIPT_RUN : executes
 
   TASK {
@@ -1024,6 +1034,7 @@ erDiagram
     text declared_inputs
     text declared_outputs
     text summary "model output"
+    text assumptions "model output; null when not asked"
     integer sealed_at
     integer created_at
   }
@@ -1177,6 +1188,16 @@ erDiagram
     integer settled_at
     integer created_at
   }
+
+  RESULT_EVIDENCE {
+    integer id PK
+    integer script_run_id FK "unique"
+    text status "measured, partial, unavailable"
+    text reason "null when measured"
+    text evidence_json
+    integer duration_ms
+    integer created_at
+  }
 ```
 
 The saved-task part of the model is separate from task-owned rows. A nullable source link preserves where a revision came from while allowing its source task to be deleted. Deleting the saved task clears the nullable links from reuse snapshots and cascades only through its own revisions and file copies; the run task and its final code remain.
@@ -1206,6 +1227,7 @@ erDiagram
     text input_contract
     text contract_digest
     text runtime_fingerprint
+    text assumptions
     boolean reads_wall_clock
   }
   TEMPLATE_REVISION_FILE {
@@ -1376,6 +1398,8 @@ Startup runs prerequisite checks, resolves `AUTOMATE_HOME` (default `~/.automate
 | `AUTOMATE_SCRIPT_RUN_TIMEOUT_MS`                           | Wall clock for the real-data run before its process tree is killed; provisional default `900000` (15 minutes). The verification test re-run uses `AUTOMATE_TEST_RUN_TIMEOUT_MS`.  |
 | `AUTOMATE_MAX_RUN_OUTPUT_BYTES`                            | Bytes of stdout and of stderr kept from one real run, head and tail; provisional default `1048576` (1 MiB), at most 64 MiB.                                                         |
 | `AUTOMATE_MAX_REVIEW_FEEDBACK_CHARS`                       | Characters allowed in rejection feedback; provisional default `2000`, which is also its maximum.                                                                                    |
+| `AUTOMATE_MAX_EVIDENCE_ROWS` | Rows counted across one run's outputs; default `1000000`. |
+| `AUTOMATE_EVIDENCE_TIMEOUT_MS` | Time spent counting one run's outputs; default `30000` (30 seconds). |
 | `AUTOMATE_ALLOWED_ORIGINS`                                 | Adds comma-separated browser origins accepted by the local-access guard.                                                                                                             |
 | `LOG_LEVEL`                                                | Sets Pino logging verbosity.                                                                                                                                                         |
 | `AUTOMATE_MAX_UPLOAD_BYTES` and the other ingestion limits | Bound upload size, files per task, rows, columns, sheets, parse time, workbook expansion, and staged-upload lifetime; see [ingestion limits](features/csv-xlsx-ingestion.md#limits). |

@@ -1,82 +1,107 @@
-import { useState } from 'react';
-import { AutoMateError, ERROR_CODES, formatBytes, type ApprovalResponse, type RunIntentResponse } from '@automate/core';
+import { useRef, useState } from 'react';
+import { AutoMateError, ERROR_CODES, describeArtifactType, formatBytes, type ApprovalResponse, type RunIntentResponse, type VerificationReport as Report } from '@automate/core';
 import { ds } from '../../design-system/tokens';
-import { looksLikeFormula } from '../ingestion/sample-rows-table';
-import { RuntimeNote } from './runtime-note';
+import { CURRENT_STEP_ID } from '../shared/current-step';
+import { UntrustedText } from '../shared/untrusted-text';
+import { useShowTechnical } from '../shared/use-technical-details';
+import { AssumptionList } from './assumption-list';
+import { IntentTechnicalDetails } from './intent-technical-details';
+import { WarningCheck } from './warning-check';
 
-/** Model- or script-written text, shown literally; formula-like text is marked, never interpreted. */
-export function UntrustedText({ value }: { value: string }) {
-  return looksLikeFormula(value) ? <span className={ds.formulaLike} title="Shown as text. It is not run as a formula.">{value}</span> : <>{value}</>;
-}
+type Intent = RunIntentResponse['intent'];
+type Decision = 'approved' | 'cancelled';
 
 export interface RunIntentPanelProps {
   readonly data: RunIntentResponse;
   /** Send the decision with the digest of exactly what is shown. */
-  readonly onDecide: (decision: 'approved' | 'cancelled', acknowledgedWarnings: boolean) => Promise<ApprovalResponse>;
+  readonly onDecide: (decision: Decision, acknowledgedWarnings: boolean) => Promise<ApprovalResponse>;
   /** The page is out of date: fetch the intent again. */
   readonly onStale: () => void;
+  /** The check report, for the warnings and the technical details. */
+  readonly report?: Report;
+  readonly reportFailed?: boolean;
+  readonly onRetryReport?: () => void;
+  /** Why the person is being asked again, when they are. */
+  readonly notice?: string;
 }
 
-function testsLine(tests: RunIntentResponse['intent']['tests']): string | null {
-  if (tests.total === null || tests.passed === null) return null;
-  const rows = tests.fixtureRowCount === null ? '' : ` against ${tests.fixtureRowCount} synthetic rows`;
-  return `${tests.passed} of ${tests.total} tests passed${rows}.`;
+/** The files the run is given. */
+function Reads({ inputs }: { inputs: Intent['inputs'] }) {
+  return <ul className={ds.lineList}>{inputs.map((input) => <li key={input.uploadId}><strong>{input.originalFilename}</strong> <span className={ds.textMuted}>{formatBytes(input.byteSize)}</span>{input.sheets.length ? <span className={ds.source}>Sheets: {input.sheets.join(', ')}</span> : null}</li>)}</ul>;
+}
+
+/** The files the script says it will write. */
+function Makes({ outputs }: { outputs: Intent['outputs'] }) {
+  return <ul className={ds.lineList}>{outputs.map((output) => <li key={output.filename}><strong><UntrustedText value={output.title} /></strong>{output.description ? <>: <UntrustedText value={output.description} /></> : null}<span className={ds.source}>{describeArtifactType(output.type)}, {output.filename}</span></li>)}</ul>;
+}
+
+/** The choices behind the run. A missing record is said to be missing, never shown as none. */
+function Assumed({ intent }: { intent: Intent }) {
+  const shown = intent.assumptions.filter(({ technical }) => !technical);
+  return <div className={ds.stackTight}>
+    {shown.length ? <AssumptionList assumptions={shown} /> : intent.assumptionsNote ? null : <p>Nothing needed to be assumed.</p>}
+    {intent.assumptionsNote ? <p className={ds.smallMuted}>{intent.assumptionsNote}</p> : null}
+  </div>;
+}
+
+/** What differs from when a saved task was accepted. */
+function SavedTaskNotes({ reuse }: { reuse: NonNullable<Intent['reuse']> }) {
+  const notes = [...reuse.compatibility.advisories, ...reuse.runtimeChanges];
+  return notes.length ? <div className={ds.noteWarning}><p className={ds.warningText}>What is different this time</p><ul className={ds.bullets}>{notes.map((note) => <li key={note}>{note}</li>)}</ul></div> : null;
+}
+
+/** Send at most one decision at a time, and stay busy after a success: the run's status moves the page on. */
+function useDecision({ onDecide, onStale }: Pick<RunIntentPanelProps, 'onDecide' | 'onStale'>) {
+  const sending = useRef(false);
+  const [pending, setPending] = useState<Decision | null>(null);
+  const [message, setMessage] = useState<string>();
+  const decide = async (decision: Decision, acknowledged: boolean) => {
+    if (sending.current) return;
+    sending.current = true;
+    setPending(decision); setMessage(undefined);
+    try { await onDecide(decision, acknowledged); }
+    catch (cause) {
+      sending.current = false;
+      setPending(null);
+      setMessage(cause instanceof Error ? cause.message : 'The decision could not be saved.');
+      if (cause instanceof AutoMateError && cause.code === ERROR_CODES.APPROVAL_INTENT_MISMATCH) onStale();
+    }
+  };
+  return { decide, pending, message };
 }
 
 /**
- * The approval gate: what will be read, what the script says it will write,
- * what was checked, what it was checked against, and the caveats that are
- * true — then **Run it** or **Cancel**. Nothing runs until a person chooses.
+ * The approval gate: what the run will read, what it will make, and what was
+ * assumed, then its warnings and the caveats that are always true. Nothing
+ * runs until a person chooses.
  */
-export function RunIntentPanel({ data, onDecide, onStale }: RunIntentPanelProps) {
+export function RunIntentPanel({ data, onDecide, onStale, report, reportFailed = false, onRetryReport = () => undefined, notice }: RunIntentPanelProps) {
   const { intent } = data;
+  const technical = useShowTechnical();
   const [acknowledged, setAcknowledged] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState<string>();
-  const [changes, setChanges] = useState<readonly string[]>();
-  const warnings = intent.advisoryCount;
-  const decide = async (decision: 'approved' | 'cancelled') => {
-    setPending(true); setMessage(undefined);
-    try {
-      const response = await onDecide(decision, acknowledged);
-      if (response.outcome === 'reverify') setChanges(response.runtimeChanges);
-    } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : 'The decision could not be saved.');
-      if (cause instanceof AutoMateError && cause.code === ERROR_CODES.APPROVAL_INTENT_MISMATCH) { setAcknowledged(false); onStale(); }
-    } finally { setPending(false); }
-  };
-  const tests = testsLine(intent.tests);
+  const { decide, pending, message } = useDecision({ onDecide, onStale });
+  const unread = intent.advisoryCount > 0 && !acknowledged;
   return (
-    <section className={ds.gatePanel} aria-label="Review before running">
-      <h2 className={ds.sectionTitle}>Ready to run on your file</h2>
-      {intent.summary ? <p><UntrustedText value={intent.summary} /></p> : null}
-      <div className={ds.stackTight}>
-        <h3 className={ds.label}>It will read</h3>
-        <ul className={ds.gateList}>{intent.inputs.map((input) => <li key={input.uploadId}>{input.originalFilename} ({formatBytes(input.byteSize)}{input.sheets.length ? `; sheets: ${input.sheets.join(', ')}` : ''})</li>)}</ul>
+    <section className={ds.panel} aria-label="Review before running">
+      <h2 id={CURRENT_STEP_ID} tabIndex={-1} className={ds.panelTitle}>Run this on your file?</h2>
+      {notice ? <p role="status" className={ds.noteWarning}>{notice}</p> : null}
+      {intent.summary ? <p className={ds.wrapText}><UntrustedText value={intent.summary} /></p> : null}
+      {intent.reuse ? <p>This is your saved task <strong>{intent.reuse.templateName}</strong> (revision {intent.reuse.revisionNumber}).</p> : null}
+      <div className={ds.lines}>
+        <div className={ds.line}><h3 className={ds.fieldLabel}>What it will read</h3><Reads inputs={intent.inputs} /></div>
+        <div className={ds.line}><h3 className={ds.fieldLabel}>What it will make</h3><Makes outputs={intent.outputs} /></div>
+        <div className={ds.line}><h3 className={ds.fieldLabel}>What was assumed</h3><Assumed intent={intent} /></div>
       </div>
-      <div className={ds.stackTight}>
-        <h3 className={ds.label}>It says it will write</h3>
-        <ul className={ds.gateList}>{intent.outputs.map((output) => <li key={output.filename}>{output.filename} ({output.type}) — <UntrustedText value={output.title} />{output.description ? <>: <UntrustedText value={output.description} /></> : null}</li>)}</ul>
-      </div>
-      <div className={ds.stackTight}>
-        <h3 className={ds.label}>What was checked</h3>
-        <p className={intent.blockingCount === 0 ? ds.verdictPassed : ds.verdictBlocked}>{intent.verdict}</p>
-        {tests ? <p className={ds.hint}>{tests}</p> : null}
-      </div>
-      <RuntimeNote description={intent.runtime.description} {...(changes ? { changes } : {})} />
-      {intent.reuse ? <section className={ds.keepsNote}><h3>Saved task: {intent.reuse.templateName} (revision {intent.reuse.revisionNumber})</h3><p>Code digest {intent.reuse.revisionDigestShort} · fit check: {intent.reuse.compatibility.status}</p>{intent.reuse.compatibility.advisories.map((item) => <p key={item}>{item}</p>)}{intent.reuse.runtimeChanges.map((item) => <p key={item}>{item}</p>)}</section> : null}
-      <ul className={ds.caveatList} aria-label="Before you run">{intent.caveats.map((caveat) => <li key={caveat} className={ds.caveat}>{caveat}</li>)}</ul>
-      {warnings > 0 ? (
-        <label className={ds.checkboxRow}>
-          <input type="checkbox" checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} />
-          <span>I have read the {warnings} advisory finding{warnings === 1 ? '' : 's'} in the report above.</span>
-        </label>
-      ) : null}
-      {message ? <p className={ds.statusDanger} role="alert">{message}</p> : null}
+      {intent.reuse ? <SavedTaskNotes reuse={intent.reuse} /> : null}
+      {intent.advisoryCount > 0 ? <WarningCheck count={intent.advisoryCount} report={report} failed={reportFailed} onRetry={onRetryReport} acknowledged={acknowledged} onAcknowledge={setAcknowledged} /> : null}
+      <div className={ds.smallMuted}><h3 className={ds.fieldLabel}>Before you run it</h3><ul className={ds.caveatList} aria-label="Before you run it">{intent.caveats.map((caveat) => <li key={caveat}>{caveat}</li>)}</ul></div>
+      {message ? <p className={ds.dangerText} role="alert">{message}</p> : null}
       <div className={ds.row}>
-        <button type="button" className={ds.btnPrimary} disabled={pending || changes !== undefined || (warnings > 0 && !acknowledged)} onClick={() => void decide('approved')}>Run it</button>
-        <button type="button" className={ds.btnGhost} disabled={pending} onClick={() => void decide('cancelled')}>Cancel</button>
+        <button type="button" className={ds.btnMain} disabled={pending !== null || unread} {...(unread ? { 'aria-describedby': 'why-not-yet' } : {})} onClick={() => void decide('approved', acknowledged)}>{pending === 'approved' ? 'Starting…' : 'Run it'}</button>
+        <button type="button" className={ds.btnPlain} disabled={pending !== null} onClick={() => void decide('cancelled', acknowledged)}>{pending === 'cancelled' ? 'Cancelling…' : 'Cancel'}</button>
+        {unread ? <span id="why-not-yet" className={ds.smallMuted}>To run it, first confirm you have read the {intent.advisoryCount === 1 ? 'warning' : 'warnings'}.</span> : null}
       </div>
+      {technical ? <IntentTechnicalDetails intent={intent} report={report} /> : null}
     </section>
   );
 }

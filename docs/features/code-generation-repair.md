@@ -26,8 +26,9 @@ Code generation runs only for a task with at least one attached CSV, TSV, or XLS
 4. The agent receives your request, the approved file description, and a set of rules written by Auto-Mate. The rules say:
    - Write Python only. Use only Python's standard library and the installed packages. Do not install anything, do not use the network, and do not write shell scripts.
    - Read input files from the folder named in `AUTOMATE_INPUT_DIR`, using the exact file names given.
-   - Write every output file into the folder named in `AUTOMATE_OUTPUT_DIR`, and list each one in a `manifest.json` there. A Plotly report must include the Plotly library in the file itself rather than load it from the internet.
+   - Write every output file into the folder named in `AUTOMATE_OUTPUT_DIR`, and list each one in a `manifest.json` there, with up to 10 short `notes` in plain English about rows it dropped, filled, or changed. A Plotly report must include the Plotly library in the file itself rather than load it from the internet.
    - Put the work in a `main()` function. Write pytest tests that import and call it, then ask Auto-Mate to run them. Never start the script as a separate program.
+   - When finishing, state the assumptions it made that could change the result, at most 10 of up to 300 characters, in plain English. An empty list means none. The approval panel shows them.
    - Stay within the rules Auto-Mate checks before it runs anything: no network, no other programs, no native libraries, no code built while running, and no paths outside the run's own folders.
    - The test data is synthetic, so rely on the columns and types you were given, not on values you happened to see.
 5. The agent writes the script and its tests through Auto-Mate's tools. Auto-Mate stores each file in its database and checks it first. A file name must be a relative `.py` path at most two folders deep. Test files must be named `test_<name>.py` or `<name>_test.py`. Each file must fit the size limit.

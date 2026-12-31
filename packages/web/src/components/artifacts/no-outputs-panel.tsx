@@ -14,6 +14,7 @@ import type { ReactNode } from 'react';
 import { describeRunOutcome, type ArtifactListResponse, type NextStep, type ScriptRun } from '@automate/core';
 import { artifactArchiveUrl, artifactDownloadUrl } from '../../api/artifact-queries';
 import { ds } from '../../design-system/tokens';
+import { revealSection } from '../shared/current-step';
 
 export interface NoOutputsPanelProps {
   readonly run: ScriptRun;
@@ -40,8 +41,8 @@ export function NextStepControl({ step, artifacts, executionId, reviewing = fals
     }
     case 'retry_with_detail':
     case 'adjust_request': return <a className={ds.btnGhost} href={reviewing ? '#review' : '#run-again'}>{step.label}</a>;
-    case 'open_transcript': return <a className={ds.btnGhost} href="#transcript">{step.label}</a>;
-    case 'open_checks': return <a className={ds.btnGhost} href="#checks" onClick={() => { const panel = document.getElementById('run-record-details') as HTMLDetailsElement | null; const checks = document.getElementById('checks') as HTMLDetailsElement | null; if (panel) panel.open = true; if (checks) { checks.open = true; checks.scrollIntoView?.(); checks.focus(); } }}>{step.label}</a>;
+    case 'open_transcript': return <a className={ds.btnGhost} href="#transcript" onClick={() => revealSection('transcript')}>{step.label}</a>;
+    case 'open_checks': return <a className={ds.btnGhost} href="#checks" onClick={() => revealSection('checks')}>{step.label}</a>;
     case 'prepare_runtime': return <a className={ds.btnGhost} href="/settings">{step.label}</a>;
     case 'connect_provider': return <a className={ds.btnGhost} href="/setup">{step.label}</a>;
     case 'cancel': return <button type="button" className={ds.btnGhost} onClick={onCancel} disabled={!onCancel}>{step.label}</button>;

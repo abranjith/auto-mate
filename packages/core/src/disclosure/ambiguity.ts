@@ -90,6 +90,28 @@ function noteNotice(profile: TableProfile, profileIndex: number, note: ProfileNo
 }
 
 /**
+ * A detected default as a person reads it: the chosen option's label, or a name for a character that cannot be seen.
+ *
+ * @param item A default from `classifyFindings`, or its wire form.
+ * @returns Readable text.
+ * @example describeDefaultValue({ value: '\t' }) // 'Tab'
+ */
+export function describeDefaultValue(item: { readonly value: string; readonly options?: readonly FindingOption[] }): string {
+  return item.options?.find(({ value }) => value === item.value)?.label ?? (item.value === '\t' ? 'Tab' : item.value);
+}
+
+/** What the profiles raise: questions to answer, choices made by default, detected facts, and notices. */
+export interface ClassifiedFindings {
+  /** Questions a person must answer before starting. */
+  readonly required: Finding[];
+  /** Questions past the cap. Each is answered by its proposed default unless the person changes it. */
+  readonly demoted: Finding[];
+  /** Everything shown as already decided: detected facts, then the demoted questions. */
+  readonly defaults: AppliedDefault[];
+  readonly notices: Notice[];
+}
+
+/**
  * Convert profiler facts into bounded questions, disclosed defaults, and notices.
  *
  * @param profiles Stored table profiles in file order.
@@ -97,7 +119,7 @@ function noteNotice(profile: TableProfile, profileIndex: number, note: ProfileNo
  * @returns Deterministically ordered findings capped by D06.
  * @example classifyFindings([profile]).required.length <= 3
  */
-export function classifyFindings(profiles: readonly TableProfile[], options: { readonly maxDecisions?: number } = {}): { required: Finding[]; defaults: AppliedDefault[]; notices: Notice[] } {
+export function classifyFindings(profiles: readonly TableProfile[], options: { readonly maxDecisions?: number } = {}): ClassifiedFindings {
   const required: Finding[] = [];
   const defaults = profiles.flatMap(cosmeticDefaults);
   const notices: Notice[] = [];
@@ -119,7 +141,7 @@ export function classifyFindings(profiles: readonly TableProfile[], options: { r
   for (const profile of nonEmpty.filter((item) => item.isHidden)) required.push({ findingKey: key(profile.sheetIndex, 'sheet', 'hidden_sheet'), impact: 'meaning', question: `Should hidden worksheet ${profile.sheetName ?? profile.sheetIndex + 1} be included?`, rationale: 'The hidden worksheet contains data.', options: [option('include'), option('exclude')], proposedDefault: 'exclude', profileIndex: profile.sheetIndex, columnPosition: -1 });
   required.sort((a, b) => (a.impact === b.impact ? 0 : a.impact === 'data_loss' ? -1 : 1) || a.profileIndex - b.profileIndex || a.columnPosition - b.columnPosition || a.findingKey.localeCompare(b.findingKey));
   const maximum = options.maxDecisions ?? MAX_PREFLIGHT_DECISIONS;
-  const kept = required.slice(0, maximum);
-  defaults.push(...required.slice(maximum).map((finding) => ({ findingKey: finding.findingKey, label: finding.question, value: finding.proposedDefault, options: finding.options, demoted: true })));
-  return { required: kept, defaults, notices };
+  const demoted = required.slice(maximum);
+  defaults.push(...demoted.map((finding) => ({ findingKey: finding.findingKey, label: finding.question, value: finding.proposedDefault, options: finding.options, demoted: true })));
+  return { required: required.slice(0, maximum), demoted, defaults, notices };
 }

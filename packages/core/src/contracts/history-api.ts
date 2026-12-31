@@ -1,5 +1,6 @@
 import { Type, type Static, type TSchema } from '@sinclair/typebox';
 import { EXECUTION_STATUSES } from '../conversation/execution-state';
+import { ResultEvidenceSchema } from '../evidence/result-evidence';
 import { HISTORY_SEARCH_MAX_CHARS } from '../history/limits';
 
 const Id = Type.Integer({ minimum: 1 });
@@ -46,6 +47,8 @@ export const RunTimelineItemSchema = Type.Object({
   savedAs: Type.Array(Type.Object({ templateId: Id, name: Type.String(), revisionNumber: Id })),
   createdAt: Type.String(), completedAt: Nullable(Type.String()), durationMs: Nullable(Count),
   errorCode: Nullable(Type.String()), outputCount: Count, reuse: Reuse,
+  /** Files the task was given; 0 means its runs only answer in words. */
+  inputCount: Count,
 });
 
 export const RunTimelinePageSchema = Type.Object({
@@ -72,6 +75,10 @@ export const RunRecordSchema = Type.Object({
   approval: Nullable(Type.Object({ decidedAt: Type.String(), acknowledgedWarnings: Type.Boolean() })),
   scriptRun: Nullable(Type.Object({ status: Type.String(), exitCode: Nullable(Type.Integer()), durationMs: Nullable(Count), limitBreach: Nullable(Type.String()), outputTruncated: Type.Boolean(), declaredOutputCount: Count, producedOutputCount: Count, artifactCount: Count, unregisteredOutputCount: Count })),
   outputs: Nullable(Type.Object({ count: Count })),
+  /** What Auto-Mate counted in the outputs. Null for a run that did not succeed, or from before FEAT-117. */
+  evidence: Nullable(ResultEvidenceSchema),
+  /** What the script says it did to the data: unchecked, and null when it did not say. */
+  scriptAccount: Nullable(Type.Array(Type.String())),
   transcript: Type.Object({ lastSeq: Count }),
   reuse: Nullable(Type.Object({ kind: Type.Union([Type.Literal('run'), Type.Literal('replay'), Type.Literal('repair')]), templateId: Nullable(Id), templateName: Type.String(), revisionNumber: Id, revisionDigestShort: Type.String(), compatibility: Nullable(Type.Object({ status: Type.String(), advisoryCount: Count })), instructions: Nullable(Type.Array(Type.String())) })),
   asOf: AsOf,

@@ -116,6 +116,9 @@ describe('ConversationView', () => {
   ] as const)('describes a move to %s as "%s"', (to, text) => {
     expect(describeStateChange({ to })).toBe(text);
   });
+  it.each([[0, 'Working on an answer'], [null, 'Working on it'], [1, 'Writing code']] as const)('words the start of a run given %s files as "%s"', (inputCount, text) => {
+    expect(describeStateChange({ to: 'generating' }, inputCount)).toBe(text);
+  });
   it('renders hostile markdown without executable DOM', async () => {
     const hostile: ConversationEvent = {
       seq: 1,

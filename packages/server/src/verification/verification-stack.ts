@@ -9,8 +9,11 @@
 import { AutoMateError, ERROR_CODES, UPLOAD_LIMIT_DEFAULTS, type PythonRunner, type UnnumberedConversationEvent } from '@automate/core';
 import type { Logger } from 'pino';
 import type { AppPaths } from '../config/app-paths';
-import { getArtifactConfig, type ArtifactConfig, type GenerationConfig, type VerificationConfig } from '../config/env';
+import { getArtifactConfig, getEvidenceConfig, type ArtifactConfig, type EvidenceConfig, type GenerationConfig, type VerificationConfig } from '../config/env';
 import { ArtifactRepository } from '../db/repositories/artifact-repository';
+import { ResultEvidenceRepository } from '../db/repositories/result-evidence-repository';
+import { EvidenceService } from '../evidence/evidence-service';
+import { TableMeasurer } from '../evidence/table-measurer';
 import { ArtifactRegistrar } from '../artifacts/artifact-registrar';
 import type { TaskSessionRegistry } from '../conversation/task-session-registry';
 import type { DatabaseConnection } from '../db/client';
@@ -24,6 +27,8 @@ import type { UploadRepository } from '../db/repositories/upload-repository';
 import { VerificationRepository } from '../db/repositories/verification-repository';
 import { ScriptRunService } from '../execution/script-run-service';
 import { ExecutionInputs } from '../execution/execution-inputs';
+import { ClarificationRepository } from '../db/repositories/clarification-repository';
+import { TemplateRepository } from '../db/repositories/template-repository';
 import { ExecutionReuseRepository } from '../db/repositories/execution-reuse-repository';
 import { RuntimeProvisioner } from '../execution/runtime-provisioner';
 import { RuntimeEnvironmentRepository } from '../db/repositories/runtime-environment-repository';
@@ -62,8 +67,12 @@ export interface VerificationStackDependencies {
   readonly registry: () => TaskSessionRegistry;
   /** FEAT-109 limits; defaults when absent. */
   readonly artifactConfig?: ArtifactConfig;
-  /** FEAT-104's workbook inflation budget, reused by the formula scan. */
+  /** FEAT-104's workbook inflation budget, reused by the formula scan and the measurer. */
   readonly maxInflatedBytes?: number;
+  /** FEAT-104's sheet limit, reused by the measurer. */
+  readonly maxSheets?: number;
+  /** FEAT-117 limits; defaults when absent. */
+  readonly evidenceConfig?: EvidenceConfig;
 }
 
 /**
@@ -80,6 +89,9 @@ export function createVerificationStack(deps: VerificationStackDependencies) {
   const inputs = new ExecutionInputs(deps.executions, reuse, deps.uploads);
   const artifactConfig = deps.artifactConfig ?? getArtifactConfig({});
   const registrar = new ArtifactRegistrar({ paths, artifacts, logger, maxArtifactsPerRun: artifactConfig.maxArtifactsPerRun, scan: { formulaScanRows: artifactConfig.formulaScanRows, maxInflatedBytes: deps.maxInflatedBytes ?? UPLOAD_LIMIT_DEFAULTS.maxInflatedBytes } });
+  const evidenceConfig = deps.evidenceConfig ?? getEvidenceConfig({});
+  const measurer = new TableMeasurer({ root: paths.root, limits: { maxRows: evidenceConfig.maxEvidenceRows, timeoutMs: evidenceConfig.evidenceTimeoutMs, maxSheets: deps.maxSheets ?? UPLOAD_LIMIT_DEFAULTS.maxSheets, maxInflatedBytes: deps.maxInflatedBytes ?? UPLOAD_LIMIT_DEFAULTS.maxInflatedBytes } });
+  const evidence = new EvidenceService({ inputs, profiles: deps.profiles, artifacts, evidence: new ResultEvidenceRepository(connection), measurer, logger });
   const publish = (executionId: number, event: UnnumberedConversationEvent) => deps.registry().publish(executionId, event);
   const track = (executionId: number, job: Parameters<TaskSessionRegistry['track']>[1]) => deps.registry().track(executionId, job);
   const state = new ExecutionStateWriter(deps.executions, publish);
@@ -89,8 +101,8 @@ export function createVerificationStack(deps: VerificationStackDependencies) {
   const checkers = { ensureVerifyEnvironment: (signal: AbortSignal) => verifyEnv.ensureVerifyEnvironment(signal), runTool: verifyEnv.runTool.bind(verifyEnv), bandit: { configPath: verifyEnv.banditConfigPath, iniPath: verifyEnv.banditIniPath } };
   const pass = { integrity: { project: (id: number) => deps.workspace.project(id), fixtures: deps.fixtureService }, safeguard: { safeguard: deps.safeguard, logger }, checkers, runner: deps.runner, limits: { lintTimeoutMs: config.lintTimeoutMs, securityTimeoutMs: config.securityTimeoutMs, testRunTimeoutMs: deps.generationConfig.testRunTimeoutMs } };
   const verification = new VerificationService({ executions: deps.executions, versions: deps.versions, verifications, fixtures: new SyntheticFixtureRepository(connection), uploads: deps.uploads, inputs, reuse, profiles: deps.profiles, probe, pass, paths, state, publish, track, logger, timeoutMs: config.verificationTimeoutMs });
-  const intents = new RunIntentService({ executions: deps.executions, versions: deps.versions, verifications, uploads: deps.uploads, inputResolver: inputs, reuse, profiles: deps.profiles });
-  const runs = new ScriptRunService({ executions: deps.executions, versions: deps.versions, uploads: deps.uploads, inputs, scriptRuns, runner: deps.runner, probe, provisioner, project: (id) => deps.workspace.project(id), paths, state, publish, track, logger, timeoutMs: config.scriptRunTimeoutMs, maxOutputBytes: config.maxRunOutputBytes, registrar, artifacts });
+  const intents = new RunIntentService({ executions: deps.executions, versions: deps.versions, verifications, uploads: deps.uploads, inputResolver: inputs, reuse, profiles: deps.profiles, clarifications: new ClarificationRepository(connection), templates: new TemplateRepository(connection) });
+  const runs = new ScriptRunService({ executions: deps.executions, versions: deps.versions, uploads: deps.uploads, inputs, scriptRuns, runner: deps.runner, probe, provisioner, project: (id) => deps.workspace.project(id), paths, state, publish, track, logger, timeoutMs: config.scriptRunTimeoutMs, maxOutputBytes: config.maxRunOutputBytes, registrar, artifacts, evidence });
   const approval = new ApprovalService({ executions: deps.executions, approvals, intents, probe, state, publish, assertCapacity: () => deps.registry().assertCapacity(), onApproved: (id) => { runs.start(id); }, reverify: (id) => { verification.start(id); }, logger });
   const review = new ReviewService({ executions: deps.executions, reuse, state, publish, retry: (id, feedback) => deps.generation.retry(id, feedback, 'feedback'), logger, maxFeedbackChars: config.maxReviewFeedbackChars, ...(deps.onAccepted ? { onAccepted: deps.onAccepted } : {}) });
   return {

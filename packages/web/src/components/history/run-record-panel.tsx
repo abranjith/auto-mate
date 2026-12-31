@@ -23,9 +23,9 @@ export function RunRecordPanel({ executionId }: { executionId: number }) {
   const taskId = record?.execution.taskId ?? 0;
   if (query.isPending) return <p className={ds.statusMuted}>Loading run record…</p>;
   if (!record) return <p className={ds.statusDanger}>This run record is no longer here.</p>;
-  const { execution: run } = record; const state = describeRunState({ status: run.status, errorCode: run.errorCode });
+  const { execution: run } = record; const state = describeRunState({ status: run.status, errorCode: run.errorCode, inputCount: record.inputs.length });
   const savedRevision = record.reuse && isSavedCodeRun(record.reuse.kind) ? record.reuse.revisionNumber : undefined;
-  return <section className={ds.card} aria-label="Run record"><h2 className={ds.sectionTitle}>How this run was made</h2>
+  return <section aria-label="Run record">
     <p className={ds.statusMuted}>{state.label}</p>
     {record.reuse ? <RecordSection title="Saved task" summary={reuseSummary(record.reuse)} executionId={executionId} /> : null}
     <p className={ds.hint}>{record.asOf ? describeAsOf(record.asOf) : 'As of: not recorded (this run predates as-of dates)'}</p>

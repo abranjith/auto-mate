@@ -13,7 +13,7 @@ export function LineageRail({ taskId, currentExecutionId }: { taskId: number; cu
   const origin = !timeline.hasNextPage ? describeLineageOrigin(items[0]?.reuse ?? null) : null;
   const currentRef = useRef<HTMLLIElement>(null);
   useEffect(() => { currentRef.current?.scrollIntoView?.({ inline: 'center', block: 'nearest' }); }, [currentId]);
-  return <section className={ds.card}>
+  return <section>
     {timeline.isError ? <p className={ds.statusDanger}>The runs could not be loaded.</p> : null}
     <ol aria-label="Runs of this task" className={ds.lineageRail}>
       {timeline.hasNextPage ? <li><button className={ds.btnGhost} onClick={() => void timeline.fetchNextPage()}>Show earlier runs</button></li> : null}
@@ -24,7 +24,7 @@ export function LineageRail({ taskId, currentExecutionId }: { taskId: number; cu
 }
 
 function RunNodes({ item, taskId, current, first, currentRef }: { item: RunTimelineItem; taskId: number; current: boolean; first: boolean; currentRef: React.RefObject<HTMLLIElement | null> }) {
-  const state = describeRunState({ status: item.status, errorCode: item.errorCode });
+  const state = describeRunState({ status: item.status, errorCode: item.errorCode, inputCount: item.inputCount });
   const edge = describeLineageEdge(item);
   return <>
     {!first ? <li className={ds.lineageEdge}><span aria-hidden="true">→ </span>{edge.label}{edge.quote ? <> <span className={ds.lineageQuote}>“{edge.quote}”</span></> : null}</li> : null}

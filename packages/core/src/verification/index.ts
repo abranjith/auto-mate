@@ -11,9 +11,11 @@ export { computeRuntimeFingerprint, describeRuntimeChange, describeRuntime, norm
 export type { RuntimeDetail, RuntimePackage } from './runtime-fingerprint';
 export { RUN_INTENT_CAVEATS, buildIntentDigest } from './run-intent';
 export type { RunIntent, RunIntentInput, RunIntentOutput, RunIntentCheck } from './run-intent';
+export { ASSUMPTION_SOURCES, MAX_ASSUMPTION_CHARS, MAX_STATED_ASSUMPTIONS, cleanStatedAssumptions, describeAssumptionSource, parseStatedAssumptions, orderAssumptions } from './assumptions';
+export type { Assumption, AssumptionSource } from './assumptions';
 export { evaluateApproval } from './approval';
 export type { ApprovalView, RequiredApproval, ApprovalStaleness } from './approval';
-export { parseOutputManifest, reconcileOutputs, isPlainFilename } from './manifest';
+export { parseOutputManifest, parseScriptAccount, reconcileOutputs, isPlainFilename, MAX_ACCOUNT_NOTES, MAX_ACCOUNT_NOTE_CHARS } from './manifest';
 export type { OutputManifest, ManifestEntry, OutputReconciliation } from './manifest';
 export { REVIEW_VERDICTS, feedbackProblem } from './review';
 export type { ReviewVerdict, ReviewDecision } from './review';

@@ -2,15 +2,24 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { test as base } from '@playwright/test';
+import { expect, test as base, type Page } from '@playwright/test';
 
 const SERVER = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../server/src/__tests__/support/journey-server.ts');
+
+/** Nothing may make the page scroll sideways. */
+export async function expectNoSidewaysScroll(page: Page): Promise<void> {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+}
 
 /** The running app and everything it printed. */
 export interface Journey { readonly base: string; readonly log: () => string; stop(): Promise<void> }
 
+/** One file the scripted run makes, and what the script says about it. */
+export interface ScriptedResult { readonly filename: string; readonly title: string; readonly content: string; readonly reads: string; readonly notes?: readonly string[] }
+interface JourneyOptions { readonly personal?: readonly string[]; readonly result?: ScriptedResult }
+
 /** Start the app and wait until it says where it listens. */
-export async function startJourney(options: { readonly personal?: readonly string[] } = {}): Promise<Journey> {
+export async function startJourney(options: JourneyOptions = {}): Promise<Journey> {
   const child = spawn(process.execPath, ['--import', 'tsx', SERVER, JSON.stringify(options)], { cwd: path.dirname(SERVER), stdio: ['pipe', 'pipe', 'pipe'] });
   let output = '';
   const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
@@ -27,11 +36,12 @@ export async function startJourney(options: { readonly personal?: readonly strin
   return { base: await address, log: () => output, stop: async () => { child.stdin.end(); await exited; } };
 }
 
-/** A test with a fresh installation. Set `personal` to plant a Pi sign-in. */
-export const test = base.extend<{ personal: readonly string[]; journey: Journey }>({
+/** A test with a fresh installation. Set `personal` to plant a Pi sign-in, or `result` to start connected and choose what the script makes. */
+export const test = base.extend<{ personal: readonly string[]; result: ScriptedResult | undefined; journey: Journey }>({
   personal: [[], { option: true }],
-  journey: async ({ personal }, provide) => {
-    const journey = await startJourney({ personal });
+  result: [undefined, { option: true }],
+  journey: async ({ personal, result }, provide) => {
+    const journey = await startJourney({ personal, result });
     await provide(journey);
     await journey.stop();
   },

@@ -21,6 +21,14 @@ const markdownArtifact = artifact({ id: 6, filename: 'notes.md', type: 'markdown
 const imageArtifact = artifact({ id: 9, filename: 'chart.png', type: 'image', renderMode: 'image', extension: '.png', mimeType: 'image/png', title: 'Sales by month' });
 
 describe('ArtifactTable', () => {
+  it('sits in a scroll area of its own, with a name, that the keyboard can reach', async () => {
+    render(<ArtifactTable artifact={artifact({ title: 'Totals' })} load={() => Promise.resolve(page())} />);
+    const area = await screen.findByRole('region', { name: 'Table: Totals' });
+    expect(area.contains(screen.getByRole('table'))).toBe(true);
+    await userEvent.tab();
+    expect(document.activeElement).toBe(area);
+  });
+
   it('renders the columns and rows, and pages forward and back', async () => {
     const load = vi.fn((_id: number, offset: number) => Promise.resolve(offset === 0 ? page({ hasMore: true }) : page({ offset: 2, rows: [['East', '30']], hasMore: false })));
     render(<ArtifactTable artifact={artifact()} pageSize={2} load={load} />);
@@ -133,17 +141,27 @@ describe('every renderer shows FEAT-107\'s hostile corpus as literal text', () =
 });
 
 describe('ArtifactCard', () => {
-  it('lazy-loads a trusted viewer only after Show preview, and hides it again', async () => {
+  it('lazy-loads a trusted viewer only after Open, and closes it again', async () => {
     const card = render(<ul><ArtifactCard artifact={textArtifact} /></ul>);
     expect(card.container.querySelector('pre')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Show preview' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Open:/ }));
     expect(await within(card.container).findByText(/Loading|could not|no longer/)).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'Hide preview' }));
-    expect(screen.getByRole('button', { name: 'Show preview' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /^Close:/ }));
+    expect(card.container.querySelector('pre')).toBeNull();
+    expect(screen.getByRole('button', { name: /^Open:/ }).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('offers only a download for a file it cannot show', () => {
+    render(<ul><ArtifactCard artifact={artifact({ renderMode: 'download_only' })} /></ul>);
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByRole('link', { name: /^Download:/ })).toBeTruthy();
+    expect(screen.getByText('This file is not shown in the app. Download it to open it.')).toBeTruthy();
   });
 
   it('gives generated HTML the frame, whose own Show preview is the only way in', async () => {
     const card = render(<ul><ArtifactCard artifact={artifact({ id: 7, filename: 'r.html', type: 'html', renderMode: 'sandboxed_html', extension: '.html', mimeType: 'text/html; charset=utf-8' })} /></ul>);
+    expect(screen.queryByRole('button', { name: 'Show preview' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /^Open:/ }));
     expect(await screen.findByRole('button', { name: 'Show preview' })).toBeTruthy();
     expect(card.container.querySelector('iframe')).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Show preview' })).toHaveLength(1);

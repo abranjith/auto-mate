@@ -3,7 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { REPAIR_INSTRUCTIONS_PREFACE, renderMappingInstructions, type CompatibilityReport as Report, type InputContract, type RepairMapping, type UploadResponse } from '@automate/core';
-import { MappingForm, initialMapping } from '../../../components/saved/mapping-form';
+import { MappingForm, choicesOf, initialMapping, withChoices } from '../../../components/saved/mapping-form';
 import { InstructionPreview } from '../../../components/saved/instruction-preview';
 import { CompatibilityReport } from '../../../components/saved/compatibility-report';
 import { AsOfField } from '../../../components/saved/as-of-field';
@@ -35,6 +35,16 @@ describe('MappingForm and InstructionPreview', () => {
     const expected = renderMappingInstructions({ columns: [{ inputPosition: 0, sheet: 'Sheet1', expected: 'Amount', use: 'amount' }, { inputPosition: 0, sheet: 'Sheet1', expected: 'Region', use: 'Area' }], sheets: [], decisions: [], note: null }, contract);
     expect(container.querySelector('pre')!.textContent).toBe(expected);
     expect(expected.startsWith(REPAIR_INSTRUCTIONS_PREFACE)).toBe(true);
+  });
+
+  it('adds answers the mapping lacks, keeps the order of the ones it has, and asks no extra question for them', () => {
+    const asked = report([finding({ code: 'decision_unrecorded', column: 'When', finding: { findingKey: '0:When:ambiguous_date_format', question: 'Which order?', proposedDefault: 'DD/MM', options: [{ value: 'DD/MM', label: 'DD/MM' }, { value: 'MM/DD', label: 'MM/DD' }] } })]);
+    const mapping = withChoices(initialMapping(asked), { '0:Due:ambiguous_date_format': 'MM/DD', '0:When:ambiguous_date_format': 'MM/DD' });
+    expect(mapping.decisions).toEqual([{ findingKey: '0:When:ambiguous_date_format', answer: 'MM/DD' }, { findingKey: '0:Due:ambiguous_date_format', answer: 'MM/DD' }]);
+    expect(choicesOf(mapping)).toEqual({ '0:When:ambiguous_date_format': 'MM/DD', '0:Due:ambiguous_date_format': 'MM/DD' });
+    expect(withChoices(mapping, {})).toEqual(mapping);
+    render(<MappingForm report={asked} uploads={[upload([])]} value={mapping} onChange={vi.fn()} />);
+    expect(screen.getAllByRole('combobox')).toHaveLength(1);
   });
 
   it('renders hostile column and sheet names as literal text', () => {

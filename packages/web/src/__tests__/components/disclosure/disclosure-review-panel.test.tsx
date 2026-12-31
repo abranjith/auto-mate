@@ -51,14 +51,27 @@ describe('DisclosureReviewPanel', () => {
     expect(screen.getByRole('link', { name: 'Connect an AI service' }).getAttribute('href')).toBe('/setup');
   });
 
-  it('returns an edited applied default with approval', async () => {
-    const user = userEvent.setup();
-    const approve = vi.fn();
-    render(<DisclosureReviewPanel preview={{ ...preview, required: [], defaults: [{ findingKey: '1:0:delimiter', label: 'Detected delimiter', value: ',', demoted: false }] }} pending={false} onApprove={approve} onRefresh={vi.fn()} onCancel={vi.fn()} />);
-    const override = screen.getByRole('textbox', { name: /detected delimiter override/i });
-    await user.clear(override);
-    await user.type(override, ';');
+  const optional = { findingKey: '0:e:ambiguous_date_format', label: 'How should dates in e be interpreted?', value: 'DD/MM', options: [{ value: 'DD/MM', label: 'DD/MM' }, { value: 'MM/DD', label: 'MM/DD' }], demoted: true };
+
+  it('sends a changed optional choice as a decision, and leaves an unchanged one to its default', async () => {
+    const user = userEvent.setup(); const approve = vi.fn(); const onDecisionsChange = vi.fn();
+    render(<DisclosureReviewPanel preview={{ ...preview, required: [], defaults: [optional] }} pending={false} onApprove={approve} onDecisionsChange={onDecisionsChange} onRefresh={vi.fn()} onCancel={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: /approve and start/i }));
-    expect(approve).toHaveBeenCalledWith(expect.objectContaining({ defaults: { '1:0:delimiter': ';' } }));
+    expect(approve).toHaveBeenLastCalledWith({ diagnostics: true, decisions: [] });
+    await user.selectOptions(screen.getByRole('combobox', { name: /dates in e/ }), 'MM/DD');
+    expect(onDecisionsChange).toHaveBeenCalledWith({ [optional.findingKey]: 'MM/DD' });
+    await user.click(screen.getByRole('button', { name: /approve and start/i }));
+    expect(approve).toHaveBeenLastCalledWith({ diagnostics: true, decisions: [{ findingKey: optional.findingKey, choice: 'MM/DD' }] });
+  });
+
+  it('shows detected facts as text that cannot be edited', () => {
+    render(<DisclosureReviewPanel preview={{ ...preview, required: [], defaults: [
+      { findingKey: '0:0:delimiter', label: 'Detected delimiter', value: '\t', demoted: false },
+      { findingKey: '0:0:header_inferred', label: 'Used row 1 as column headings', value: 'header', options: [{ value: 'data', label: 'Row 1 is data' }, { value: 'header', label: 'Row 1 is a header' }], demoted: false },
+    ] }} pending={false} onApprove={vi.fn()} onRefresh={vi.fn()} onCancel={vi.fn()} />);
+    expect(screen.getByText('Detected delimiter: Tab')).toBeTruthy();
+    expect(screen.getByText('Used row 1 as column headings: Row 1 is a header')).toBeTruthy();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('combobox')).toBeNull();
   });
 });

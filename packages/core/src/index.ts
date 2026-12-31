@@ -1,5 +1,6 @@
 export { AutoMateError } from './errors/automate-error';
 export { canonicalStringify } from './disclosure/canonical-json';
+export * from './evidence/index';
 export * from './reuse/index';
 export * from './errors/reuse-errors';
 export * from './contracts/template-api';

@@ -1,5 +1,6 @@
-import { describeLimitBreach, excerptReason, HISTORY_STATUS_GROUPS, RepositoryError, TERMINAL_STATUSES, type HistoryStatusGroup, type RunRecord, type RunTimelineItem, type RunTimelinePage, type TaskCounts, type TaskHistoryItem, type TaskHistoryPage } from '@automate/core';
+import { describeLimitBreach, excerptReason, HISTORY_STATUS_GROUPS, parseScriptAccount, RepositoryError, TERMINAL_STATUSES, type HistoryStatusGroup, type RunRecord, type RunTimelineItem, type RunTimelinePage, type TaskCounts, type TaskHistoryItem, type TaskHistoryPage } from '@automate/core';
 import type { DatabaseConnection } from '../client';
+import { presentEvidence } from './result-evidence-repository';
 import { statusLiterals } from '../status-sql';
 
 type SqlRow = Record<string, unknown>;
@@ -56,7 +57,7 @@ export class HistoryRepository {
   /** Page one task's runs in newest-first id order. */
   listRuns(taskId: number, options: PageOptions): RunTimelinePage {
     return this.read(() => {
-      const rows = this.all(`select e.id, e.task_id taskId, e.status, e.trigger, e.retry_of_execution_id retryOfExecutionId, e.guidance, e.review_feedback reviewFeedback, e.created_at createdAt, e.completed_at completedAt, e.duration_ms durationMs, e.error_code errorCode, er.kind reuseKind, er.template_id templateId, er.template_name templateName, er.revision_number revisionNumber, (select count(*) from artifact a where a.execution_id = e.id) outputCount, ${RUN_NUMBER_SQL} runNumber from execution e left join execution_reuse er on er.execution_id = e.id where e.task_id = ? ${options.cursor === undefined ? '' : 'and e.id < ?'} order by e.id desc limit ?`, [taskId, ...(options.cursor === undefined ? [] : [options.cursor]), options.limit + 1]);
+      const rows = this.all(`select e.id, e.task_id taskId, e.status, e.trigger, e.retry_of_execution_id retryOfExecutionId, e.guidance, e.review_feedback reviewFeedback, e.created_at createdAt, e.completed_at completedAt, e.duration_ms durationMs, e.error_code errorCode, er.kind reuseKind, er.template_id templateId, er.template_name templateName, er.revision_number revisionNumber, (select count(*) from artifact a where a.execution_id = e.id) outputCount, (select count(*) from upload u where u.task_id = e.task_id) inputCount, ${RUN_NUMBER_SQL} runNumber from execution e left join execution_reuse er on er.execution_id = e.id where e.task_id = ? ${options.cursor === undefined ? '' : 'and e.id < ?'} order by e.id desc limit ?`, [taskId, ...(options.cursor === undefined ? [] : [options.cursor]), options.limit + 1]);
       const page = rows.slice(0, options.limit);
       const ids = page.map((row) => number(row.id));
       const saved = this.all(`select tr.source_execution_id executionId, tt.id templateId, tt.name name, tr.revision_number revisionNumber from template_revision tr join task_template tt on tt.id = tr.template_id where tr.source_execution_id in (${ids.map(() => '?').join(',') || 'null'}) order by tr.id`, ids);
@@ -70,7 +71,7 @@ export class HistoryRepository {
         id: number(row.id), taskId: number(row.taskId), runNumber: number(row.runNumber), status: text(row.status) as RunTimelineItem['status'], trigger: text(row.trigger) as RunTimelineItem['trigger'],
         retryOfExecutionId: row.retryOfExecutionId === null ? null : number(row.retryOfExecutionId), hasGuidance: row.guidance !== null, hasReviewFeedback: row.reviewFeedback !== null,
         reason: excerptReason(row.guidance === null ? null : text(row.guidance)), savedAs: savedByRun.get(number(row.id)) ?? [],
-        createdAt: iso(row.createdAt)!, completedAt: iso(row.completedAt), durationMs: row.durationMs === null ? null : number(row.durationMs), errorCode: row.errorCode === null ? null : text(row.errorCode), outputCount: number(row.outputCount), reuse: reuseSummary(row),
+        createdAt: iso(row.createdAt)!, completedAt: iso(row.completedAt), durationMs: row.durationMs === null ? null : number(row.durationMs), errorCode: row.errorCode === null ? null : text(row.errorCode), outputCount: number(row.outputCount), inputCount: number(row.inputCount), reuse: reuseSummary(row),
       }));
       return { items, nextCursor: rows.length > options.limit ? String(items.at(-1)?.id) : null, hasMore: rows.length > options.limit };
     });
@@ -112,11 +113,12 @@ export class HistoryRepository {
     const attempts = this.one('select count(*) n from generation_attempt where execution_id = ?', [id]);
     const check = this.one('select status, blocking_count blockingCount, advisory_count advisoryCount, summary, runtime_detail runtimeDetail from verification_run where execution_id = ? order by id desc limit 1', [id]);
     const approval = this.one("select decided_at decidedAt, acknowledged_warnings acknowledgedWarnings from execution_approval where execution_id = ? and decision = 'approved' order by id desc limit 1", [id]);
-    const run = this.one('select status, exit_code exitCode, duration_ms durationMs, limit_breached limitBreached, output_truncated outputTruncated, input_manifest inputManifest, declared_output_count declaredOutputCount, produced_output_count producedOutputCount, artifact_count artifactCount, unregistered_output_count unregisteredOutputCount from script_run where execution_id = ? order by id desc limit 1', [id]);
+    const run = this.one('select status, exit_code exitCode, duration_ms durationMs, limit_breached limitBreached, output_truncated outputTruncated, input_manifest inputManifest, manifest_json manifestJson, declared_output_count declaredOutputCount, produced_output_count producedOutputCount, artifact_count artifactCount, unregistered_output_count unregisteredOutputCount from script_run where execution_id = ? order by id desc limit 1', [id]);
+    const evidence = this.one('select v.status, v.reason, v.evidence_json evidenceJson from result_evidence v join script_run r on r.id = v.script_run_id where r.execution_id = ?', [id]);
     const output = this.one('select count(*) n from artifact where execution_id = ?', [id]);
     const seq = this.one('select max(seq) n from conversation_event where execution_id = ?', [id]);
     const reuse = this.one('select kind reuseKind, template_id templateId, template_name templateName, revision_number revisionNumber, revision_digest revisionDigest, compatibility_report compatibilityReport, mapping from execution_reuse where execution_id = ?', [id]);
-    return presentRecord(e, { previous, next, inputs, sends, questions, version, attempts, check, approval, run, output, seq, reuse });
+    return presentRecord(e, { previous, next, inputs, sends, questions, version, attempts, check, approval, run, evidence, output, seq, reuse });
   }
 
   private grouped(table: 'execution' | 'upload' | 'artifact', key: 'task_id' | 'execution_id', ids: number[]): Map<number, number> {
@@ -147,7 +149,7 @@ function reuseSummary(row: SqlRow): TaskHistoryItem['latestRun']['reuse'] {
   return { kind: text(row.reuseKind) as 'run' | 'replay' | 'repair', templateId: row.templateId === null ? null : number(row.templateId), templateName: text(row.templateName), revisionNumber: number(row.revisionNumber) };
 }
 
-type Sections = { previous: RunRecord['chain']['previous']; next: RunRecord['chain']['next']; inputs: RunRecord['inputs']; sends?: SqlRow; questions?: SqlRow; version?: SqlRow; attempts?: SqlRow; check?: SqlRow; approval?: SqlRow; run?: SqlRow; output?: SqlRow; seq?: SqlRow; reuse?: SqlRow };
+type Sections = { previous: RunRecord['chain']['previous']; next: RunRecord['chain']['next']; inputs: RunRecord['inputs']; sends?: SqlRow; questions?: SqlRow; version?: SqlRow; attempts?: SqlRow; check?: SqlRow; approval?: SqlRow; run?: SqlRow; evidence?: SqlRow; output?: SqlRow; seq?: SqlRow; reuse?: SqlRow };
 function runtimeLine(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   try { const value = JSON.parse(raw) as { pythonVersion?: string; platform?: string; packages?: unknown[] }; return `Python ${value.pythonVersion ?? '?'} on ${value.platform ?? '?'} · ${value.packages?.length ?? 0} packages`; } catch { return null; }
@@ -170,6 +172,8 @@ function presentRecord(e: SqlRow, s: Sections): RunRecord {
     approval: a ? { decidedAt: iso(a.decidedAt)!, acknowledgedWarnings: Boolean(a.acknowledgedWarnings) } : null,
     scriptRun: r ? { status: text(r.status), exitCode: r.exitCode === null ? null : number(r.exitCode), durationMs: r.durationMs === null ? null : number(r.durationMs), limitBreach: r.limitBreached === null ? null : describeLimitBreach(text(r.limitBreached) as Parameters<typeof describeLimitBreach>[0]), outputTruncated: Boolean(r.outputTruncated), declaredOutputCount: number(r.declaredOutputCount), producedOutputCount: number(r.producedOutputCount), artifactCount: number(r.artifactCount), unregisteredOutputCount: number(r.unregisteredOutputCount) } : null,
     outputs: number(s.output?.n) > 0 ? { count: number(s.output?.n) } : null,
+    evidence: s.evidence ? presentEvidence({ status: text(s.evidence.status), reason: s.evidence.reason === null ? null : text(s.evidence.reason), evidenceJson: text(s.evidence.evidenceJson) }) : null,
+    scriptAccount: r && r.manifestJson !== null ? parseScriptAccount(text(r.manifestJson)) : null,
     transcript: { lastSeq: number(s.seq?.n) },
     reuse: s.reuse ? { ...reuseSummary(s.reuse)!, revisionDigestShort: text(s.reuse.revisionDigest).slice(0, 12), compatibility: typeof s.reuse.compatibilityReport === 'string' ? compatibilitySummary(s.reuse.compatibilityReport) : null, instructions: s.reuse.reuseKind === 'repair' && e.guidance ? text(e.guidance).split('\n') : null } : null,
     asOf: e.asOfAt && e.asOfDate && e.asOfTimezone && e.asOfSource ? { at: number(e.asOfAt), date: text(e.asOfDate), timeZone: text(e.asOfTimezone), source: text(e.asOfSource) as 'now' | 'chosen' | 'copied' } : null,

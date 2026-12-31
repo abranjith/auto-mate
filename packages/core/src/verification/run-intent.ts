@@ -18,6 +18,7 @@ import type { ArtifactType } from '../contracts/generation-api';
 import { UNRESTRICTED_RUN_REMINDER } from './safeguard';
 import type { CheckKey, CheckStatus } from './verification';
 import type { AsOf } from '../reuse/as-of';
+import type { Assumption } from './assumptions';
 import type { CompatibilityReport } from '../reuse/compatibility';
 
 /** The sentences the gate must display, in this order, verbatim. */
@@ -67,7 +68,12 @@ export interface RunIntent {
   readonly advisoryCount: number;
   readonly tests: { readonly total: number | null; readonly passed: number | null; readonly fixtureRowCount: number | null };
   readonly runtime: { readonly fingerprint: string; readonly description: string; readonly packages: readonly { readonly name: string; readonly version: string }[] };
-  readonly asOf?: AsOf | null;
+  /** The choices behind this run, in the order `orderAssumptions` gives. Partly model output: untrusted, rendered as text. */
+  readonly assumptions: readonly Assumption[];
+  /** Why the list may be incomplete, in plain words. `null` when it is complete. */
+  readonly assumptionsNote: string | null;
+  /** The date the script is told is today, or `null` for a run made before runs had one. */
+  readonly asOf: AsOf | null;
   readonly reuse?: { readonly templateName: string; readonly revisionNumber: number; readonly revisionDigestShort: string; readonly compatibility: { readonly status: CompatibilityReport['status']; readonly advisories: readonly string[] }; readonly runtimeChanges: readonly string[] } | null;
   readonly caveats: readonly string[];
 }

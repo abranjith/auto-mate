@@ -5,10 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   AutoMateError,
   ERROR_CODES,
-  EXECUTION_STATUSES,
   type ExecutionSummary,
 } from '@automate/core';
-import { ExecutionStatusBadge } from '../../../components/conversation/execution-status-badge';
 import { RunControls } from '../../../components/conversation/run-controls';
 const mock = vi.hoisted(() => ({
   mutation: {
@@ -50,12 +48,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 describe('run terminal controls', () => {
-  it('labels every status and shows cancel only before terminal state', () => {
-    for (const status of EXECUTION_STATUSES) {
-      const view = render(<ExecutionStatusBadge status={status} />);
-      expect(screen.getByRole('status').textContent).toBeTruthy();
-      view.unmount();
-    }
+  it('shows cancel only before terminal state', () => {
     renderControl();
     expect(screen.getByRole('button', { name: 'Cancel run' })).toBeTruthy();
     cleanup();

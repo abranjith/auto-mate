@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — FEAT-117 Results a person can judge
+
+- The approval screen asks **Run this on your file?** and answers three questions: what it will read, what it will make, and what was assumed. Each assumption says who made it: you, Auto-Mate, the AI, or an earlier run. Warnings are in plain words. Fingerprints and the runtime line are under **Show technical details**. An approval page left open during the update has to be reloaded.
+- **A result shows what changed.** Auto-Mate counts the rows and columns of each CSV and Excel output and shows them beside your file's, for example **1,204 → 1,180 rows**, with the columns that were added or are missing. A table without rows is pointed out. The counts cannot tell whether the rows are the ones you wanted. See [What Auto-Mate counted](docs/features/verification-execution-gate.md#what-auto-mate-counted).
+- **What the script says it did** shows the script's own account of the rows it dropped, filled, or changed. Auto-Mate has not checked it, and says so.
+- Two new limits, `AUTOMATE_MAX_EVIDENCE_ROWS` (1,000,000) and `AUTOMATE_EVIDENCE_TIMEOUT_MS` (30,000), bound the counting. Reaching one never fails a run.
+- The run page has one line for where the run is, one panel for what needs you, the result, and one fold, **More about this run**, with everything else. Output files are rows with **Open** and **Download**.
+- A default you change in the disclosure review is now used and recorded. Before, the change was lost.
+- A task without a file says **Working on an answer**, never **Writing code**, and New task says what is possible without one. The AI is told not to paste programs for you to save.
+- A saved task also keeps what the AI said it assumed.
+- The path from New task to a downloaded result works on a screen 360 pixels wide. A wide table scrolls in its own area, which the keyboard can reach.
+- `pnpm test:e2e` also covers a task from its file to a judged and downloaded result.
+- Three migrations: `assumptions` on code versions and saved-task revisions, a trigger that keeps them unchanged, and the table `result_evidence`.
+
 ## Unreleased — FEAT-116 Guided first run
 
 - A new installation opens a three-step setup: connect an AI service, see what is sent and what runs on your computer, and finish a sample task. It continues where you stopped, can be skipped, and opens again from **Settings**. See [Guided first run](docs/features/guided-first-run.md).

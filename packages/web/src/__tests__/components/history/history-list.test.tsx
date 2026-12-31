@@ -41,6 +41,13 @@ describe('History list', () => {
     expect(screen.getAllByText(/2 runs.*1 input.*3 outputs/)).toHaveLength(2);
   });
 
+  it('says a task without a file is being answered, not coded', () => {
+    mock.history.mockImplementation((status: string) => status === 'needs_you' ? query([]) : query([{ ...item(1, 'generating'), inputCount: 0 }, item(2, 'generating')]));
+    render(<HistoryList />);
+    expect(screen.getAllByText('Working on an answer')).toHaveLength(1);
+    expect(screen.getAllByText('Writing code')).toHaveLength(1);
+  });
+
   it('labels an interrupted run and one stopped on shutdown, never as Cancelled, and every badge carries text', () => {
     mock.history.mockImplementation((status: string) => status === 'needs_you' ? query([]) : query([item(1, 'failed', { errorCode: 'EXECUTION_INTERRUPTED' }), item(2, 'aborted', { errorCode: 'EXECUTION_STOPPED_ON_SHUTDOWN' }), item(3, 'failed', { trigger: 'rerun' })]));
     const view = render(<HistoryList />);

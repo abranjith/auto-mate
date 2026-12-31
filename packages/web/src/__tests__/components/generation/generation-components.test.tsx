@@ -136,6 +136,9 @@ describe('FixtureNote', () => {
     expect(screen.getByText('<img src=x onerror=alert(1)>')).toBeTruthy();
     expect(screen.getByText('@SUM(A1)')).toBeTruthy();
     expect(container.querySelector('img, a')).toBeNull();
+    const areas = screen.getAllByRole('region', { name: /^Test data for / });
+    expect(areas.map((area) => area.tabIndex)).toEqual(areas.map(() => 0));
+    for (const table of screen.getAllByRole('table')) expect(areas.some((area) => area.contains(table))).toBe(true);
   });
 
   it('renders on every attempt through the transcript entry', async () => {

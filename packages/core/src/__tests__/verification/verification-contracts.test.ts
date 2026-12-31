@@ -2,7 +2,7 @@ import { Value } from '@sinclair/typebox/value';
 import { describe, expect, it } from 'vitest';
 import { computeRuntimeFingerprint, describeRuntime, describeRuntimeChange, type RuntimeDetail } from '../../verification/runtime-fingerprint';
 import { evaluateApproval, type ApprovalView } from '../../verification/approval';
-import { isPlainFilename, parseOutputManifest, reconcileOutputs } from '../../verification/manifest';
+import { isPlainFilename, parseOutputManifest, parseScriptAccount, reconcileOutputs } from '../../verification/manifest';
 import { summarizeVerification, type VerificationCheckView, type VerificationFindingView } from '../../verification/verification';
 import { feedbackProblem } from '../../verification/review';
 import { buildIntentDigest, RUN_INTENT_CAVEATS, type RunIntent } from '../../verification/run-intent';
@@ -47,6 +47,31 @@ describe('evaluateApproval', () => {
     [{ ...approval, decision: 'cancelled' as const }, { contentDigest: 'x', runtimeFingerprint: 'x', intentDigest: 'x' }, 'cancelled'],
   ] as const)('case %#', (given, need, expected) => {
     expect(evaluateApproval(given, need)).toBe(expected);
+  });
+});
+
+describe('script account', () => {
+  const account = (notes: unknown) => parseScriptAccount(JSON.stringify({ artifacts: [], notes }));
+  it.each<[string, unknown, string[] | null]>([
+    ['two notes', ['Left out 3 rows.', ' Rounded 2 amounts. '], ['Left out 3 rows.', 'Rounded 2 amounts.']],
+    ['nothing changed', [], []],
+    ['blank entries', ['', '  ', 'One.'], ['One.']],
+    ['control and text-direction characters', ['a\u0000b\nc\u202ed'], ['a b c d']],
+    ['a string', 'Left out 3 rows.', null],
+    ['an object', { a: 1 }, null],
+    ['a mixed list', ['One.', 2], null],
+  ])('reads %s', (_name, notes, expected) => {
+    expect(account(notes)).toEqual(expected);
+    expect(parseOutputManifest(JSON.stringify({ artifacts: [], notes }))).toEqual({ artifacts: [] });
+  });
+  it('is null when it is absent or the manifest cannot be read', () => {
+    for (const text of [null, '{"artifacts":[]}', 'nope', '[]', 'null', '7']) expect(parseScriptAccount(text)).toBeNull();
+  });
+  it('keeps 10 entries of at most 300 characters, never half a character', () => {
+    expect(account(Array.from({ length: 11 }, (_, index) => `n${index}`))).toHaveLength(10);
+    expect(account(['x'.repeat(300)])).toEqual(['x'.repeat(300)]);
+    expect(account(['x'.repeat(301)])).toEqual([`${'x'.repeat(299)}…`]);
+    expect(account([`${'x'.repeat(298)}😀tail`])).toEqual([`${'x'.repeat(298)}…`]);
   });
 });
 
@@ -117,10 +142,22 @@ describe('review feedback rule', () => {
 });
 
 describe('run intent digest', () => {
-  const intent: RunIntent = { executionId: 1, codeVersion: { id: 1, shortDigest: 'aaaaaaaaaaaa', contentDigest: D, fileCount: 2, lineCount: 20, entrypoint: 'main.py' }, verificationRunId: 1, summary: 's', inputs: [], outputs: [], checks: [], verdict: 'All checks passed.', blockingCount: 0, advisoryCount: 0, tests: { total: 3, passed: 3, fixtureRowCount: 200 }, runtime: { fingerprint: D, description: 'Python', packages: [] }, caveats: [...RUN_INTENT_CAVEATS] };
+  const intent: RunIntent = { executionId: 1, codeVersion: { id: 1, shortDigest: 'aaaaaaaaaaaa', contentDigest: D, fileCount: 2, lineCount: 20, entrypoint: 'main.py' }, verificationRunId: 1, summary: 's', inputs: [], outputs: [], checks: [], verdict: 'All checks passed.', blockingCount: 0, advisoryCount: 0, tests: { total: 3, passed: 3, fixtureRowCount: 200 }, runtime: { fingerprint: D, description: 'Python', packages: [] }, assumptions: [{ source: 'answered_by_you', question: 'Which date order?', answer: 'Day first', technical: false }], assumptionsNote: null, asOf: null, caveats: [...RUN_INTENT_CAVEATS] };
   it('is stable and moves with any field', () => {
     expect(buildIntentDigest(intent)).toBe(buildIntentDigest(structuredClone(intent)));
     expect(buildIntentDigest({ ...intent, advisoryCount: 1 })).not.toBe(buildIntentDigest(intent));
+  });
+  it('moves with an assumption, so a changed choice needs a new approval', () => {
+    const changed = { ...intent, assumptions: [{ ...intent.assumptions[0]!, answer: 'Month first' }] };
+    expect(buildIntentDigest(changed)).not.toBe(buildIntentDigest(intent));
+    expect(buildIntentDigest({ ...intent, assumptionsNote: 'n' })).not.toBe(buildIntentDigest(intent));
+  });
+  it('accepts a null and a set as-of date, and only known assumption sources', () => {
+    const accepts = (value: unknown) => Value.Check(RunIntentResponseSchema, JSON.parse(JSON.stringify({ intentDigest: D, intent: value })));
+    expect(accepts(intent)).toBe(true);
+    expect(accepts({ ...intent, asOf: { at: 1, date: '2026-09-30', timeZone: 'UTC', source: 'chosen' } })).toBe(true);
+    expect(accepts({ ...intent, asOf: { at: 1, date: '30/09/2026', timeZone: 'UTC', source: 'chosen' } })).toBe(false);
+    expect(accepts({ ...intent, assumptions: [{ ...intent.assumptions[0], source: 'someone_else' }] })).toBe(false);
   });
   it('ends with the reminder that the code is not contained and never calls the copy a boundary', () => {
     expect(RUN_INTENT_CAVEATS[2]).toBe(UNRESTRICTED_RUN_REMINDER);
@@ -157,7 +194,7 @@ describe('verification wire contracts', () => {
     const runtime = { pythonVersion: '3.12.4', uvVersion: 'uv', platform: 'linux', arch: 'x64', packages: [{ name: 'pandas', version: '2' }] };
     const cases: readonly [object, unknown][] = [
       [VerificationReportSchema, { id: 1, executionId: 1, codeVersionId: 1, contentDigest: D, runtimeFingerprint: D, runtime, runtimeDescription: 'Python', status: 'passed', blockingCount: 0, advisoryCount: 1, summary: 's', durationMs: 5, startedAt: 'x', settledAt: null, checks: [{ checkKey: 'lint', status: 'passed', isBlocking: true, summary: 's', detail: { tool: 'ruff' }, durationMs: 1 }], findings: [{ id: 1, checkKey: 'lint', ruleCode: 'F401', severity: 'low', confidence: null, filePath: 'main.py', line: 1, column: 1, message: 'm', isBlocking: false }] }],
-      [RunIntentResponseSchema, { intentDigest: D, intent: { executionId: 1, codeVersion: { id: 1, shortDigest: 'a', contentDigest: D, fileCount: 1, lineCount: 1, entrypoint: 'main.py' }, verificationRunId: 1, summary: null, inputs: [{ uploadId: 1, originalFilename: 'a.csv', byteSize: 1, shortSha256: 'a', sheets: [] }], outputs: [{ filename: 'a.csv', type: 'csv', title: 't', description: '' }], checks: [], verdict: 'v', blockingCount: 0, advisoryCount: 0, tests: { total: null, passed: null, fixtureRowCount: null }, runtime: { fingerprint: D, description: 'd', packages: [] }, caveats: ['c'] } }],
+      [RunIntentResponseSchema, { intentDigest: D, intent: { executionId: 1, codeVersion: { id: 1, shortDigest: 'a', contentDigest: D, fileCount: 1, lineCount: 1, entrypoint: 'main.py' }, verificationRunId: 1, summary: null, inputs: [{ uploadId: 1, originalFilename: 'a.csv', byteSize: 1, shortSha256: 'a', sheets: [] }], outputs: [{ filename: 'a.csv', type: 'csv', title: 't', description: '' }], checks: [], verdict: 'v', blockingCount: 0, advisoryCount: 0, tests: { total: null, passed: null, fixtureRowCount: null }, runtime: { fingerprint: D, description: 'd', packages: [] }, assumptions: [{ source: 'stated_by_ai', question: null, answer: 'a', technical: false }], assumptionsNote: null, asOf: null, caveats: ['c'] } }],
       [ApprovalRequestSchema, { intentDigest: D, decision: 'approved', acknowledgedWarnings: false }],
       [ApprovalResponseSchema, { outcome: 'reverify', approvalId: null, runtimeChanges: ['Python changed'], status: 'verifying' }],
       [ScriptRunSchema, { id: 1, executionId: 1, codeVersionId: 1, approvalId: 1, contentDigest: D, runtimeFingerprint: D, status: 'succeeded', exitCode: 0, stdout: 'x', stderr: '', outputTruncated: false, manifestPresent: true, declaredOutputs: [{ filename: 'a.csv', type: 'csv', title: 't', description: '', byteSize: 3, present: true }], declaredOutputCount: 1, producedOutputCount: 1, outputByteCount: 3, limitBreached: null, runtimeLockDigest: D, inputs: [{ uploadId: 1, byteSize: 1, shortSha256: 'a' }], durationMs: 1, startedAt: 'x', settledAt: 'y' }],

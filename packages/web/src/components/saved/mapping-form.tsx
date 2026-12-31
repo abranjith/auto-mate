@@ -10,6 +10,17 @@ export function initialMapping(report: CompatibilityReport): RepairMapping {
   };
 }
 
+/** Put the review's choices into the mapping: the report's decisions keep their place, and answers to the file's other questions follow. */
+export function withChoices(mapping: RepairMapping, choices: Readonly<Record<string, string>>): RepairMapping {
+  const known = new Set(mapping.decisions.map(({ findingKey }) => findingKey));
+  return { ...mapping, decisions: [...mapping.decisions.map((entry) => ({ ...entry, answer: choices[entry.findingKey] ?? entry.answer })), ...Object.entries(choices).filter(([findingKey]) => !known.has(findingKey)).map(([findingKey, answer]) => ({ findingKey, answer }))] };
+}
+
+/** The mapping's decisions in the form the review panel reads. */
+export function choicesOf(mapping: RepairMapping): Readonly<Record<string, string>> {
+  return Object.fromEntries(mapping.decisions.map(({ findingKey, answer }) => [findingKey, answer]));
+}
+
 /** Explicit choices for every blocking column, sheet, and decision. */
 export function MappingForm({ report, uploads, value, onChange }: { report: CompatibilityReport; uploads: readonly (UploadResponse | null)[]; value: RepairMapping; onChange: (next: RepairMapping) => void }) {
   const updateColumn = (index: number, use: string | null) => onChange({ ...value, columns: value.columns.map((item, position) => position === index ? { ...item, use } : item) });
@@ -22,7 +33,7 @@ export function MappingForm({ report, uploads, value, onChange }: { report: Comp
       <select className={ds.input} value={item.use ?? ''} onChange={(event) => updateColumn(index, event.target.value || null)}><option value="">None — it isn't in this file</option>{table?.columns.map((column) => <option key={column.position} value={column.name}>{column.name}</option>)}</select></label>; })}
     {value.sheets.map((item, index) => <label key={`sheet-${index}`} className={ds.field}>Which worksheet replaces “{item.expected}” in file {item.inputPosition + 1}?
       <select className={ds.input} value={item.use ?? ''} onChange={(event) => updateSheet(index, event.target.value || null)}><option value="">None — it isn't in this file</option>{uploads[item.inputPosition]?.profiles.map((table) => <option key={table.sheetIndex} value={table.sheetName ?? ''}>{table.sheetName}</option>)}</select></label>)}
-    {value.decisions.map((item, index) => { const finding = decisions[index]?.finding as { question?: string; options?: { value: string; label: string }[] } | undefined; return <label key={`decision-${index}`} className={ds.field}>{finding?.question ?? 'Which interpretation should be used?'}
+    {value.decisions.slice(0, decisions.length).map((item, index) => { const finding = decisions[index]?.finding as { question?: string; options?: { value: string; label: string }[] } | undefined; return <label key={`decision-${index}`} className={ds.field}>{finding?.question ?? 'Which interpretation should be used?'}
       <select className={ds.input} value={item.answer} onChange={(event) => updateDecision(index, event.target.value)}>{finding?.options?.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>; })}
     <label className={ds.field}>Anything else the AI should know?<textarea className={ds.textarea} value={value.note ?? ''} maxLength={MAX_MAPPING_NOTE_CHARS} onChange={(event) => onChange({ ...value, note: event.target.value || null })} /></label>
   </section>;

@@ -1,24 +1,24 @@
+import type { ReactNode } from 'react';
 import type { ArtifactListResponse } from '@automate/core';
 import { ds } from '../../design-system/tokens';
 import { ArtifactCard } from './artifact-card';
 import { DownloadAll } from './download-controls';
 
 /**
- * A run's outputs (FEAT-109 TASK-007): any difference between what was
- * declared, written, and kept — in words — then Download all, then one card
- * per file.
+ * A run's outputs: any difference between what was declared, written, and
+ * kept, in words, then one row per file. `factsFor` adds what was measured
+ * about a file to its row (FEAT-117).
  */
-export function ArtifactList({ list }: { list: ArtifactListResponse }) {
+export function ArtifactList({ list, factsFor }: { list: ArtifactListResponse; factsFor?: (artifactId: number) => ReactNode }) {
   return (
     <section className={ds.stackTight} aria-label="What it produced">
-      <h3 className={ds.label}>What it produced</h3>
       {list.discrepancies.map((entry) => <p key={entry.kind} className={ds.discrepancyLine}>{entry.message}</p>)}
-      <DownloadAll executionId={list.executionId} count={list.artifacts.length} totalBytes={list.totalBytes} />
       {list.artifacts.length > 0 ? (
-        <ul className={ds.artifactList}>
-          {list.artifacts.map((artifact) => <ArtifactCard key={artifact.id} artifact={artifact} />)}
+        <ul className={ds.resultList}>
+          {list.artifacts.map((artifact) => <ArtifactCard key={artifact.id} artifact={artifact} facts={factsFor?.(artifact.id)} />)}
         </ul>
       ) : null}
+      <DownloadAll executionId={list.executionId} count={list.artifacts.length} totalBytes={list.totalBytes} />
     </section>
   );
 }

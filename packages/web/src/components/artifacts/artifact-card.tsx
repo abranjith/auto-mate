@@ -1,12 +1,12 @@
-// One output file (FEAT-109 TASK-007). Name, type, size, and the model-written
-// title and description render as TEXT; an undeclared file says so. Every
-// viewer is lazy-loaded; generated HTML and PDF go only through the sandboxed
-// frame, which keeps its own explicit Show preview.
+// One output file (FEAT-109 TASK-007, FEAT-117 TASK-011). Name, type, size, and
+// the model-written title and description render as TEXT; an undeclared file
+// says so. Every viewer is lazy-loaded below the row; generated HTML and PDF go
+// only through the sandboxed frame, which keeps its own explicit Show preview.
 
-import { lazy, Suspense, useState } from 'react';
-import { formatBytes, type ArtifactView } from '@automate/core';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { describeArtifactType, formatBytes, type ArtifactView } from '@automate/core';
 import { ds } from '../../design-system/tokens';
-import { UntrustedText } from '../verification/run-intent-panel';
+import { UntrustedText } from '../shared/untrusted-text';
 import { DownloadLink } from './download-controls';
 
 const ArtifactFrame = lazy(() => import('./artifact-frame').then((module) => ({ default: module.ArtifactFrame })));
@@ -27,36 +27,32 @@ function Viewer({ artifact }: { artifact: ArtifactView }) {
     case 'image': return <ArtifactImage artifact={artifact} />;
     case 'markdown': return <ArtifactMarkdown artifact={artifact} />;
     case 'text': return <ArtifactText artifact={artifact} />;
-    case 'download_only': return <p className={ds.hint}>This file is not shown in the app. Download it to open it.</p>;
+    case 'download_only': return null;
   }
 }
 
-export function ArtifactCard({ artifact }: { artifact: ArtifactView }) {
-  const sandboxed = artifact.renderMode === 'sandboxed_html' || artifact.renderMode === 'sandboxed_pdf';
+/** One output file as a row: what it is, what was measured about it, and the ways to look at it. */
+export function ArtifactCard({ artifact, facts }: { artifact: ArtifactView; facts?: ReactNode }) {
   const [showing, setShowing] = useState(false);
+  const name = artifact.title || artifact.filename;
+  const viewable = artifact.renderMode !== 'download_only';
   return (
-    <li className={ds.artifactCard}>
-      <div className={ds.artifactCardHeader}>
-        <span className={ds.artifactName}><UntrustedText value={artifact.filename} /></span>
-        <span className={ds.row}>
-          <span className={ds.artifactMeta}>{artifact.type} · {formatBytes(artifact.byteSize)}</span>
-          {!artifact.declared ? <span className={ds.badgeUndeclared}>Not listed</span> : null}
-          <DownloadLink artifact={artifact} />
-        </span>
-      </div>
-      {!artifact.declared ? <p className={ds.hint}>{UNDECLARED_SENTENCE}</p> : null}
-      {artifact.title && artifact.title !== artifact.filename ? <p><UntrustedText value={artifact.title} /></p> : null}
-      {artifact.description ? <p className={ds.hint}><UntrustedText value={artifact.description} /></p> : null}
-      {sandboxed || showing ? (
-        <Suspense fallback={<p className={ds.statusMuted}>Loading the viewer…</p>}>
-          <Viewer artifact={artifact} />
-        </Suspense>
-      ) : null}
-      {!sandboxed ? (
-        <div className={ds.row}>
-          <button type="button" className={ds.btnSmall} aria-expanded={showing} onClick={() => setShowing(!showing)}>{showing ? 'Hide preview' : 'Show preview'}</button>
+    <li className={ds.resultRow}>
+      <div className={ds.resultRowHead}>
+        <div>
+          <p className={ds.resultName}><UntrustedText value={name} /></p>
+          <p className={ds.smallMuted}>{describeArtifactType(artifact.type)} · <UntrustedText value={artifact.filename} />, {formatBytes(artifact.byteSize)}</p>
+          {artifact.description ? <p className={ds.small}><UntrustedText value={artifact.description} /></p> : null}
+          {artifact.declared ? null : <p className={ds.small}>{UNDECLARED_SENTENCE}</p>}
+          {viewable ? null : <p className={ds.small}>This file is not shown in the app. Download it to open it.</p>}
         </div>
-      ) : null}
+        <div className={ds.row}>
+          {viewable ? <button type="button" className={ds.btnPlainSmall} aria-expanded={showing} aria-label={`${showing ? 'Close' : 'Open'}: ${name}`} onClick={() => setShowing(!showing)}>{showing ? 'Close' : 'Open'}</button> : null}
+          <DownloadLink artifact={artifact} />
+        </div>
+      </div>
+      {facts}
+      {showing ? <Suspense fallback={<p className={ds.smallMuted}>Opening the file…</p>}><Viewer artifact={artifact} /></Suspense> : null}
     </li>
   );
 }

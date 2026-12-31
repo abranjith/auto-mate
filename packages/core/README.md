@@ -67,6 +67,17 @@ Shared TypeBox contracts cover previews, consents, receipts, clarification batch
 
 `conversation/execution-state.ts` adds `awaiting_approval`, `awaiting_review`, and `rejected`, and fills the `verifying` and `executing` rows. It exports `PARKED_STATUSES` (no concurrency slot) and `survivesRestart` (only the two gates). `contracts/verification-api.ts` holds the REST shapes, and `errors/verification-errors.ts` the eleven typed errors. See [Verification and the Execution Gate](../../docs/features/verification-execution-gate.md).
 
+- `assumptions.ts` (FEAT-117) merges the choices behind a run, each with its source, and words every source. Assumptions stated by the AI are bounded and are text, never instructions.
+
+## Result evidence
+
+`packages/core/src/evidence/` (FEAT-117) describes what Auto-Mate counted about a run's outputs. It has no I/O; the server measures the files.
+
+- `ResultEvidenceSchema` is what is stored and served: a status, a reason when it is incomplete, and the facts for each input and output table.
+- `compareTable` and `filledTables` in `compare-tables.ts` decide what may be compared. Rows are set side by side only when exactly one input table holds rows.
+- `evidence-wording.ts` holds every sentence about a count. None says why a number changed or that a result is right.
+- `parseScriptAccount` in `verification/manifest.ts` reads the script's own notes from the untrusted manifest: at most 10, cut to 300 characters, without control characters. They are a claim and stay apart from the counts.
+
 ## Python runtime
 
 `packages/core/src/execution/` holds the browser-safe FEAT-108 runtime contracts and provisional D14 limits. `runtime-environment.ts` describes stored preparation status, limit breaches, and platform capabilities. `describeRuntimeCapabilities(platform)` is the single source for the Linux memory limit and the Windows and macOS memory gaps shown by the server and Settings. `contracts/runtime-api.ts` validates runtime status and preparation responses. `errors/runtime-errors.ts` adds six typed `RUNTIME_*`, `LAUNCHER_INTEGRITY`, `SCRIPT_LIMIT_EXCEEDED`, and `NON_PYTHON_ENTRYPOINT` codes. `PythonRunner` remains the same three-method seam; the server supplies its locked implementation. See [Python Runtime Execution](../../docs/features/python-runtime-execution.md).

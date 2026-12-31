@@ -179,6 +179,21 @@ async function realRun(): Promise<Leg> {
   return { h, fake, row: () => { const run = h.repos.scriptRuns.getByExecution(h.execution.id); return run && { status: run.status, settledAt: run.settledAt }; }, extra: () => expect(h.repos.scriptRuns.getByExecution(h.execution.id)?.limitBreached).toBeNull() };
 }
 
+/** The run itself succeeded; the stop arrives while its outputs are counted, and the stop decides. */
+async function measuringEvidence(): Promise<Leg> {
+  let entered = false;
+  const h = await gated({ pythonRuns: [{}, {}, producing], evidence: (deps) => ({ ...deps, measurer: { measure: ({ signal }) => new Promise((_, reject) => { entered = true; signal.addEventListener('abort', () => reject(new Error('stopped')), { once: true }); }) } }) });
+  await h.runToGate();
+  await h.approve();
+  h.scriptRun.start(h.execution.id);
+  await until(() => entered);
+  expect(h.repos.executions.getById(h.execution.id)?.status).toBe('executing');
+  return { h, extra: () => {
+    expect(h.repos.scriptRuns.getByExecution(h.execution.id)?.status).toBe('succeeded');
+    expect(h.repos.evidence.getByExecution(h.execution.id)).toMatchObject({ status: 'unavailable', reason: 'stopped' });
+  } };
+}
+
 const LEGS = [
   ['provider generation (FEAT-102)', providerGeneration],
   ['a clarification wait (FEAT-105)', clarificationWait],
@@ -190,6 +205,7 @@ const LEGS = [
   ['interpreter install (FEAT-108)', () => runtimePreparation('install')],
   ['runtime environment sync (FEAT-108)', () => runtimePreparation('sync')],
   ['the real run (FEAT-108)', realRun],
+  ['measuring evidence (FEAT-117)', measuringEvidence],
 ] as const;
 
 describe('cancellation matrix', () => {

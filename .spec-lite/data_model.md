@@ -4,9 +4,9 @@
 
 ## 1. Overview
 
-Everything Auto-Mate stores in its local database: tasks and their runs, attached files, consent, generated code, checks and approvals, results, saved tasks, and mini apps. It covers the **28 tables already built** and the changes planned in [plan_next.md](plan_next.md), which add **6 tables**.
+Everything Auto-Mate stores in its local database: tasks and their runs, attached files, consent, generated code, checks and approvals, results, saved tasks, and mini apps. It covers the **29 tables already built** and the changes planned in [plan_next.md](plan_next.md), which add **5 tables**.
 
-Anything marked *(planned: FEAT-###)* is not in the code yet; that feature adds it. Everything else matches `packages/server/src/db/schema.ts` as of 2026-12-30.
+Anything marked *(planned: FEAT-###)* is not in the code yet; that feature adds it. Everything else matches `packages/server/src/db/schema.ts` as of 2026-12-31.
 
 **Target RDBMS**: SQLite, through Node's built-in `node:sqlite`
 **ORM**: Drizzle ORM v1, with migrations from `pnpm db:generate`
@@ -382,7 +382,7 @@ One candidate script. Its files cannot change once sealed.
 | `sealed_at` | INTEGER | — | — | When it was sealed |
 | `created_at` | INTEGER | NOT NULL | `unixepoch()` | Record creation time |
 | `declared_settings` | TEXT | — | — | *(planned: FEAT-121)* JSON list of at most 8 settings; NULL means none |
-| `assumptions` | TEXT | — | — | *(planned: FEAT-117)* JSON list of what the AI assumed. NULL means not asked; `[]` means none |
+| `assumptions` | TEXT | — | — | JSON list of what the AI assumed. NULL means not asked; `[]` means none |
 
 Checks:
 
@@ -634,7 +634,7 @@ Checks:
 - `artifact_render_mode_check`: `render_mode in ('table','image','markdown','text','sandboxed_html','sandboxed_pdf','download_only')`
 - `artifact_byte_size_check`: `byte_size >= 0`
 
-#### result_evidence *(planned: FEAT-117)*
+#### result_evidence
 
 What Auto-Mate itself measured about a successful run. The script's own claims are kept apart.
 
@@ -700,7 +700,7 @@ One accepted copy of the code. Append-only; the highest number is current.
 | `created_at` | INTEGER | NOT NULL | `unixepoch()` | Record creation time |
 | `declared_settings` | TEXT | — | — | *(planned: FEAT-121)* Copied from the saved version; NULL means none |
 | `restored_from_revision_number` | INTEGER | — | — | *(planned: FEAT-121)* Set only on a restored copy |
-| `assumptions` | TEXT | — | — | *(planned: FEAT-117)* Copied from the saved version |
+| `assumptions` | TEXT | — | — | Copied from the saved version |
 
 Checks:
 
@@ -963,7 +963,7 @@ SQLite indexes primary keys itself, but not foreign keys. A foreign key without 
 | `artifact` | `artifact_execution` | `execution_id` | Index | — | Outputs of a run |
 | `artifact` | `artifact_task` | `task_id` | Index | — | Outputs of a task, and its favorites for the delete dialog |
 | `artifact` | `artifact_run_filename` | `script_run_id, filename` | Unique | — | No repeated filename in a run |
-| `result_evidence` | `result_evidence_script_run` *(planned: FEAT-117)* | `script_run_id` | Unique | — | One set of evidence per script run |
+| `result_evidence` | `result_evidence_script_run` | `script_run_id` | Unique | — | One set of evidence per script run |
 | `template_revision` | `template_revision_number` | `template_id, revision_number` | Unique | — | Revisions in order; the newest is current |
 | `template_revision` | `template_revision_source` | `source_execution_id` | Unique | `source_execution_id is not null` | One revision per source run |
 | `template_revision_file` | `template_revision_file_path` | `revision_id, path` | Unique | — | One file per path |

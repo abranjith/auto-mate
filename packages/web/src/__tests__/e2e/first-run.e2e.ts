@@ -1,14 +1,10 @@
 /** Key journey: first start, connect through Pi, finish the sample task, open its result (FEAT-116). */
 import { expect, type Page } from '@playwright/test';
-import { test } from './journey';
+import { expectNoSidewaysScroll, test } from './journey';
 
 const REFUSED_KEY = 'journey-refused-key-0123456789';
 const WORKING_KEY = 'journey-working-key-0123456789';
 
-/** Nothing may make the page scroll sideways. */
-async function expectNoSidewaysScroll(page: Page): Promise<void> {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-}
 const heading = (page: Page, name: string | RegExp) => page.getByRole('heading', { name });
 
 for (const [name, viewport] of [['a desktop window', { width: 1280, height: 800 }], ['a phone, 375 px wide', { width: 375, height: 740 }]] as const) {
@@ -48,7 +44,7 @@ for (const [name, viewport] of [['a desktop window', { width: 1280, height: 800 
       await page.getByRole('button', { name: 'Run it' }).click();
       await page.getByRole('button', { name: 'Yes, this is what I wanted' }).click();
 
-      await page.getByRole('listitem').filter({ hasText: 'Waiting more than six months' }).getByRole('button', { name: 'Show preview' }).click();
+      await page.getByRole('listitem').filter({ hasText: 'Waiting more than six months' }).getByRole('button', { name: /^Open/ }).click();
       await expect(page.getByText('R-108').first()).toBeVisible();
       await expectNoSidewaysScroll(page);
 

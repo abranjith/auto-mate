@@ -15,7 +15,7 @@ The **Needs you** strip above the list links directly to runs waiting on you, ea
 | Filter | Run states included | Labels you will see |
 | --- | --- | --- |
 | **Needs you** | `waiting`, `awaiting_approval`, `awaiting_review` | Waiting for your answer; Waiting for your go-ahead; Waiting for your review |
-| **Running** | `pending`, `generating`, `verifying`, `executing` | Starting; Writing code; Checking the code; Running on your file |
+| **Running** | `pending`, `generating`, `verifying`, `executing` | Starting; Writing code; Checking the code; Running on your file. A task without a file shows Working on an answer instead of Writing code, and Working on it until the page knows whether there is a file |
 | **Done** | `completed` | Done |
 | **Didn't finish** | `failed`, `aborted`, `rejected` | Didn't finish; Cancelled; You said this wasn't right |
 
@@ -23,13 +23,13 @@ An interrupted run is labelled **Interrupted**; a run stopped during orderly shu
 
 ### Read a task and a run
 
-Select a task to open `/tasks/{taskId}`. The page shows **What you asked** once, followed by input files and profile previews, then the lineage rail. Runs read oldest first, left to right; the rail scrolls sideways when long and stacks vertically on a narrow screen. **Show earlier runs** at the rail's start loads another page. The task URL opens its latest run; each earlier run has a stable address at `/tasks/{taskId}/runs/{executionId}`. A run's conversation, decisions, checks, and downloadable outputs remain available at that address.
+Select a task to open `/tasks/{taskId}`. The page opens its latest run. **What you asked**, the input files, and the lineage rail (**Other runs of this task**) are under **More about this run**. Runs read oldest first, left to right; the rail scrolls sideways when long and stacks vertically on a narrow screen. **Show earlier runs** at the rail's start loads another page. Each earlier run has a stable address at `/tasks/{taskId}/runs/{executionId}`. A run's conversation, decisions, checks, and downloadable outputs remain available at that address.
 
-A run opens with its number, state, connection, duration, and one cost total when the provider reported one. Anything that needs your action appears next, such as a question, approval, or result review. The **Result** follows: kept outputs, an **Answer** for a completed text-only run, or one outcome summary with next steps when the run failed, was cancelled or rejected, or produced an incomplete script result. **Save this task** appears with a completed result. **How this run was made** comes after the result, closed by default; **Conversation** comes last, open while a run is active and closed when it ends. An **Open the transcript** link opens the conversation directly. In the conversation, a reply streamed in pieces reads as one message, and state changes read as the phase entered (**Writing code**, **Checking the code**, **Run ended: Didn't finish**).
+A run opens with one line: the trail **Asked › Written › Your go-ahead › Result** for a run with a file, or its number and state. One panel follows for whatever needs you or is happening now. **Result** shows the kept outputs and what was counted about them, an **Answer** for a completed run without a file, or one outcome summary with next steps. Everything else is in one closed fold, **More about this run**: the duration and cost, **What you asked**, **How this run was made**, **Conversation**, **Other runs of this task**, **Show technical details**, and **Delete task**. An **Open the transcript** link opens the conversation directly. In the conversation, a reply streamed in pieces reads as one message, and state changes read as the phase entered (**Writing code**, **Checking the code**, **Run ended: Didn't finish**). A task without a file never says **Writing code**; it says **Working on an answer**.
 
-**Show technical details** is off by default and remembers your choice in this browser. Turn it on to see tool calls and timings, turn and token counts, runtime setup, and diagnostic codes. The run header shows one provider-reported cost total independently of this choice.
+**Show technical details** is off by default and remembers your choice in this browser. Turn it on to see tool calls and timings, turn and token counts, runtime setup, and diagnostic codes. **More about this run** shows one provider-reported cost total independently of this choice.
 
-**How this run was made** summarizes provenance without placing full file contents, sent payloads, code, transcript payloads, or script output into the summary response. Its heading includes the run state and input and output counts. Your guidance and review feedback, when present, appear in the record. Sections with more detail load it on opening from the feature that owns it:
+**How this run was made** summarizes provenance without placing full file contents, sent payloads, code, transcript payloads, or script output into the summary response. It starts with the run state. Your guidance and review feedback, when present, appear in the record. Sections with more detail load it on opening from the feature that owns it:
 
 | Section | What it shows or opens |
 | --- | --- |
@@ -40,7 +40,7 @@ A run opens with its number, state, connection, duration, and one cost total whe
 | **Checks** | Verdict and recorded Python setup; expands to the verification report at `GET /api/executions/{id}/verification`. |
 | **Approval** | When you approved the run and whether warnings were acknowledged. |
 | **Run** | Script result, duration, and any limit explanation, in the same words the run view uses; expands to the run result at `GET /api/executions/{id}/run`. |
-| **Outputs** | Kept file count; expands to the artifact list at `GET /api/executions/{id}/artifacts`, with its preview and download controls. |
+| **Outputs** | Kept file count, and through the record's `evidence` and `scriptAccount` what was counted and what the script said, both shown in **Result**; expands to the artifact list at `GET /api/executions/{id}/artifacts`, with its preview and download controls. |
 | **Came from / Led to** | Links to the preceding run and later retries in the same task. |
 
 Sections without saved data are absent, except **Run**, which always shows at least the run state. Each expandable section loads its detail only when you first open it, and opening it again does not reload it. A run stopped by a restart or app shutdown explains that outcome in **Result**. **Conversation** below the record holds the saved transcript. When the agent asks a follow-up, its question card shows the earlier question and what you answered above the new question; the expanded **Questions** section shows the same context. See [Disclosure, Review, and Clarification](disclosure-review-clarification.md), [Code Generation and Agent Repair Loop](code-generation-repair.md), [Independent Verification and Execution Gate](verification-execution-gate.md), and [Results, Outputs, and Downloads](results-outputs-downloads.md) for the details behind these sections.
@@ -53,7 +53,7 @@ A retry checks disclosure consent again before anything is sent. If consent is m
 
 ### Delete a task
 
-On a task page, select **Delete task** to see the counts of runs, inputs, and outputs that will go. Confirming removes the task and its saved rows first, then its owned files, and returns you to History. This cannot be undone. A task with an open run cannot be deleted: the dialog offers **Cancel that run** and then updates the task before deletion can proceed. If another tab already deleted it, the page returns to History.
+On a run page, open **More about this run** and select **Delete task** to see the counts of runs, inputs, and outputs that will go. Confirming removes the task and its saved rows first, then its owned files, and returns you to History. This cannot be undone. A task with an open run cannot be deleted: the dialog offers **Cancel that run** and then updates the task before deletion can proceed. If another tab already deleted it, the page returns to History.
 
 All data owned by a task lives until that task is deleted; it is not purged by age. Deletion covers uploads and outputs under `uploads/{taskId}/` and `artifacts/{taskId}/`, plus each run's `runs/{executionId}/`, `scripts/{executionId}/`, and `agent-sessions/{executionId}/` directories. The run directory can contain a copy of the input, and the agent session directory can contain a provider log. If an owned directory cannot be removed because a file is open in another program, the result reports **files pending removal** and the app retries orphan cleanup when it starts again.
 

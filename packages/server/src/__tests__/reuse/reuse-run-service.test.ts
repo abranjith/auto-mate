@@ -179,6 +179,19 @@ describe('ReuseRunService.replay: run again exactly', () => {
     expect(manifest(replay.id).map(({ sha256, inputName }) => ({ sha256, inputName }))).toEqual(manifest(source.id).map(({ sha256, inputName }) => ({ sha256, inputName })));
   });
 
+  it.each([
+    ['the same stated assumptions', { assumptions: ['Rows without a region are left out.'] }, '["Rows without a region are left out."]'],
+    ['"not asked", as for a task saved before the question existed', {}, null],
+  ])('carries %s from save to run to replay', async (_name, finalize, stored) => {
+    const { h, s, template } = await saved({ finalize });
+    expect(template.revision.assumptions).toBe(stored);
+    const run = await runSavedToCompletion(h, s, template.template.id, (await stageSimilar(h, 'next.csv', reorderedCsv())).id);
+    expect(h.repos.versions.findFinal(run.execution.id)).toMatchObject({ assumptions: stored, contentDigest: template.revision.contentDigest });
+    const replay = s.runs.replay(run.execution.id);
+    await h.settledPhases(replay.id);
+    expect(h.repos.versions.findFinal(replay.id)!.assumptions).toBe(stored);
+  });
+
   it('refuses a generated run and a task with an open run, writing nothing', async () => {
     const { h, s, template } = await saved();
     expect(() => s.runs.replay(h.execution.id)).toThrow(expect.objectContaining({ code: 'REPLAY_NOT_AVAILABLE', message: 'Only a run of a saved task can be run again exactly.' }));

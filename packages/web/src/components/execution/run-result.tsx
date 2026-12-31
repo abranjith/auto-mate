@@ -1,6 +1,6 @@
 import { describeLimitBreach, formatBytes, stripTerminalCodes, type ScriptRun } from '@automate/core';
 import { ds } from '../../design-system/tokens';
-import { UntrustedText } from '../verification/run-intent-panel';
+import { UntrustedText } from '../shared/untrusted-text';
 
 const TAIL_LINES = 40;
 

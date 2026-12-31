@@ -24,19 +24,18 @@ describe('ArtifactList', () => {
     render(<ArtifactList list={list(THREE)} />);
     const cards = screen.getAllByRole('listitem');
     expect(cards).toHaveLength(3);
-    expect(within(cards[0]!).getByText('totals.csv')).toBeTruthy();
-    expect(within(cards[0]!).getByText('csv · 2 KB')).toBeTruthy();
-    expect(within(cards[1]!).getByText('image · 1 MB')).toBeTruthy();
-    expect(within(cards[2]!).getByText('text · 10 bytes')).toBeTruthy();
+    expect(within(cards[0]!).getByText('Totals')).toBeTruthy();
+    expect(within(cards[0]!).getByText('Table (CSV) · totals.csv, 2 KB')).toBeTruthy();
+    expect(within(cards[1]!).getByText('Picture · chart.png, 1 MB')).toBeTruthy();
+    expect(within(cards[2]!).getByText('Text · extra.txt, 10 bytes')).toBeTruthy();
     for (const card of cards) expect(within(card).getByRole('link', { name: /^Download:/ }).getAttribute('href')).toMatch(/^\/api\/artifacts\/\d\/download$/);
   });
 
-  it('marks an undeclared file with a badge and a sentence, and nothing else', () => {
+  it('marks an undeclared file with a sentence, and nothing else', () => {
     render(<ArtifactList list={list(THREE)} />);
     const [first, , third] = screen.getAllByRole('listitem');
-    expect(within(third!).getByText('Not listed')).toBeTruthy();
     expect(within(third!).getByText(UNDECLARED_SENTENCE)).toBeTruthy();
-    expect(within(first!).queryByText('Not listed')).toBeNull();
+    expect(within(first!).queryByText(UNDECLARED_SENTENCE)).toBeNull();
     expect(UNDECLARED_SENTENCE).toBe('The script wrote this but did not list it.');
   });
 

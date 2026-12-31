@@ -15,6 +15,7 @@ import { useTaskDraft, type TaskDraft } from './task-draft';
 
 const MAX_PROMPT_CHARS = 8000;
 const COUNTER_FROM_CHARS = 7600;
+const NO_FILE_NOTE_ID = 'no-file-note';
 
 function errorMessage(error: unknown): string {
   if (error instanceof AutoMateError && error.code === ERROR_CODES.EXECUTION_LIMIT_REACHED) return 'Another task is already running. Wait for it to finish, or cancel it.';
@@ -71,7 +72,7 @@ function Files({ draft, disabled }: { readonly draft: TaskDraft; readonly disabl
   return <div className={ds.fieldGroup}>
     <FileDropZone existingCount={attachments.items.length} onAccept={attachments.add} disabled={disabled} />
     <UploadList items={attachments.items} onRemove={attachments.remove} onRetry={attachments.retry} />
-    {attachments.items.length === 0 ? <p className={ds.small}>Without a file, Auto-Mate can answer in words but can&apos;t make a file. Attach a CSV or Excel file to get a table, chart, or report. <Link className={ds.linkButton} to="/setup" search={{ step: 'sample' }}>No file handy? Try a sample</Link></p> : null}
+    {attachments.items.length === 0 ? <p className={ds.small}><span id={NO_FILE_NOTE_ID}>Without a file, Auto-Mate can answer in words but can&apos;t make a file. Attach a CSV or Excel file to get a table, chart, or report.</span> <Link className={ds.linkButton} to="/setup" search={{ step: 'sample' }}>No file handy? Try a sample</Link></p> : null}
   </div>;
 }
 
@@ -100,7 +101,7 @@ export function TaskComposer({ notice }: { readonly notice?: ReactNode }) {
       <ExampleRequests />
       <div className={ds.fieldGroup}>
         <label className={ds.fieldLabel} htmlFor="task-prompt">What would you like Auto-Mate to do?</label>
-        <textarea id="task-prompt" className={ds.fieldArea} rows={6} maxLength={MAX_PROMPT_CHARS} value={prompt} onChange={(event) => draft.setPrompt(event.target.value)} onKeyDown={keyDown} placeholder="Describe the result you want in plain language…" />
+        <textarea id="task-prompt" aria-describedby={withFile ? undefined : NO_FILE_NOTE_ID} className={ds.fieldArea} rows={6} maxLength={MAX_PROMPT_CHARS} value={prompt} onChange={(event) => draft.setPrompt(event.target.value)} onKeyDown={keyDown} placeholder="Describe the result you want in plain language…" />
         {prompt.length >= COUNTER_FROM_CHARS ? <span className={ds.counter}>{prompt.length} / {MAX_PROMPT_CHARS}</span> : null}
       </div>
       {task.error ? <p className={ds.dangerText} role="alert">{task.error}</p> : null}

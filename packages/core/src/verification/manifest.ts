@@ -81,6 +81,40 @@ export function parseOutputManifest(text: string): OutputManifest | null {
   return { artifacts: entries };
 }
 
+/** Most sentences kept from a script's own account. */
+export const MAX_ACCOUNT_NOTES = 10;
+/** Longest sentence kept from a script's own account, in characters. */
+export const MAX_ACCOUNT_NOTE_CHARS = 300;
+/** Control characters, and the marks that reorder text on screen. */
+// eslint-disable-next-line no-control-regex -- control characters are exactly what is removed
+const UNPRINTABLE = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]+/g;
+
+/** One line of plain text, cut to the limit without splitting a character. */
+function noteText(raw: string): string {
+  const text = raw.replace(UNPRINTABLE, ' ').trim();
+  if (text.length <= MAX_ACCOUNT_NOTE_CHARS) return text;
+  return `${text.slice(0, MAX_ACCOUNT_NOTE_CHARS - 1).replace(/[\ud800-\udbff]$/, '').trimEnd()}…`;
+}
+
+/**
+ * Read what the script says it did to the data: the manifest's optional `notes`.
+ * It is a claim by untrusted code and may quote the person's file, so it is
+ * shown on screen only, never logged and never put in a prompt. It cannot
+ * affect the run: `parseOutputManifest` ignores the key.
+ *
+ * @param manifestJson The manifest as the script wrote it, or null when there is none.
+ * @returns Up to 10 sentences, an empty list when it says it changed nothing, or null when it said nothing readable.
+ * @example parseScriptAccount('{"artifacts":[],"notes":["Left out 3 rows."]}') // ['Left out 3 rows.']
+ */
+export function parseScriptAccount(manifestJson: string | null): string[] | null {
+  if (manifestJson === null) return null;
+  let parsed: unknown;
+  try { parsed = JSON.parse(manifestJson); } catch { return null; }
+  const notes = parsed && typeof parsed === 'object' ? (parsed as { notes?: unknown }).notes : undefined;
+  if (!Array.isArray(notes) || !notes.every((note): note is string => typeof note === 'string')) return null;
+  return notes.map(noteText).filter((note) => note !== '').slice(0, MAX_ACCOUNT_NOTES);
+}
+
 /**
  * Compare declared outputs with the files actually present.
  *

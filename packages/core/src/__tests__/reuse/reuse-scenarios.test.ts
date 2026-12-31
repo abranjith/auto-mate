@@ -207,6 +207,14 @@ describe('mapping: validation and the sentences sent to the AI', () => {
     expect(() => validateMapping({ ...valid, decisions: [{ findingKey: '0:when:ambiguous_date_format', answer: 'x' }] }, report, tables)).toThrow();
   });
 
+  it("accepts answers to the new file's own questions besides the report's, and checks their options", () => {
+    const finding = { findingKey: '0:when:ambiguous_date_format', impact: 'meaning' as const, question: 'q', rationale: 'r', options: [{ value: 'DD/MM', label: 'DD/MM' }], proposedDefault: 'DD/MM', profileIndex: 0, columnPosition: 0 };
+    const answering = (answer: string) => ({ ...valid, decisions: [{ findingKey: finding.findingKey, answer }] });
+    expect(() => validateMapping(answering('DD/MM'), report, tables, [finding])).not.toThrow();
+    expect(() => validateMapping(answering('YYYY'), report, tables, [finding])).toThrow('invalid answer');
+    expect(() => validateMapping(answering('DD/MM'), report, tables, [])).toThrow('not requested');
+  });
+
   it('renders fixed sentences that name files by position, never by filename', () => {
     const text = renderMappingInstructions({ columns: [{ inputPosition: 0, sheet: null, expected: 'Amount', use: 'Total' }, { inputPosition: 0, sheet: null, expected: 'Region', use: null }], sheets: [{ inputPosition: 0, expected: 'Sep', use: 'Oct' }], decisions: [{ findingKey: '0:when:ambiguous_date_format', answer: 'DD/MM/YYYY' }, { findingKey: '0:0:ragged_rows', answer: 'skip' }], note: 'Totals are in thousands.' }, contract);
     expect(text.split('\n')).toEqual([

@@ -7,18 +7,25 @@ import type { RunTimelineItem } from '../contracts/history-api';
 export type ExecutionTrigger = 'manual' | 'rerun' | 'feedback';
 export type RunStateDescription = { label: string; detail: string | null };
 
+/** Only a run with a file writes code, so say so only when that is known. */
+function generatingLabel(inputCount: number | null | undefined): string {
+  if (inputCount === null) return 'Working on it';
+  return inputCount === 0 ? 'Working on an answer' : 'Writing code';
+}
+
 /**
  * Describe an execution without exposing error codes as labels.
- * @param run The state and optional recorded outcome code.
+ * @param run The state, the optional recorded outcome code, and how many files the
+ * run was given: 0 means it only answers in words, null means not known yet.
  * @returns A short label and optional explanation.
  * @example describeRunState({ status: 'completed', errorCode: null })
  */
-export function describeRunState(run: { status: ExecutionStatus; errorCode?: string | null }): RunStateDescription {
+export function describeRunState(run: { status: ExecutionStatus; errorCode?: string | null; inputCount?: number | null }): RunStateDescription {
   if (run.errorCode === ERROR_CODES.EXECUTION_INTERRUPTED) return { label: 'Interrupted', detail: 'The run stopped when the app restarted.' };
   if (run.errorCode === ERROR_CODES.EXECUTION_STOPPED_ON_SHUTDOWN) return { label: 'Stopped when the app closed', detail: 'Run it again to retry.' };
   switch (run.status) {
     case 'pending': return { label: 'Starting', detail: null };
-    case 'generating': return { label: 'Writing code', detail: null };
+    case 'generating': return { label: generatingLabel(run.inputCount), detail: null };
     case 'verifying': return { label: 'Checking the code', detail: null };
     case 'executing': return { label: 'Running on your file', detail: null };
     case 'waiting': return { label: 'Waiting for your answer', detail: null };

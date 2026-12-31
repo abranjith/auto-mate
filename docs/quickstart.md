@@ -71,7 +71,7 @@ Auto-Mate checks the connection with one very short message. [AI provider config
 
 The quickest first task is the sample in setup. For a task of your own, continue here.
 
-For a text-only task:
+For a text-only task, which can answer in words but cannot make a file:
 
 1. Open **New task** at <http://127.0.0.1:5173/>. On your first visit, read **Before your first task** and select **Got it**.
 2. Enter up to 8,000 characters describing the result you want.
@@ -86,9 +86,9 @@ For a task with files:
 4. Decide whether filtered repair diagnostics may be sent. This choice is on by default; uncheck it to withhold that separate scope. Without it, the run stops at its first test run instead of repairing the script.
 5. Answer every required pre-flight choice, then select **Approve and start**.
 6. Follow the task page. Its connection indicator should reach **Live** as the browser receives progress over the development server's WebSocket proxy. A progress line such as **Attempt 2 of 3 — repairing the script** shows where the run is. Each tested version appears as an attempt card, followed by its test result and a note that the tests ran on synthetic rows and your real file has not been read. A final summary line appears when generation ends.
-7. Wait while the page shows **Checking the code…**, then read the report under **Code check results**. If a check blocks, **Result** explains why the run stopped. If the runtime is still being prepared, check its status under **Settings → Python runtime**.
-8. At **Before you run**, read what it will read and write, the checks, the runtime line, and the three caveats. If there are advisory findings, tick the confirmation box. Select **Run it** to run the script on a verified copy of your file, or **Cancel**. Nothing runs on your file before **Run it**; **Stop the run** stops it while it runs.
-9. Read **Result** at the top of the finished run. Its **What it produced** section lists outputs with preview and download controls; an outcome there names any limit reached. See [Usage](usage.md#understand-and-change-runtime-limits). Then answer **Did this do what you wanted?** with **Yes, this is what I wanted**, or **No — here's what's wrong** to describe the problem (up to 2,000 characters) and start a new linked run with **Try again with this**.
+7. Wait while the page shows **Checking the code**. If a check blocks, **Result** explains why the run stopped. If the runtime is still being prepared, check its status under **Settings → Python runtime**.
+8. At **Run this on your file?**, read what it will read, what it will make, what was assumed, and the three caveats. If there are warnings, open them and tick **I have read the warnings**. Select **Run it** to run the script on a verified copy of your file, or **Cancel**. Nothing runs on your file before **Run it**; **Stop the run** stops it while it runs.
+9. Read **Result** at the top of the finished run. It lists the outputs with **Open** and **Download**, says how many rows each has beside your file's, and shows what the script says it did; an outcome there names any limit reached. See [Usage](usage.md#understand-and-change-runtime-limits). Then answer **Did this do what you wanted?** with **Yes, this is what I wanted**, or **No — here's what's wrong** to describe the problem (up to 2,000 characters) and start a new linked run with **Try again with this**.
 
 The browser first records consent, then creates the task with that consent and your required choices. If the file description, file set, provider, or model changes, the approval is stale and the preview must be refreshed and approved again. Auto-Mate sends the approved bounded description, not the original file bytes, as provider context.
 
@@ -98,7 +98,7 @@ If the agent needs a meaning-changing or data-loss decision, the run changes to 
 
 If the browser disconnects, the server-side run continues and the page reconnects from persisted history. If the server restarts during a live or waiting run, that in-memory run cannot resume and is recorded as interrupted. A run waiting at **Before you run** or for your review survives a restart unchanged.
 
-Open **History** at <http://127.0.0.1:5173/history> to find a past task by its name or status. Open the task to see its oldest-first run lineage, including why later runs started; select an earlier run to revisit its result. Each run has a stable `/tasks/<taskId>/runs/<executionId>` URL. Open **How this run was made** for checks and other recorded steps, or **Conversation** for its transcript. Both are collapsed on finished runs. **Show technical details** reveals tool timings and other technical events and remembers your choice in this browser. The latest finished run offers a retry in **Result**; **Delete task** removes the task and its local records and files. A task with an open run must be finished or cancelled before deletion.
+Open **History** at <http://127.0.0.1:5173/history> to find a past task by its name or status. Open the task to see its oldest-first run lineage, including why later runs started; select an earlier run to revisit its result. Each run has a stable `/tasks/<taskId>/runs/<executionId>` URL. Open **More about this run** for how it was made, its conversation, and the task's other runs. **Show technical details** reveals tool timings and other technical events and remembers your choice in this browser. The latest finished run offers a retry in **Result**; **Delete task** removes the task and its local records and files. A task with an open run must be finished or cancelled before deletion.
 
 ## Work on Auto-Mate itself
 
@@ -112,7 +112,7 @@ pnpm typecheck
 pnpm test
 ```
 
-`pnpm test:e2e` checks the first-run journey in a real browser, with a scripted AI service, so it needs no account and costs nothing. It builds the web app first and uses Playwright's Chromium, which you install once:
+`pnpm test:e2e` checks two journeys in a real browser, at desktop and phone width: the first run, and a task from its file to a judged and downloaded result. It runs with a scripted AI service, so it needs no account and costs nothing. It builds the web app first and uses Playwright's Chromium, which you install once:
 
 ```sh
 pnpm --filter @automate/web exec playwright install chromium

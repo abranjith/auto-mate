@@ -5,7 +5,7 @@ import { RelativeTime } from './relative-time';
 
 /** One task in History, labelled by its most recent run. */
 export function HistoryItem({ item, index }: { item: TaskHistoryItem; index?: number }) {
-  const wording = describeRunState({ status: item.latestRun.status, errorCode: item.latestRun.errorCode });
+  const wording = describeRunState({ status: item.latestRun.status, errorCode: item.latestRun.errorCode, inputCount: item.inputCount });
   return <li className={ds.historyItem} data-history-index={index}>
     <Link to="/tasks/$taskId" params={{ taskId: String(item.task.id) }} className={ds.historyLink}>{item.task.name}</Link>
     <p className={ds.historyMeta}><span className={ds.badge}>{wording.label}</span> · <RelativeTime at={item.latestRun.createdAt} /></p>

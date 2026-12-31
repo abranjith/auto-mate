@@ -35,6 +35,16 @@ describe('history status and recovery', () => {
     for (const status of PARKED_STATUSES) expect(describeNeedsYou(status)).toBeTruthy();
   });
 
+  it.each([[0, 'Working on an answer'], [null, 'Working on it'], [1, 'Writing code'], [undefined, 'Writing code']] as const)('says what a run given %s files is doing', (inputCount, label) => {
+    expect(describeRunState({ status: 'generating', inputCount }).label).toBe(label);
+  });
+
+  it('changes no other wording for a run without a file', () => {
+    for (const status of EXECUTION_STATUSES.filter((item) => item !== 'generating')) for (const inputCount of [0, null, 2]) expect(describeRunState({ status, inputCount })).toEqual(describeRunState({ status }));
+    expect(describeRunState({ status: 'failed', errorCode: 'EXECUTION_INTERRUPTED', inputCount: 0 }).label).toBe('Interrupted');
+    expect(INTERRUPTION_MESSAGES.generating).toBe('This run was interrupted while the AI was working. Run it again to retry.');
+  });
+
   it('types each wording function over the full union its switch must cover', () => {
     // Each switch ends in `satisfies never`, so adding a status or trigger without wording fails to compile.
     expectTypeOf<Parameters<typeof describeRunState>[0]['status']>().toEqualTypeOf<ExecutionStatus>();

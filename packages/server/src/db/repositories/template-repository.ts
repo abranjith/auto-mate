@@ -8,7 +8,7 @@ export type TemplateRow = typeof taskTemplate.$inferSelect;
 export type TemplateRevisionRow = typeof templateRevision.$inferSelect;
 export type TemplateRevisionFileRow = typeof templateRevisionFile.$inferSelect;
 export interface RevisionFileInput { readonly path: string; readonly role: CodeFileRole; readonly content: string }
-export interface RevisionInput { readonly sourceExecutionId: number; readonly contentDigest: string; readonly entrypoint: string; readonly summary: string; readonly declaredInputs: readonly DeclaredInput[]; readonly declaredOutputs: readonly DeclaredOutput[]; readonly inputContract: InputContract; readonly runtimeFingerprint: string; readonly runtimeDetail: unknown; readonly readsWallClock: boolean; readonly note?: string | null; readonly files: readonly RevisionFileInput[] }
+export interface RevisionInput { readonly sourceExecutionId: number; readonly contentDigest: string; readonly entrypoint: string; readonly summary: string; readonly declaredInputs: readonly DeclaredInput[]; readonly declaredOutputs: readonly DeclaredOutput[]; readonly inputContract: InputContract; readonly runtimeFingerprint: string; readonly runtimeDetail: unknown; readonly readsWallClock: boolean; readonly note?: string | null; readonly assumptions?: readonly string[] | null; readonly files: readonly RevisionFileInput[] }
 
 function checkedFiles(input: RevisionInput) {
   const files = input.files.map((file) => ({ path: validateCodePath(file.path, file.role), role: file.role, content: file.content, byteSize: new TextEncoder().encode(file.content).length, sha256: sha256Hex(file.content) }));
@@ -44,7 +44,7 @@ export class TemplateRepository {
 
   private insertRevision(tx: Tx, templateId: number, revisionNumber: number, input: RevisionInput): TemplateRevisionRow {
     const files = checkedFiles(input);
-    const revision = tx.insert(templateRevision).values({ templateId, revisionNumber, sourceExecutionId: input.sourceExecutionId, contentDigest: input.contentDigest, entrypoint: input.entrypoint, summary: input.summary, declaredInputs: canonicalStringify(input.declaredInputs), declaredOutputs: canonicalStringify(input.declaredOutputs), inputContract: canonicalStringify(input.inputContract), contractDigest: contractDigest(input.inputContract), runtimeFingerprint: input.runtimeFingerprint, runtimeDetail: canonicalStringify(input.runtimeDetail), readsWallClock: input.readsWallClock, note: input.note ?? null }).returning().get();
+    const revision = tx.insert(templateRevision).values({ templateId, revisionNumber, sourceExecutionId: input.sourceExecutionId, contentDigest: input.contentDigest, entrypoint: input.entrypoint, summary: input.summary, declaredInputs: canonicalStringify(input.declaredInputs), declaredOutputs: canonicalStringify(input.declaredOutputs), inputContract: canonicalStringify(input.inputContract), contractDigest: contractDigest(input.inputContract), runtimeFingerprint: input.runtimeFingerprint, runtimeDetail: canonicalStringify(input.runtimeDetail), readsWallClock: input.readsWallClock, note: input.note ?? null, assumptions: input.assumptions ? JSON.stringify(input.assumptions) : null }).returning().get();
     for (const file of files) tx.insert(templateRevisionFile).values({ revisionId: revision.id, ...file }).run();
     return revision;
   }

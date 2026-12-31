@@ -5,7 +5,7 @@ Save a result you accepted, then use its code with another monthly file. Auto-Ma
 
 ## What It Does
 
-A **saved task** owns a copy of the accepted run's code and tests, declared outputs, input shape, remembered decisions and answers, and the Python runtime on which that run was checked. It has numbered revisions. Saving an accepted repair adds the next revision; earlier revisions are kept unchanged, and the newest is used for new runs. **Saved tasks** lists the current revision, last run, and run count. The detail page shows expected files, required columns and types, outputs, remembered choices, runtime, revisions, code on request, and runs.
+A **saved task** owns a copy of the accepted run's code and tests, declared outputs, input shape, remembered decisions and answers, what the AI said it assumed, and the Python runtime on which that run was checked. It has numbered revisions. Saving an accepted repair adds the next revision; earlier revisions are kept unchanged, and the newest is used for new runs. **Saved tasks** lists the current revision, last run, and run count. The detail page shows expected files, required columns and types, outputs, remembered choices, runtime, revisions, code on request, and runs.
 
 On the source task's run page, the run that produced a saved revision has a **Saved as** marker in the run rail. The marker links to the saved task and names its revision when it is later than revision 1. A task started with **Run with another file** shows its saved-task name and revision before Run 1; a task started through **Repair with AI** shows that repair origin there. These origin labels describe the saved revision used to start the task. The rail shows the runs of the current task, with the reason for each later run; it does not merge runs from other tasks that used the same saved task. If the saved task has since been deleted, its origin remains as a label without a saved-task link.
 
@@ -13,7 +13,7 @@ Remembered notes from the agent's questions use the choice's readable label, suc
 
 The saved input shape includes file formats, worksheet names, column names and types. The save dialog states what is kept in these words:
 
-> A saved task keeps column and sheet names, your filenames as labels, your answers, and code that may mention a value the AI saw. It keeps no data rows and survives deleting the task it came from.
+> A saved task keeps column and sheet names, your filenames as labels, your answers, what the AI said it assumed, and code that may mention a value the AI saw. It keeps no data rows and survives deleting the task it came from.
 
 For a fitting file, Auto-Mate checks the saved code again using synthetic rows shaped like the new file. The code then waits for your approval before it reads the real file. You review the outputs and say whether they did what you wanted. This path opens no AI provider session and records no new disclosure transmission. **Nothing sent to the AI is a statement about this path, not about execution isolation:** the Python code runs with this application's access, as it does for a first run.
 

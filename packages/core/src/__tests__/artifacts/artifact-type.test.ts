@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARTIFACT_TYPES, ARTIFACT_TYPE_POLICY, RENDER_MODES, extensionOf, isArtifactType, mimeTypeFor, renderModeFor, resolveArtifactType } from '../../artifacts/artifact-type';
+import { ARTIFACT_TYPES, ARTIFACT_TYPE_POLICY, describeArtifactType, RENDER_MODES, extensionOf, isArtifactType, mimeTypeFor, renderModeFor, resolveArtifactType } from '../../artifacts/artifact-type';
 
 // Memory's manifest artifact model, verbatim. Adding a type is a deliberate edit here AND in the policy.
 const MEMORY_NINE = ['csv', 'plotly-html', 'html', 'image', 'markdown', 'json', 'text', 'xlsx', 'pdf'];
@@ -98,5 +98,13 @@ describe('extensionOf and isArtifactType', () => {
   it('recognises exactly the nine', () => {
     for (const type of MEMORY_NINE) expect(isArtifactType(type)).toBe(true);
     for (const type of ['plotly-json', 'svg', 'CSV', '']) expect(isArtifactType(type)).toBe(false);
+  });
+});
+
+describe('describeArtifactType', () => {
+  it('names every type in plain words, each differently', () => {
+    const words = ARTIFACT_TYPES.map(describeArtifactType);
+    expect(new Set(words).size).toBe(ARTIFACT_TYPES.length);
+    expect(describeArtifactType('csv')).toBe('Table (CSV)');
   });
 });

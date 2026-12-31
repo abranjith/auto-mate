@@ -1,7 +1,7 @@
 import type { InferredType } from '../contracts/upload-api';
 import type { CompatibilityFinding, CompatibilityFindingCode, CompatibilityReport } from './compatibility';
 
-export const SAVED_TASK_KEEPS = 'A saved task keeps column and sheet names, your filenames as labels, your answers, and code that may mention a value the AI saw. It keeps no data rows and survives deleting the task it came from.';
+export const SAVED_TASK_KEEPS = 'A saved task keeps column and sheet names, your filenames as labels, your answers, what the AI said it assumed, and code that may mention a value the AI saw. It keeps no data rows and survives deleting the task it came from.';
 export const REUSE_NOTHING_SENT = 'This file fits. Nothing is sent to the AI — the saved code is checked again, then waits for your go-ahead.';
 export const REUSE_INTENT_CAVEAT = 'This is the saved code, unchanged. It was checked again on synthetic rows shaped like your new file.';
 export const REPAIR_INSTRUCTIONS_PREFACE = 'Adapt the saved task for the new file using these choices:';

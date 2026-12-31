@@ -1,3 +1,5 @@
+import { Value } from '@sinclair/typebox/value';
+import { FinalizeScriptArgsSchema } from '@automate/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createGenerationHarness, finalizeStep, writeSteps, MAIN_PY, type GenerationHarness, type HarnessOptions } from '../../support/generation-harness';
 import type { FakeAgentStep } from '../../../agent/testing/fake-agent-provider';
@@ -41,6 +43,26 @@ describe('finalize_script', () => {
     expect(harness.repos.versions.findFinal(harness.execution.id)).toMatchObject({ attempt: 3, testsPassed: false, isFinal: true });
     expect(row).toMatchObject({ status: 'failed', errorCode: 'GENERATION_ATTEMPTS_EXHAUSTED' });
     expect(harness.transcript().filter(({ type }) => type === 'generation_settled')).toMatchObject([{ outcome: 'exhausted', codeVersionId: expect.any(Number) }]);
+  });
+
+  it.each([
+    ['two statements, trimmed, without the blank one', { assumptions: [' Rows without a region are left out. ', '  ', 'Amounts are in euros.'] }, '["Rows without a region are left out.","Amounts are in euros."]'],
+    ['an empty list, meaning none', { assumptions: [] }, '[]'],
+    ['NULL when the field is left out', {}, null],
+  ])('stores %s', async (_name, args, stored) => {
+    const logLines: string[] = [];
+    const { harness } = await run({ logLines, steps: (upload) => [...writeSteps(upload!.storedFilename), finalizeStep(upload!.storedFilename, args)] });
+    expect(harness.repos.versions.findFinal(harness.execution.id)!.assumptions).toBe(stored);
+    expect(logLines.join('\n')).toContain('code version finalized');
+    expect(logLines.join('\n')).not.toMatch(/without a region|in euros/);
+  });
+
+  it('allows ten statements of up to 300 characters, and no more', () => {
+    const accepts = (assumptions: unknown) => Value.Check(FinalizeScriptArgsSchema, { entrypoint: 'main.py', summary: 's', declaredInputs: [], declaredOutputs: [], assumptions });
+    expect(accepts(Array.from({ length: 10 }, () => 'x'.repeat(300)))).toBe(true);
+    expect(accepts(Array.from({ length: 11 }, () => 'x'))).toBe(false);
+    expect(accepts(['x'.repeat(301)])).toBe(false);
+    expect(accepts([''])).toBe(false);
   });
 
   it('seals an open draft first and finalizes that version, untested', async () => {

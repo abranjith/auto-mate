@@ -30,6 +30,10 @@
 // Registration NEVER changes which terminal state the execution reaches: a
 // failure is logged and surfaced as unregistered files, and a run that lands
 // in `failed` still registers whatever it produced.
+//
+// EVIDENCE (FEAT-117): a succeeded run's outputs are measured after they are
+// registered and before the person is asked to judge them. The execution stays
+// `executing` meanwhile, and a failed measurement never changes the outcome.
 // ---------------------------------------------------------------------------
 
 import { createHash } from 'node:crypto';
@@ -66,6 +70,7 @@ import type { UploadRepository } from '../db/repositories/upload-repository';
 import type { ArtifactRepository } from '../db/repositories/artifact-repository';
 import type { ArtifactRegistrar, RegistrationInput, RegistrationResult } from '../artifacts/artifact-registrar';
 import type { PhaseJob } from '../conversation/task-session-registry';
+import type { EvidenceService } from '../evidence/evidence-service';
 import type { ExecutionStateWriter, Publish } from '../verification/execution-state-writer';
 import type { RuntimeProbe } from '../verification/runtime-probe';
 import { capHeadTail } from './output-cap';
@@ -98,6 +103,8 @@ export interface ScriptRunServiceDependencies {
   readonly registrar?: Pick<ArtifactRegistrar, 'registerRunOutputs'>;
   /** FEAT-109: lets `describe` report sizes of files that have moved into `artifacts/`. */
   readonly artifacts?: Pick<ArtifactRepository, 'listByExecution'>;
+  /** FEAT-117: measures a succeeded run's outputs before the review. Absent only in tests that predate it. */
+  readonly evidence?: Pick<EvidenceService, 'measure'>;
 }
 
 /** The directories one run uses. */
@@ -218,10 +225,22 @@ export class ScriptRunService {
     this.deps.publish(executionId, { type: 'run_finished', scriptRunId: settled.id, status: verdict.status, exitCode: settled.exitCode, durationMs: settled.durationMs ?? 0, declaredOutputCount: settled.declaredOutputCount, producedOutputCount: settled.producedOutputCount, outputTruncated: settled.outputTruncated, at: new Date().toISOString() });
     if (registration) this.deps.publish(executionId, { type: 'artifacts_registered', scriptRunId: settled.id, artifactCount: registration.artifacts.length, undeclaredCount: registration.undeclaredCount, unregisteredOutputCount: registration.unregisteredOutputCount, totalBytes: registration.totalBytes, at: new Date().toISOString() });
     this.deps.logger.info({ executionId, status: verdict.status, code: verdict.failure?.code ?? null, exitCode: settled.exitCode, durationMs: settled.durationMs, declared: settled.declaredOutputCount, produced: settled.producedOutputCount }, 'script run settled');
-    if (verdict.status === 'succeeded') this.deps.state.move(executionId, 'awaiting_review');
+    if (verdict.status === 'succeeded') await this.offerForReview(executionId, settled.id, signal);
     else if (!verdict.failure) this.deps.state.settle(executionId, 'aborted');
     else this.deps.state.settle(executionId, 'failed', verdict.failure);
     return settled;
+  }
+
+  /**
+   * Measure the outputs, then ask the person. The measurement never decides
+   * the outcome, but a stop while it runs does: the person said stop.
+   */
+  private async offerForReview(executionId: number, scriptRunId: number, signal: AbortSignal): Promise<void> {
+    if (this.deps.evidence) {
+      await this.deps.evidence.measure({ executionId, scriptRunId, signal });
+      if (signal.aborted) { this.deps.state.settle(executionId, 'aborted'); return; }
+    }
+    this.deps.state.move(executionId, 'awaiting_review');
   }
 
   /**

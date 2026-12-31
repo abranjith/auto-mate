@@ -186,6 +186,22 @@ describe('TaskComposer', () => {
     await waitFor(() => expect(mocks.mutation.mutate).toHaveBeenCalledWith({ prompt: 'Summarize', uploadIds: [11, 12], disclosureAck: { consentId: 7, payloadDigest: 'a'.repeat(64) }, preflightDecisions: [], timeZone: expect.any(String) }, expect.any(Object)));
   });
 
+  it('says what is possible without a file, next to the request, only while there is none', async () => {
+    const user = userEvent.setup();
+    render(<TaskComposer />);
+    const described = () => { const id = screen.getByRole('textbox').getAttribute('aria-describedby'); return id && document.getElementById(id)?.textContent; };
+    const note = "Without a file, Auto-Mate can answer in words but can't make a file. Attach a CSV or Excel file to get a table, chart, or report.";
+    expect(described()).toBe(note);
+    drop(fileOf('a.csv'));
+    await settle(0, 21);
+    expect(screen.queryByText(note)).toBeNull();
+    expect(described()).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Remove a.csv' }));
+    expect(described()).toBe(note);
+    await user.type(screen.getByRole('textbox'), 'Go');
+    expect(startButton().disabled).toBe(false);
+  });
+
   it('removes a file: the delete mutation runs and its id is no longer submitted', async () => {
     const user = userEvent.setup();
     render(<TaskComposer />);

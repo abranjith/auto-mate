@@ -1,56 +1,67 @@
-import { useEffect, useRef, useState } from 'react';
-import { describeRunState, isTerminal } from '@automate/core';
+import { useEffect, useRef } from 'react';
+import { describeRunState } from '@automate/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { ConversationView } from '../conversation/conversation-view';
-import { RunControls } from '../conversation/run-controls';
-import { WaitingBanner } from '../conversation/waiting-banner';
+import { ConnectionIndicator } from '../conversation/connection-indicator';
+import { WaitingPanel, openClarificationId } from '../conversation/waiting-panel';
+import { WorkingPanel } from '../conversation/working-panel';
 import { GenerationSection } from '../generation/generation-section';
-import { GateSection } from '../verification/gate-section';
-import { useRunArtifacts } from '../verification/gate-section';
+import { GateSection, useRunArtifacts } from '../verification/gate-section';
 import { useExecutionStream } from '../../api/use-execution-stream';
 import { useRunRecord } from '../../api/history-queries';
 import { ds } from '../../design-system/tokens';
-import { RunRecordPanel } from './run-record-panel';
-import { RunHeader } from './run-header';
+import { revealSection, useFocusAfterAction } from '../shared/current-step';
 import { TechnicalDetailsContext, useTechnicalDetails } from '../shared/use-technical-details';
+import { MoreAboutRun } from './more-about-run';
+import { RunLine } from './run-line';
 import { RunResultLead } from './run-result-lead';
 
-const CANCELLABLE = ['pending', 'generating', 'verifying'];
-/** The existing conversation, generation, gate, review, and artifact views for one run. */
+/** Follow links such as `#transcript` into a fold: once the run is on screen, and when the address changes. */
+function useSectionLinks(ready: boolean): void {
+  useEffect(() => {
+    const follow = () => { const id = window.location.hash.slice(1); if (['transcript', 'review', 'checks'].includes(id)) revealSection(id); };
+    window.addEventListener('hashchange', follow);
+    follow();
+    return () => window.removeEventListener('hashchange', follow);
+  }, [ready]);
+}
+
+/** Read the record again whenever the run moves on: it holds what was counted and what the script said. */
+function useFreshRecord(executionId: number, status: string | undefined): void {
+  const client = useQueryClient();
+  const seen = useRef(status);
+  useEffect(() => {
+    if (seen.current !== undefined && seen.current !== status) void client.invalidateQueries({ queryKey: ['run-record', executionId] });
+    seen.current = status;
+  }, [client, executionId, status]);
+}
+
+/** One run: where it is, the panel that needs attention now, its result, and one fold with the rest. */
 export function RunView({ taskId, executionId }: { taskId: string; executionId: number }) {
   const stream = useExecutionStream(executionId); const client = useQueryClient();
+  const { execution, events } = stream;
   // The same per-task number the Runs list shows, never the database id: "Run 2" must mean the second run.
-  const record = useRunRecord(executionId).data;
+  const { data: record, isError: recordFailed } = useRunRecord(executionId);
   const runNumber = record?.execution.runNumber;
-  const artifacts = useRunArtifacts(stream.execution, stream.events);
+  // Null until the record is here, so a run without a file never says it is writing code.
+  const inputCount = record ? record.inputs.length : null;
+  const artifacts = useRunArtifacts(execution, events);
   const [technical, onTechnicalChange] = useTechnicalDetails();
-  const terminal = stream.execution ? isTerminal(stream.execution.status) : false;
-  const [transcriptOpen, setTranscriptOpen] = useState(() => window.location.hash === '#transcript' || !terminal);
-  const openedByPerson = useRef(false);
-  const transcriptRef = useRef<HTMLDetailsElement>(null);
-  useEffect(() => { setTranscriptOpen(!terminal || openedByPerson.current || window.location.hash === '#transcript'); }, [terminal]);
-  useEffect(() => {
-    const openFromLink = () => {
-      if (window.location.hash === '#transcript') { setTranscriptOpen(true); transcriptRef.current?.focus(); }
-      if (window.location.hash === '#review') document.getElementById('review')?.focus();
-    };
-    window.addEventListener('hashchange', openFromLink);
-    openFromLink();
-    return () => window.removeEventListener('hashchange', openFromLink);
-  }, []);
-  return <TechnicalDetailsContext.Provider value={technical}><section className={ds.cardStack}>
-    <RunHeader runNumber={runNumber} execution={stream.execution ?? undefined} connection={stream.connection} onRetryConnection={stream.retry} technical={technical} onTechnicalChange={onTechnicalChange} />
-    <section className={ds.stack}>
-      {stream.error ? <p className={ds.statusDanger}>{stream.error}</p> : null}
-      {stream.execution ? <>
-        {CANCELLABLE.includes(stream.execution.status) ? <RunControls execution={stream.execution} /> : null}
-        <WaitingBanner execution={stream.execution} />
-        <GenerationSection execution={stream.execution} events={stream.events} />
-        <GateSection execution={stream.execution} events={stream.events} onRetried={() => void client.invalidateQueries({ queryKey: ['task', taskId] })} />
-      </> : null}
-    </section>
-    {stream.execution ? <RunResultLead execution={stream.execution} events={stream.events} artifacts={artifacts} record={record} /> : null}
-    <details id="run-record-details" className={ds.collapsible}><summary className={ds.collapsibleSummary}>How this run was made{record ? ` · ${describeRunState({ status: record.execution.status, errorCode: record.execution.errorCode }).label} · ${record.inputs.length} input files · ${record.outputs?.count ?? 0} outputs` : ''}</summary><RunRecordPanel executionId={executionId} /></details>
-    <details ref={transcriptRef} id="transcript" tabIndex={-1} className={ds.collapsible} open={transcriptOpen}><summary className={ds.collapsibleSummary} onClick={(event) => { event.preventDefault(); openedByPerson.current = !transcriptOpen; setTranscriptOpen(!transcriptOpen); }}>Conversation</summary><ConversationView events={stream.events} executionId={executionId} /></details>
-  </section></TechnicalDetailsContext.Provider>;
+  const onActed = useFocusAfterAction(execution?.status);
+  useSectionLinks(!!execution);
+  useFreshRecord(executionId, execution?.status);
+  const working = execution?.status === 'pending' || execution?.status === 'generating';
+  return <TechnicalDetailsContext.Provider value={technical}><div className={ds.runPage}>
+    <div className={ds.row}>
+      {execution ? <RunLine status={execution.status} errorCode={execution.error?.code} runNumber={runNumber} inputCount={inputCount} /> : <p className={ds.smallMuted}>Loading this run…</p>}
+      {stream.connection === 'reconnecting' || stream.connection === 'offline' ? <ConnectionIndicator state={stream.connection} onRetry={stream.retry} /> : null}
+    </div>
+    {stream.error ? <p className={ds.dangerText} role="alert">{stream.error}</p> : null}
+    {execution ? <>
+      {working ? <WorkingPanel title={describeRunState({ status: execution.status, inputCount }).label} execution={execution}><GenerationSection execution={execution} events={events} /></WorkingPanel> : null}
+      {execution.status === 'waiting' ? <WaitingPanel execution={execution} events={events} /> : null}
+      <RunResultLead execution={execution} events={events} artifacts={artifacts} record={record} recordFailed={recordFailed} onActed={onActed} onRetried={() => void client.invalidateQueries({ queryKey: ['task', taskId] })} />
+      <GateSection execution={execution} events={events} onActed={onActed} />
+      <MoreAboutRun taskId={Number(taskId)} execution={execution} events={events} runNumber={runNumber} inputCount={inputCount} openClarificationId={openClarificationId(execution, events)} technical={technical} onTechnicalChange={onTechnicalChange} />
+    </> : null}
+  </div></TechnicalDetailsContext.Provider>;
 }

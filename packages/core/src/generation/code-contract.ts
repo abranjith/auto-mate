@@ -53,6 +53,9 @@ export const RERUNNABLE_TESTS_RULE = 'Tests must compute the results they expect
 export const HEADINGS_RULE = "Column names in the file description are tidied. When a column shows 'heading in file', that is the exact text in the file. Strip spaces and tabs around column headings right after reading a file, before using any column by name, even when none is shown. When it shows heading in file=\"\", that column has no heading at all: pandas calls it 'Unnamed: N', counting columns from 0, so select it by position instead of by name. When headings repeat, pandas renames the later ones 'name.1', 'name.2'.";
 export const DECIMAL_COMMA_RULE = "When a column has the note decimal_comma_numbers, its numbers are written with a comma, as in 3,50, and reading the file leaves them as text. Convert that column explicitly, treating '.' as the thousands separator and ',' as the decimal point, and declare it as a string input column. When the note says readings=decimal|thousands, a value such as 1,234 could mean 1234 or 1.234: ask the person which one is right before converting.";
 
+/** Asks the script for its own account (FEAT-117). Its counts must come from the real run, not from the test data. */
+export const SCRIPT_ACCOUNT_RULE = `Also write "notes" in ${MANIFEST_FILENAME}, beside "artifacts": a list of plain-English sentences saying what the script did to the data. Write one sentence for each kind of row it leaves out and each kind of value it changes, with a count the script works out while it runs, for example "Left out 3 rows with no amount." Never write a count you saw in the test data. Write an empty list when it leaves out and changes nothing.`;
+
 /** What the application will not run (FEAT-118), built from the same instructions a blocked `run_tests` returns. */
 export const SAFEGUARD_CONTRACT_RULE = ['Auto-Mate reads the script, its helper files, and the tests before running any of them, and will not run code that breaks one of these rules. A blocked test run still uses one of your test runs:', ...SAFEGUARD_RULES.map((rule) => `   - ${safeguardInstruction(rule)}`)].join('\n');
 
@@ -97,12 +100,13 @@ export function renderCodeContract(context: CodeContractContext): string {
     `3. Write every output file into the directory in the environment variable AUTOMATE_OUTPUT_DIR, and write ${MANIFEST_FILENAME} there too, declaring every output: {"artifacts": [{"filename": "...", "type": "...", "title": "...", "description": "..."}]}. "filename" is a plain file name with no directory. "type" is one of: ${types}.`,
     ...OUTPUT_CONTRACT_RULES.map((rule) => `   - ${rule}`),
     '4. Put the work in a script (usually main.py), in a main() function behind `if __name__ == "__main__":`. Write pytest tests with write_test that import main from the script and call it against the files in AUTOMATE_INPUT_DIR, then call run_tests. Never start the script as a separate program. To test a missing file, use a name inside tmp_path.',
-    `5. You have ${context.attemptLimit} test run${context.attemptLimit === 1 ? '' : 's'}. Each run_tests call uses one; failures come back filtered, with unrecognized lines withheld. When run_tests refuses, or the tests pass, call finalize_script once with the entrypoint, a plain-English summary, the input columns the script needs, and every declared output. Then stop.`,
+    `5. You have ${context.attemptLimit} test run${context.attemptLimit === 1 ? '' : 's'}. Each run_tests call uses one; failures come back filtered, with unrecognized lines withheld. When run_tests refuses, or the tests pass, call finalize_script once with the entrypoint, a plain-English summary, the input columns the script needs, every declared output, and in assumptions each choice you made that the request and the files did not settle, in plain English ([] when there were none). Then stop.`,
     `6. ${SYNTHETIC_DATA_WARNING}`,
     `7. ${AS_OF_RULE}`,
     `8. ${RERUNNABLE_TESTS_RULE}`,
     `9. ${HEADINGS_RULE}`,
     `10. ${DECIMAL_COMMA_RULE}`,
     `11. ${SAFEGUARD_CONTRACT_RULE}`,
+    `12. ${SCRIPT_ACCOUNT_RULE}`,
   ].join('\n');
 }

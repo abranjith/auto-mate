@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AutoMateError, ERROR_CODES, type Task, type TaskCounts } from '@automate/core';
-import { TaskHeader } from '../../../components/history/task-header';
+import { DeleteTaskButton } from '../../../components/history/delete-task-button';
 
 const mock = vi.hoisted(() => ({ navigate: vi.fn(), delete: vi.fn(), abort: vi.fn() }));
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => mock.navigate }));
@@ -14,7 +14,7 @@ const task: Task = { id: 3, name: '<script>Monthly report</script>', description
 const counts: TaskCounts = { runs: 3, inputs: 2, outputs: 5, openRunId: null };
 let root: HTMLDivElement;
 function mount(value = counts, client = new QueryClient()) {
-  return render(<QueryClientProvider client={client}><TaskHeader task={task} counts={value} /></QueryClientProvider>, { container: root });
+  return render(<QueryClientProvider client={client}><DeleteTaskButton task={task} counts={value} /></QueryClientProvider>, { container: root });
 }
 beforeEach(() => {
   mock.navigate.mockReset(); mock.delete.mockReset(); mock.abort.mockReset();

@@ -21,7 +21,9 @@ export type CodeVersionRow = typeof codeVersion.$inferSelect;
 export type CodeFileRow = typeof codeFile.$inferSelect;
 export interface CodeVersionWithFiles extends CodeVersionRow { readonly files: readonly CodeFileRow[] }
 export interface NewCodeFile { readonly path: string; readonly role: CodeFileRole; readonly content: string }
-export interface FinalDetails { readonly entrypoint: string; readonly declaredInputs: readonly DeclaredInput[]; readonly declaredOutputs: readonly DeclaredOutput[]; readonly summary: string }
+export interface FinalDetails { readonly entrypoint: string; readonly declaredInputs: readonly DeclaredInput[]; readonly declaredOutputs: readonly DeclaredOutput[]; readonly summary: string; /** What the AI said it assumed; null when it was not asked. */ readonly assumptions?: readonly string[] | null }
+/** Assumptions as stored: NULL keeps "not asked" apart from "none". */
+const storedAssumptions = (assumptions: readonly string[] | null | undefined): string | null => (assumptions ? JSON.stringify(assumptions) : null);
 type Tx = Parameters<Parameters<DatabaseConnection['db']['transaction']>[0]>[0];
 
 /** The relative directory a version's files are projected into. Forward slashes: it is stored, not joined. */
@@ -46,10 +48,10 @@ export class CodeVersionRepository {
   }
 
   /** Materialize immutable saved files as this execution's own final version. */
-  materialize(tx: Tx, input: { executionId: number; files: readonly NewCodeFile[]; entrypoint: string; summary: string; declaredInputs: readonly DeclaredInput[]; declaredOutputs: readonly DeclaredOutput[]; expectedDigest: string }): CodeVersionRow {
+  materialize(tx: Tx, input: { executionId: number; files: readonly NewCodeFile[]; entrypoint: string; summary: string; declaredInputs: readonly DeclaredInput[]; declaredOutputs: readonly DeclaredOutput[]; assumptions: readonly string[] | null; expectedDigest: string }): CodeVersionRow {
     const files = input.files.map((file) => ({ path: validateCodePath(file.path, file.role), role: file.role, content: file.content, byteSize: utf8ByteLength(file.content), sha256: createHash('sha256').update(file.content, 'utf8').digest('hex') }));
     if (!files.length || computeVersionDigest(files) !== input.expectedDigest) throw new RevisionIntegrityError();
-    const version = tx.insert(codeVersion).values({ executionId: input.executionId, attempt: 1, status: 'sealed', contentDigest: input.expectedDigest, dirPath: attemptDirPath(input.executionId, 1), entrypoint: validateCodePath(input.entrypoint, 'script'), isFinal: true, testsPassed: null, declaredInputs: JSON.stringify(input.declaredInputs), declaredOutputs: JSON.stringify(input.declaredOutputs), summary: input.summary, sealedAt: this.now(), createdAt: this.now() }).returning().get();
+    const version = tx.insert(codeVersion).values({ executionId: input.executionId, attempt: 1, status: 'sealed', contentDigest: input.expectedDigest, dirPath: attemptDirPath(input.executionId, 1), entrypoint: validateCodePath(input.entrypoint, 'script'), isFinal: true, testsPassed: null, declaredInputs: JSON.stringify(input.declaredInputs), declaredOutputs: JSON.stringify(input.declaredOutputs), summary: input.summary, assumptions: storedAssumptions(input.assumptions), sealedAt: this.now(), createdAt: this.now() }).returning().get();
     for (const file of files) tx.insert(codeFile).values({ codeVersionId: version.id, ...file, createdAt: this.now() }).run();
     const inserted = tx.select().from(codeFile).where(eq(codeFile.codeVersionId, version.id)).all();
     if (computeVersionDigest(inserted) !== input.expectedDigest) throw new RevisionIntegrityError();
@@ -105,7 +107,7 @@ export class CodeVersionRepository {
 
   /** Mark a sealed version as the execution's final one; the partial unique index allows exactly one. */
   markFinal(versionId: number, details: FinalDetails): CodeVersionRow {
-    return this.updateSealed(versionId, { isFinal: true, entrypoint: details.entrypoint, declaredInputs: JSON.stringify(details.declaredInputs), declaredOutputs: JSON.stringify(details.declaredOutputs), summary: details.summary });
+    return this.updateSealed(versionId, { isFinal: true, entrypoint: details.entrypoint, declaredInputs: JSON.stringify(details.declaredInputs), declaredOutputs: JSON.stringify(details.declaredOutputs), summary: details.summary, assumptions: storedAssumptions(details.assumptions) });
   }
 
   getById(id: number): CodeVersionRow | undefined {

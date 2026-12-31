@@ -66,8 +66,8 @@ export function joinAssistantText(ordered: readonly ConversationEvent[]): Conver
 }
 
 /** "Writing code", "Checking the code", "Run ended: Didn't finish" — the phase in words, not the state machine. */
-export function describeStateChange(event: Pick<StateChanged, 'to'>): string {
-  const label = describeRunState({ status: event.to }).label;
+export function describeStateChange(event: Pick<StateChanged, 'to'>, inputCount?: number | null): string {
+  const label = describeRunState({ status: event.to, inputCount }).label;
   return isTerminal(event.to) ? `Run ended: ${label}` : label;
 }
 
@@ -75,9 +75,15 @@ export function describeStateChange(event: Pick<StateChanged, 'to'>): string {
 export function ConversationView({
   events,
   executionId,
+  openClarificationId,
+  inputCount,
 }: {
   events: readonly ConversationEvent[];
   executionId?: number;
+  /** A question the page already asks in its current panel. */
+  openClarificationId?: number;
+  /** Files the run was given; null while that is not known yet. */
+  inputCount?: number | null;
 }) {
   const technical = useShowTechnical();
   const viewport = useRef<HTMLDivElement>(null);
@@ -171,10 +177,11 @@ export function ConversationView({
             case 'state_changed':
               return (
                 <p key={event.seq} className={ds.eventLine}>
-                  {describeStateChange(event)}
+                  {describeStateChange(event, inputCount)}
                 </p>
               );
             case 'clarification_requested':
+              if (event.clarificationId === openClarificationId) return <p key={event.seq} className={ds.eventLine}>Auto-Mate asked you a question. It is at the top of this page.</p>;
               return executionId ? <ClarificationEvent key={event.seq} executionId={executionId} clarificationId={event.clarificationId} /> : <p key={event.seq} className={ds.eventLine}>Clarification requested.</p>;
             case 'clarification_answered':
               return <p key={event.seq} className={ds.eventLine}>Clarification answered.</p>;

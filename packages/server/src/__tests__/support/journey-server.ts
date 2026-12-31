@@ -26,7 +26,12 @@ const REFUSED_KEY = 'journey-refused-key-0123456789';
 const WEB_DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../web/dist');
 
 /** What a browser test chooses when it starts the server. */
-interface JourneyOptions { readonly personal?: readonly string[] }
+interface JourneyOptions {
+  readonly personal?: readonly string[];
+  /** One file the script makes, in place of the sample's two. It starts with an AI service already connected. */
+  readonly result?: ScriptedResult;
+}
+interface ScriptedResult { readonly filename: string; readonly title: string; readonly content: string; /** A column of the attached file that the script reads. */ readonly reads: string; readonly notes?: readonly string[] }
 
 const WAITING_ROWS = Array.from({ length: 9 }, (_, index) => `R-${100 + index},Elm Road,${400 - index * 10}`);
 const OUTPUTS = [
@@ -46,24 +51,37 @@ if __name__ == "__main__":
     main()
 `;
 
+/** What one journey's script reads, makes, and says. */
+interface Scenario { readonly script: string; readonly summary: string; readonly reads: string; readonly outputs: readonly { filename: string; type: string; title: string; description: string }[]; readonly contents: readonly string[]; readonly notes: readonly string[] }
+const SAMPLE: Scenario = {
+  script: SCRIPT, summary: 'Cleans the reports and lists the ones that waited too long.', reads: 'road', outputs: OUTPUTS, notes: [],
+  contents: ['report_id,road,severity\nR-100,Elm Road,high\n', `report_id,road,days_waiting\n${WAITING_ROWS.join('\n')}\n`],
+};
+
+/** The scenario for a result the browser test supplies. */
+function scenarioFor(result: ScriptedResult | undefined): Scenario {
+  if (!result) return SAMPLE;
+  const script = SCRIPT.replace(/ {4}frame\.to_csv.*\n {4}frame\.head.*\n/, `    frame.groupby("${result.reads}").sum().to_csv(os.path.join(out, "${result.filename}"))\n`);
+  return { script, summary: `Makes ${result.title}.`, reads: result.reads, outputs: [{ filename: result.filename, type: 'csv', title: result.title, description: 'One row for each value.' }], contents: [result.content], notes: result.notes ?? [] };
+}
+
 /** Write what the script would have written. Test runs have no output to show. */
-const run: FakePythonRun = {
+const runOf = ({ outputs, contents, notes }: Scenario): FakePythonRun => ({
   onRun: ({ env, args }) => {
     const out = env.AUTOMATE_OUTPUT_DIR;
     if (!out || !args.includes('main.py')) return;
-    writeFileSync(path.join(out, 'cleaned.csv'), 'report_id,road,severity\nR-100,Elm Road,high\n');
-    writeFileSync(path.join(out, 'waiting.csv'), `report_id,road,days_waiting\n${WAITING_ROWS.join('\n')}\n`);
-    writeFileSync(path.join(out, 'manifest.json'), JSON.stringify({ artifacts: OUTPUTS }));
+    outputs.forEach(({ filename }, index) => writeFileSync(path.join(out, filename), contents[index]!));
+    writeFileSync(path.join(out, 'manifest.json'), JSON.stringify({ artifacts: outputs, notes }));
   },
-};
+});
 
 /** One scripted conversation that writes, tests, and finalizes a script for the newest file. */
-function scriptFor(app: { current?: FullApp }): FakeAgentScript {
+function scriptFor(app: { current?: FullApp }, { script, summary, reads, outputs }: Scenario): FakeAgentScript {
   return {
     events: [], result: { outcome: 'completed', stopReason: 'stop', usage: { turns: 1 } },
     get steps() {
       const upload = app.current!.h.store.connection.client.prepare('select stored_filename as name from upload order by id desc limit 1').get() as { name: string };
-      return [...writeSteps(upload.name, SCRIPT), RUN_TESTS, finalizeStep(upload.name, { summary: 'Cleans the reports and lists the ones that waited too long.', declaredInputs: [{ fileRole: upload.name, requiredColumns: [{ name: 'road', type: 'string' }] }], declaredOutputs: OUTPUTS })];
+      return [...writeSteps(upload.name, script), RUN_TESTS, finalizeStep(upload.name, { summary, assumptions: ['Each row counts once, unless the whole row is repeated.'], declaredInputs: [{ fileRole: upload.name, requiredColumns: [{ name: reads, type: 'string' }] }], declaredOutputs: outputs })];
     },
   };
 }
@@ -77,13 +95,14 @@ function serveWeb(app: Express): void {
 /** Start the server as a new installation. */
 async function start(options: JourneyOptions): Promise<FullApp> {
   const ref: { current?: FullApp } = {};
+  const scenario = scenarioFor(options.result); const run = runOf(scenario);
   const connection = new ScriptedConnection({ personal: options.personal ?? [] });
   connection.answer = (key) => (key === REFUSED_KEY ? 'refused' : 'works');
   const app = await startFullApp({
     // The harness leaves this empty so that a test can start the run itself. The app starts it.
     onApproved: (id) => { ref.current!.h.scriptRun.start(id); },
-    logger: pino({ level: 'debug' }, process.stdout), connection, connected: false, pythonReady: true, files: [],
-    scripts: () => [scriptFor(ref)], pythonRuns: [run, run, run], selection: (): AgentConfig => ref.current!.agent.configStore.require(), configureRoutes: serveWeb,
+    logger: pino({ level: 'debug' }, process.stdout), connection, connected: options.result !== undefined, pythonReady: true, files: [],
+    scripts: () => [scriptFor(ref, scenario)], pythonRuns: [run, run, run], selection: (): AgentConfig => ref.current!.agent.configStore.require(), configureRoutes: serveWeb,
   });
   ref.current = app;
   // The harness starts with a task of its own, which a new installation does not have.

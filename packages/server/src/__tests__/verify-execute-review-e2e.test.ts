@@ -55,6 +55,7 @@ describe('verify → approve → run → review, end to end', () => {
     expect(status(h)).toBe('awaiting_review');
     expect(h.repos.scriptRuns.getByExecution(h.execution.id)).toMatchObject({ status: 'succeeded', declaredOutputCount: 2, producedOutputCount: 2 });
     expect(h.repos.approvals.getGranted(h.execution.id)?.contentDigest).toBe(h.repos.scriptRuns.getByExecution(h.execution.id)?.contentDigest);
+    expect(count(h, 'result_evidence')).toBe(1);
     h.review.review(h.execution.id, { verdict: 'accepted' });
     expect(status(h)).toBe('completed');
     const transcript = h.transcript();
@@ -131,10 +132,16 @@ describe('verify → approve → run → review, end to end', () => {
   });
 
   it('6. rejection: a new feedback execution exists, the original is rejected and unchanged, and both are readable', async () => {
-    const h = await harness();
+    const written = producing(['totals.csv', 'counts.csv']);
+    const h = await harness({ pythonRuns: [{}, {}, { onRun: (request) => {
+      written.onRun!(request);
+      const manifest = path.join(request.env.AUTOMATE_OUTPUT_DIR!, 'manifest.json');
+      writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, 'utf8')) as object, notes: ['ACCOUNT-SENTINEL left out 3 rows.'] }));
+    } }] });
     await h.runToGate();
     await h.approve();
     await h.settledPhases(h.execution.id);
+    expect(h.repos.scriptRuns.getByExecution(h.execution.id)?.manifestJson).toContain('ACCOUNT-SENTINEL');
     const before = { run: h.repos.scriptRuns.getByExecution(h.execution.id), approval: h.repos.approvals.getGranted(h.execution.id), verification: h.repos.verifications.getLatest(h.execution.id), transcript: h.transcript() };
     const response = h.review.review(h.execution.id, { verdict: 'rejected', feedback: 'Counts should exclude blank regions.' });
     const retry = h.repos.executions.getById(response.retryExecutionId!)!;
@@ -143,6 +150,10 @@ describe('verify → approve → run → review, end to end', () => {
     expect({ run: h.repos.scriptRuns.getByExecution(h.execution.id), approval: h.repos.approvals.getGranted(h.execution.id), verification: h.repos.verifications.getLatest(h.execution.id), transcript: h.transcript().slice(0, before.transcript.length) }).toEqual(before);
     await h.quiesce();
     expect(h.transcript(retry.id).length).toBeGreaterThan(0);
+    // The retry's prompt carries the person's words, and nothing the script said about their file.
+    const prompts = h.provider.sessions.flatMap((session) => session.prompts);
+    expect(prompts.some((prompt) => prompt.includes('Counts should exclude blank regions.'))).toBe(true);
+    expect(prompts.join('\n')).not.toContain('ACCOUNT-SENTINEL');
     gapFree(h.transcript());
     gapFree(h.transcript(retry.id));
   });

@@ -40,14 +40,20 @@ export type ReuseServices = ReturnType<typeof reuseServices>;
  * A harness whose first run was generated, verified, approved, run, and accepted.
  * Python runs are scripted generously so later reruns also produce an output.
  */
-export async function acceptedHarness(options: { readonly extraRuns?: readonly FakePythonRun[]; readonly script?: string; readonly safeguard?: HarnessOptions['safeguard'] } = {}): Promise<VerificationHarness> {
+export async function acceptedHarness(options: { readonly extraRuns?: readonly FakePythonRun[]; readonly script?: string; readonly safeguard?: HarnessOptions['safeguard']; readonly files?: HarnessOptions['files']; readonly finalize?: Record<string, unknown> } = {}): Promise<VerificationHarness> {
   const pythonRuns = [{}, {}, PRODUCING, ...(options.extraRuns ?? []), ...Array.from({ length: 12 }, (_, index) => (index % 2 ? PRODUCING : {}))];
-  const h = await createVerificationHarness({ pythonRuns, onApproved: () => undefined, ...(options.script ? { script: options.script } : {}), ...(options.safeguard ? { safeguard: options.safeguard } : {}) });
+  const h = await createVerificationHarness({ pythonRuns, onApproved: () => undefined, ...(options.script ? { script: options.script } : {}), ...(options.safeguard ? { safeguard: options.safeguard } : {}), ...(options.files ? { files: options.files } : {}), ...(options.finalize ? { finalize: options.finalize } : {}) });
   await h.runToGate();
   await h.approve();
   await h.scriptRun.run(h.execution.id, new AbortController().signal);
   h.review.review(h.execution.id, { verdict: 'accepted' });
   return h;
+}
+
+/** A CSV with `region` and five date columns that read day-first or month-first: more questions than may be asked. */
+export function ambiguousDatesCsv(): string {
+  const dates = (row: number) => ['d1', 'd2', 'd3', 'd4', 'd5'].map((_name, column) => `0${1 + ((row + column) % 9)}/0${1 + (row % 9)}/2026`);
+  return `${['region,d1,d2,d3,d4,d5', ...Array.from({ length: 30 }, (_, row) => [['North', 'South'][row % 2], ...dates(row)].join(','))].join('\n')}\n`;
 }
 
 /** Stage one more profiled CSV shaped like the harness's first file. */

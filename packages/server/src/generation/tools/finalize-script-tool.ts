@@ -12,6 +12,7 @@
 import {
   FinalizeScriptArgsSchema,
   buildDisclosurePayload,
+  cleanStatedAssumptions,
   ValidationError,
   validateCodePath,
   type AgentToolDefinition,
@@ -39,7 +40,7 @@ export interface FinalizeResult { readonly codeVersionId: number; readonly diges
 export function createFinalizeScriptTool(deps: FinalizeScriptToolDependencies): AgentToolDefinition<typeof FinalizeScriptArgsSchema> {
   return {
     name: 'finalize_script',
-    description: 'Choose the version to hand to the application: the files written since the last test run, or else the most recently tested version. Give the entrypoint script, a plain-English summary for a non-programmer, the input files and columns the script needs, and every output it writes (the same entries as manifest.json). Call it exactly once, then stop. A version whose tests did not pass may still be finalized; the application checks it independently before anything runs on real data.',
+    description: 'Choose the version to hand to the application: the files written since the last test run, or else the most recently tested version. Give the entrypoint script, a plain-English summary for a non-programmer, the input files and columns the script needs, every output it writes (the same entries as manifest.json), and the assumptions you made. Call it exactly once, then stop. A version whose tests did not pass may still be finalized; the application checks it independently before anything runs on real data.',
     parameters: FinalizeScriptArgsSchema,
     execute: async (args, context) => finalize(deps, executionIdOf(context), args),
   };
@@ -53,7 +54,7 @@ async function finalize(deps: FinalizeScriptToolDependencies, executionId: numbe
   const scripts = deps.versions.listFiles([version.id]).filter(({ role }) => role === 'script').map(({ path }) => path);
   if (!scripts.includes(entrypoint)) throw new ValidationError(`\`${entrypoint}\` is not a script in attempt ${version.attempt}. Scripts in it: ${scripts.join(', ') || 'none'}.`);
   assertColumnsExist(deps, executionId, args.declaredInputs);
-  const final = deps.workspace.finalize(version.id, { entrypoint, summary: args.summary, declaredInputs: args.declaredInputs, declaredOutputs: args.declaredOutputs });
+  const final = deps.workspace.finalize(version.id, { entrypoint, summary: args.summary, declaredInputs: args.declaredInputs, declaredOutputs: args.declaredOutputs, assumptions: cleanStatedAssumptions(args.assumptions) });
   deps.logger.info({ executionId, codeVersionId: final.id, digest: final.contentDigest, testsPassed: final.testsPassed }, 'code version finalized');
   return { codeVersionId: final.id, digest: final.contentDigest!, attempt: final.attempt, testsPassed: final.testsPassed };
 }

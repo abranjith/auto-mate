@@ -28,7 +28,7 @@ This is a transparency and consent feature. It controls and records what Auto-Ma
 3. Confirm the provider and model. Expand the payload to read the exact plain text that will be disclosed.
 4. Answer every item under **Decisions required before starting**. These pre-flight decisions use the offered choices only; the agent has not started yet and cannot interpret a typed answer here. Nothing is preselected. The start button remains disabled until every required choice has an answer.
 5. Read **Things to know**, when it is shown. It lists facts that need no answer, such as numbers written with a comma (`3,50`), which are kept as text until converted, or statistics that cover only part of a large table.
-6. Review **Decisions Auto-Mate applied**. When an item offers a selector, you can choose a different cosmetic default before approval.
+6. Review **Decisions Auto-Mate applied**. When an item offers a selector, you can choose something else before approval. A changed choice is recorded as yours and used for the run; an unchanged one is recorded as Auto-Mate's.
 7. Leave **Allow filtered diagnostics for automatic repair** on, or turn it off. The worked example shows how quoted values are replaced before a diagnostic can be sent.
 8. Select **Approve and start**. Auto-Mate first records the consent and then creates the task. If recording consent fails, the task is not created.
 
@@ -140,5 +140,4 @@ Each original agent question can have one follow-up, and that follow-up can have
 - Clarification answers carry forward within the same task's retries. A separate new task does not inherit answered agent questions or pre-flight choices from an earlier task.
 - Server restart does not resume an open provider session. A pending clarification is marked `interrupted`, the execution is reconciled as failed, and its already saved answers remain available for a retry path.
 - Waiting is indefinite; there is no clarification timeout. Provider-side session expiry surfaces as a failed run.
-- The review exposes controls for overriding cosmetic defaults, but the current task-create request carries required pre-flight decisions only. Cosmetic override submission is not yet part of the persisted task contract.
 - Diagnostic filtering deliberately sacrifices repair detail. Unknown line shapes are removed rather than scrubbed and forwarded.

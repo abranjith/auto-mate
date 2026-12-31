@@ -1,5 +1,5 @@
 import { Value } from '@sinclair/typebox/value';
-import { classifyFindings, InputContractSchema, RevisionIntegrityError, TemplateNotFoundError, TemplateRevisionNotFoundError, UploadAlreadyAttachedError, UploadNotFoundError, ValidationError, buildTableIndex, checkCompatibility, compatibilityDigest, resolveAsOf, type AsOf, type CompatibilityReport, type InputContract, type RuntimeDetail } from '@automate/core';
+import { classifyFindings, InputContractSchema, RevisionIntegrityError, TemplateNotFoundError, TemplateRevisionNotFoundError, UploadAlreadyAttachedError, UploadNotFoundError, ValidationError, buildTableIndex, rekeyRules, checkCompatibility, compatibilityDigest, resolveAsOf, type AsOf, type CompatibilityReport, type InputContract, type RuntimeDetail } from '@automate/core';
 import type { Logger } from 'pino';
 import type { TemplateRepository, TemplateRevisionRow } from '../db/repositories/template-repository';
 import type { ExecutionReuseRepository } from '../db/repositories/execution-reuse-repository';
@@ -54,7 +54,10 @@ export class CompatibilityService {
     });
     const inputs = uploads.map((upload, position) => ({ position, uploadId: upload.id, inputName: contract.inputs[position]?.inputName ?? upload.storedFilename, label: upload.originalFilename, format: upload.format as 'csv' | 'xlsx', sourceSha256: upload.sha256, tables: this.deps.profiles.listByUpload(upload.id) }));
     const index = buildTableIndex(inputs);
-    const findings = classifyFindings(index.map(({ table }) => table)).required;
+    const { required, demoted } = classifyFindings(index.map(({ table }) => table));
+    // A choice the first run made by default is checked when the revision recorded it. One it never recorded is not a reason to stop.
+    const recorded = rekeyRules(contract.rules, index);
+    const findings = [...required, ...demoted.filter(({ findingKey }) => findingKey in recorded)];
     const current = this.deps.runtime.getReady('script');
     const detail = current?.packageJson ? { pythonVersion: current.pythonVersion, uvVersion: current.uvVersion, platform: current.platform, arch: current.arch, packages: JSON.parse(current.packageJson) as RuntimeDetail['packages'] } : null;
     const nowMs = (this.deps.now?.() ?? new Date()).getTime();

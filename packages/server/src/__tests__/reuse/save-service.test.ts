@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SaveService } from '../../reuse/index';
 import type { VerificationHarness } from '../support/verification-harness';
-import { acceptedHarness, reuseServices, rows } from '../support/reuse-harness';
+import { acceptedHarness, ambiguousDatesCsv, reuseServices, rows, stageSimilar } from '../support/reuse-harness';
 import { MAIN_PY } from '../support/generation-harness';
 
 const harnesses: VerificationHarness[] = [];
@@ -55,6 +55,25 @@ describe('SaveService.save: the saved revision', () => {
     const saved = s.save.save(h.execution.id, {});
     const contract = JSON.parse(saved.revision.inputContract) as { notes: { question: string; answer: string }[] };
     expect(contract.notes).toEqual([{ question: 'Which format?', answer: 'A single web page' }, { question: 'What else?', answer: 'A brief summary' }]);
+  });
+
+  it('remembers a choice made by default, and still fits a task saved without one', async () => {
+    const { h, s } = await setup({ files: [{ name: 'dates.csv', bytes: Buffer.from(ambiguousDatesCsv()), format: 'csv' }] });
+    const required = h.disclosure.buildPreview([h.upload!.id]).required.map(({ findingKey, options }) => ({ findingKey, choice: options[1]!.value }));
+    const resolved = h.preflight.resolveDecisions([h.upload!.id], required);
+    expect(resolved.map(({ answerSource }) => answerSource)).toEqual(['user', 'user', 'user', 'default', 'default']);
+    const fitOf = async (templateId: number) => s.compatibility.checkStaged(templateId, { uploadIds: [(await stageSimilar(h, 'next.csv', ambiguousDatesCsv())).id], timeZone: 'UTC' }).report;
+    h.preflight.persist(h.execution.id, resolved.slice(0, 3));
+    const older = s.save.save(h.execution.id, { name: 'Older' });
+    expect((await fitOf(older.template.id))).toMatchObject({ rules: { applied: 3, unrecorded: 0 } });
+    expect((await fitOf(older.template.id)).status).not.toBe('incompatible');
+    s.templates.delete(older.template.id);
+    h.preflight.persist(h.execution.id, resolved.slice(3));
+    const saved = s.save.save(h.execution.id, { name: 'Newer' });
+    const contract = JSON.parse(saved.revision.inputContract) as { rules: { column: string; answer: string }[] };
+    expect(contract.rules.map(({ column }) => column)).toEqual(['d1', 'd2', 'd3', 'd4', 'd5']);
+    expect(contract.rules[4]!.answer).toBe(resolved[4]!.proposedDefault);
+    expect((await fitOf(saved.template.id)).rules).toMatchObject({ applied: 5, conflicts: 0, unrecorded: 0 });
   });
 
   it('records a direct clock read in main.py, but not one only in a test file', async () => {
