@@ -36,6 +36,10 @@ export interface TaskRouteDependencies {
   preflight?: PreflightService;
   consents?: DisclosureConsentRepository;
   history?: HistoryRepository;
+  /** Refuses new AI work when no AI service is connected (FEAT-116). Runs before any row is written. */
+  assertConnected?: () => Promise<void>;
+  /** Told which sample a new task was started from (FEAT-116). */
+  onSampleTask?: (sampleId: string, taskId: number) => void;
 }
 function parseId(value: string): number {
   const id = Number(value);
@@ -65,7 +69,8 @@ export function taskRoute(deps: TaskRouteDependencies): Router {
     originGuard(deps.config),
     async (request, response, next) => {
       try {
-        const { prompt, uploadIds = [], disclosureAck, preflightDecisions = [], timeZone } = parseCreateTask(request.body);
+        const { prompt, uploadIds = [], disclosureAck, preflightDecisions = [], timeZone, sampleId } = parseCreateTask(request.body);
+        await deps.assertConnected?.();
         const uploads = deps.uploads;
         if (uploadIds.length > 0 && !uploads)
           throw new ValidationError('File attachments are not available.');
@@ -91,6 +96,7 @@ export function taskRoute(deps: TaskRouteDependencies): Router {
               },
           timeZone,
         );
+        if (sampleId !== undefined) deps.onSampleTask?.(sampleId, created.task.id);
         // Files move only after commit; a failed move marks that upload, never the task.
         if (uploads && claimed.length > 0)
           await uploads.moveAttached(created.task.id, claimed);

@@ -9,6 +9,8 @@ import { originGuard } from '../middleware/origin-guard';
 export interface GenerationRouteDependencies {
   readonly generation: GenerationService;
   readonly config: ServerConfig;
+  /** Refuses new AI work when no AI service is connected (FEAT-116). */
+  readonly assertConnected?: () => Promise<void>;
 }
 
 function idOf(raw: unknown, what: string): number {
@@ -39,10 +41,11 @@ export function generationRoute(deps: GenerationRouteDependencies): Router {
   router.get('/api/executions/:id/fixtures', (request, response, next) => {
     try { response.json({ fixtures: deps.generation.listFixtures(idOf(request.params.id, 'execution')) }); } catch (cause) { next(cause); }
   });
-  router.post('/api/executions/:id/retry', originGuard(deps.config), (request, response, next) => {
+  router.post('/api/executions/:id/retry', originGuard(deps.config), async (request, response, next) => {
     try {
       const id = idOf(request.params.id, 'execution');
       const retry = parseRetry(request.body);
+      await deps.assertConnected?.();
       const created = deps.generation.retry(id, retry.guidance, 'rerun', retry.preflightDecisions);
       response.status(201).json({ task: presentTask(created.task), execution: presentExecution(created.execution) });
     } catch (cause) { next(cause); }

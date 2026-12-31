@@ -14,8 +14,9 @@ Run `pnpm dev` from the repository root and open <http://127.0.0.1:5173/>. The t
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **New task** (`/`)           | Enter a description, optionally attach up to five CSV/TSV/XLSX files, and review disclosure before an attachment task starts.                                                                                   |
 | **Task** (`/tasks/<taskId>`) | Follow the latest run, review the original request and inputs, and open older runs in its lineage rail. Each run has a stable `/tasks/<taskId>/runs/<executionId>` URL. The task header offers **Delete task**. |
+| **Setup** (`/setup`)         | Connect an AI service, see what is sent, and finish a sample task. Opens by itself on a new installation. |
 | **History** (`/history`)     | Search and filter tasks, resume a run that needs your answer or decision, and open past task records.                                                                                                           |
-| **Settings** (`/settings`)   | Configure and test the provider; inspect both Python environments, their locked package lists and preparation state; retry preparation with **Prepare now**.                                                    |
+| **Settings** (`/settings`)   | See, test, and change the AI service, and switch, replace, or remove its sign-in; open setup again; inspect both Python environments, their locked package lists and preparation state; retry preparation with **Prepare now**.                                                    |
 
 The theme button switches between light and dark modes. The header polls server health and reports **Server connected**, **Server degraded**, or **Server unreachable**.
 
@@ -23,7 +24,7 @@ The theme button switches between light and dark modes. The header polls server 
 
 On your first visit, **Before your first task** explains what Auto-Mate runs on your computer and lists the four pilot rules. Select **Got it** to hide it in this browser; **Settings → What runs on your computer** always has it. The notice does not stop you from starting a task.
 
-Configure and test a provider under **Settings** first. A description must contain 1-8,000 characters and cannot be whitespace-only. Ctrl/Cmd+Enter submits from the composer.
+Connect an AI service in [setup](features/guided-first-run.md) or **Settings** first. Without one, **New task** says so and links to setup; what you typed and attached is kept. When you attach a file, **Ideas for this file** offers up to three requests made from its own columns. A description must contain 1-8,000 characters and cannot be whitespace-only. Ctrl/Cmd+Enter submits from the composer.
 
 A text-only task starts directly and runs as a plain conversation. An attachment task must pass the disclosure review described below and then runs as a code-generation run. Successful creation opens `/tasks/<taskId>` immediately. An execution can move through:
 
@@ -397,6 +398,16 @@ Check, approval, run, and review errors include:
 
 Other common errors include `TASK_NOT_FOUND`, `EXECUTION_NOT_FOUND`, `EXECUTION_NOT_RUNNING`, `EXECUTION_INTERRUPTED`, `EXECUTION_LIMIT_REACHED`, `ORIGIN_REJECTED`, and `VALIDATION_ERROR`. Upload errors are listed in the [ingestion reference](features/csv-xlsx-ingestion.md#api).
 
+When the AI service cannot be used, the run or request reports one of these codes. The page shows the same problem in words, and the code under **Show technical details**:
+
+| Code | Recovery |
+| --- | --- |
+| `AGENT_AUTH_UNAVAILABLE` | No AI service is connected. Open setup and connect one. |
+| `AGENT_SIGN_IN_EXPIRED` | The account sign-in could not be renewed. Try again, then sign in again. |
+| `AGENT_REQUEST_REFUSED` | The service did not accept the request. Check the key, the account's credit and limits, and the model. |
+| `AGENT_PROVIDER_UNAVAILABLE` | The service could not be reached or was busy. Check the connection and retry in a moment. |
+| `AGENT_MODEL_NOT_FOUND` | The chosen model is not available. Choose another in Settings. |
+
 Runtime preparation and execution can report these codes:
 
 | Code                     | Recovery                                                                                                                                            |
@@ -501,6 +512,8 @@ Run repository commands from the root:
 | `pnpm runtime:lock`         | Regenerate and review both committed Python locks after changing exact pins.    |
 
 ## Local storage
+
+A sign-in made for Auto-Mate is stored in `~/.automate/pi/auth.json`, in a folder closed to other accounts on the computer. A script Auto-Mate runs has your access and could read it. **Settings → Sign-in → Remove** deletes it.
 
 Tasks, executions, ordered events, upload profiles, consent snapshots, transmission receipts, clarification batches, questions, answers, generated code versions, attempts, and synthetic-data records persist in `~/.automate/data/automate.db` by default. Uploaded files live beneath `~/.automate/uploads/`; unattached uploads are swept after the configured staging TTL, while attached files live for the task's lifetime. Raw provider session logs are local debugging artifacts and are not returned by task or execution APIs.
 

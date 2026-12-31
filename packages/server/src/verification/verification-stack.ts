@@ -57,6 +57,8 @@ export interface VerificationStackDependencies {
   readonly workspace: Pick<CodeWorkspace, 'project'>;
   readonly fixtureService: Pick<FixtureService, 'rebuild'>;
   readonly generation: Pick<GenerationService, 'retry'>;
+  /** Told about every accepted result (FEAT-116). */
+  readonly onAccepted?: (executionId: number) => void;
   readonly registry: () => TaskSessionRegistry;
   /** FEAT-109 limits; defaults when absent. */
   readonly artifactConfig?: ArtifactConfig;
@@ -90,7 +92,7 @@ export function createVerificationStack(deps: VerificationStackDependencies) {
   const intents = new RunIntentService({ executions: deps.executions, versions: deps.versions, verifications, uploads: deps.uploads, inputResolver: inputs, reuse, profiles: deps.profiles });
   const runs = new ScriptRunService({ executions: deps.executions, versions: deps.versions, uploads: deps.uploads, inputs, scriptRuns, runner: deps.runner, probe, provisioner, project: (id) => deps.workspace.project(id), paths, state, publish, track, logger, timeoutMs: config.scriptRunTimeoutMs, maxOutputBytes: config.maxRunOutputBytes, registrar, artifacts });
   const approval = new ApprovalService({ executions: deps.executions, approvals, intents, probe, state, publish, assertCapacity: () => deps.registry().assertCapacity(), onApproved: (id) => { runs.start(id); }, reverify: (id) => { verification.start(id); }, logger });
-  const review = new ReviewService({ executions: deps.executions, reuse, state, publish, retry: (id, feedback) => deps.generation.retry(id, feedback, 'feedback'), logger, maxFeedbackChars: config.maxReviewFeedbackChars });
+  const review = new ReviewService({ executions: deps.executions, reuse, state, publish, retry: (id, feedback) => deps.generation.retry(id, feedback, 'feedback'), logger, maxFeedbackChars: config.maxReviewFeedbackChars, ...(deps.onAccepted ? { onAccepted: deps.onAccepted } : {}) });
   return {
     verification, intents, approval, runs, review, verifications, scriptRuns, artifacts,
     /** The registry's hand-off: a finalized generation starts its verification pass. */

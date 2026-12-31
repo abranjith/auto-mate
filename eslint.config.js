@@ -2,12 +2,12 @@ import eslint from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
 /** The Pi SDK may be imported only behind the AgentProvider seam. */
-const PI_SDK_BOUNDARY = {
-  name: '@earendil-works/pi-coding-agent',
+const PI_SDK_BOUNDARY = ['@earendil-works/pi-coding-agent', '@earendil-works/pi-ai'].map((name) => ({
+  name,
   message:
     'The Pi SDK may only be imported under packages/server/src/agent/adapters/pi/. ' +
     'Everything else consumes the AgentProvider seam from @automate/core.',
-};
+}));
 
 export default tseslint.config(
   { ignores: ['**/dist/**', '**/node_modules/**', '**/routeTree.gen.ts', '**/drizzle/**', '**/__fixtures__/**', '.github/modernize/**'] },
@@ -18,7 +18,7 @@ export default tseslint.config(
   {
     files: ['packages/**/*.{ts,tsx}'],
     rules: {
-      'no-restricted-imports': ['error', { paths: [PI_SDK_BOUNDARY], patterns: [{ group: ['@earendil-works/pi-coding-agent/*'], message: PI_SDK_BOUNDARY.message }] }],
+      'no-restricted-imports': ['error', { paths: PI_SDK_BOUNDARY, patterns: PI_SDK_BOUNDARY.map(({ name, message }) => ({ group: [`${name}/*`], message })) }],
     },
   },
   {

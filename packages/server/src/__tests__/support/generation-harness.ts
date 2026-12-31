@@ -7,7 +7,7 @@ import { createApp } from '../../app';
 import type { ServerConfig } from '../../config/env';
 import { GenerationService } from '../../generation/generation-service';
 import { PreflightService } from '../../disclosure/preflight-service';
-import type { ConversationEvent, PythonRunner } from '@automate/core';
+import type { AgentConfig, ConversationEvent, PythonRunner } from '@automate/core';
 import { FakeAgentProvider, type FakeAgentScript, type FakeAgentStep } from '../../agent/testing/fake-agent-provider';
 import { TaskSessionRegistry } from '../../conversation/task-session-registry';
 import { ConversationEventRepository } from '../../db/repositories/conversation-event-repository';
@@ -70,6 +70,8 @@ export interface HarnessOptions {
   readonly prompt?: string;
   /** FEAT-107: finalized runs end in `verifying` and are handed to this callback instead of completing. */
   readonly onHandOff?: (execution: ExecutionRow) => void;
+  /** FEAT-116: read the selection from here, so a whole-app journey shows the AI service that was chosen. */
+  readonly selection?: () => AgentConfig;
 }
 
 /** Build the stack, stage and approve the files, and create the task — without starting it. */
@@ -79,7 +81,8 @@ export async function createGenerationHarness(options: HarnessOptions = {}) {
   const c = store.connection;
   const repos = { tasks: new TaskRepository(c), executions: new ExecutionRepository(c), events: new ConversationEventRepository(c), uploads: new UploadRepository(c), profiles: new UploadProfileRepository(c), consents: new DisclosureConsentRepository(c), transmissions: new DisclosureTransmissionRepository(c), clarifications: new ClarificationRepository(c), versions: new CodeVersionRepository(c), attempts: new GenerationAttemptRepository(c), fixtures: new SyntheticFixtureRepository(c) };
   const model = { value: 'fake-model' };
-  const configStore = { load: () => ({ provider: 'fake', model: model.value, auth: { mode: 'managed' as const } }) };
+  const selected = () => options.selection?.() ?? { provider: 'fake', model: model.value, auth: { mode: 'managed' as const } };
+  const configStore = { require: selected };
   const disclosure = new DisclosureService({ uploads: repos.uploads, profiles: repos.profiles, consents: repos.consents, configStore: configStore as never });
   const files = options.files ?? [{ name: 'sales.csv', bytes: Buffer.from(sentinelCsv()), format: 'csv' as const }];
   const staged: UploadRow[] = [];
@@ -107,7 +110,7 @@ export async function createGenerationHarness(options: HarnessOptions = {}) {
   const upload = uploads[0] ?? null;
   const scripts = options.scripts?.(upload) ?? [{ events: [], steps: options.steps?.(upload) ?? [], result: COMPLETED }];
   const provider = new FakeAgentProvider(scripts);
-  const registry = new TaskSessionRegistry({ provider, executions: repos.executions, events: repos.events, strategy, paths: store.paths, model: () => ({ provider: 'fake', id: model.value }), auth: () => ({ mode: 'managed' }), logger, maxConcurrentExecutions: 5, clarifications: clarificationService, onInterrupted: (id) => repos.attempts.abortRunning(id), ...(options.onHandOff ? { onHandOff: (row: ExecutionRow) => options.onHandOff!(row) } : {}) });
+  const registry = new TaskSessionRegistry({ provider, executions: repos.executions, events: repos.events, strategy, paths: store.paths, model: () => ({ provider: selected().provider, id: selected().model }), auth: () => ({ mode: 'managed' }), logger, maxConcurrentExecutions: 5, clarifications: clarificationService, onInterrupted: (id) => repos.attempts.abortRunning(id), ...(options.onHandOff ? { onHandOff: (row: ExecutionRow) => options.onHandOff!(row) } : {}) });
   registryRef.current = registry;
   const preflight = new PreflightService(repos.profiles, repos.clarifications);
   const service = new GenerationService({ tasks: repos.tasks, executions: repos.executions, versions: repos.versions, attempts: repos.attempts, fixtures: repos.fixtures, fixtureService, transmissions: repos.transmissions, uploads: repos.uploads, disclosure, preflight, reuse: new ExecutionReuseRepository(store.connection), registry, logger, limits });

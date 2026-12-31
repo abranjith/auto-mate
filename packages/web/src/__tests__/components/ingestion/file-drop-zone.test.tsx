@@ -37,7 +37,7 @@ describe('checkFiles', () => {
 describe('FileDropZone', () => {
   it('renders a labelled file input accepting only the three extensions', () => {
     render(<FileDropZone existingCount={0} onAccept={vi.fn()} />);
-    const input = screen.getByLabelText(/attach csv or excel files/i) as HTMLInputElement;
+    const input = screen.getByLabelText('Your CSV or Excel files (optional)') as HTMLInputElement;
     expect(input.type).toBe('file');
     expect(input.accept).toBe('.csv,.tsv,.xlsx');
     expect(input.multiple).toBe(true);
@@ -46,7 +46,7 @@ describe('FileDropZone', () => {
   it('passes chosen and dropped files through one handler', async () => {
     const onAccept = vi.fn();
     render(<FileDropZone existingCount={0} onAccept={onAccept} />);
-    await userEvent.upload(screen.getByLabelText(/attach csv/i), fileOf('a.csv'));
+    await userEvent.upload(screen.getByLabelText('Your CSV or Excel files (optional)'), fileOf('a.csv'));
     fireEvent.drop(screen.getByTestId('file-drop-zone'), { dataTransfer: { files: [fileOf('b.csv'), fileOf('c.xlsx')] } });
     expect(onAccept.mock.calls.map(([files]) => (files as File[]).map(({ name }) => name))).toEqual([['a.csv'], ['b.csv', 'c.xlsx']]);
   });
@@ -71,7 +71,7 @@ describe('FileDropZone', () => {
     const user = userEvent.setup();
     render(<FileDropZone existingCount={0} onAccept={vi.fn()} />);
     await user.tab();
-    expect(document.activeElement).toBe(screen.getByLabelText(/attach csv/i));
+    expect(document.activeElement).toBe(screen.getByLabelText('Your CSV or Excel files (optional)'));
   });
 
   it('ignores drops while disabled', () => {

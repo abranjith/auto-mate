@@ -17,7 +17,7 @@ import type { ScriptRunStatus } from '../contracts/verification-api';
 import { describeLimitBreach, type LimitBreach } from '../execution/runtime-environment';
 
 /** A control the outcome panel renders. Every member must have one. */
-export const NEXT_STEP_ACTIONS = ['review_result', 'download_produced', 'retry_with_detail', 'adjust_request', 'open_transcript', 'open_checks', 'prepare_runtime', 'cancel'] as const;
+export const NEXT_STEP_ACTIONS = ['review_result', 'download_produced', 'retry_with_detail', 'adjust_request', 'open_transcript', 'open_checks', 'prepare_runtime', 'connect_provider', 'cancel'] as const;
 export type NextStepAction = (typeof NEXT_STEP_ACTIONS)[number];
 
 export interface NextStep {
@@ -56,6 +56,7 @@ const STEP: Readonly<Record<NextStepAction, NextStep>> = {
   open_transcript: { action: 'open_transcript', label: 'See what happened, step by step' },
   open_checks: { action: 'open_checks', label: 'See what the checks found' },
   prepare_runtime: { action: 'prepare_runtime', label: 'Open Settings to prepare Python' },
+  connect_provider: { action: 'connect_provider', label: 'Check the AI service connection' },
   cancel: { action: 'cancel', label: 'Stop the run' },
 };
 

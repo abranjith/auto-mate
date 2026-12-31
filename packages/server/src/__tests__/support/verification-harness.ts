@@ -30,6 +30,8 @@ export interface VerificationHarnessOptions extends HarnessOptions {
   readonly verificationTimeoutMs?: number;
   /** Replaces the real-run start after an approval; defaults to the harness's own run leg once wired. */
   readonly onApproved?: (executionId: number) => void;
+  /** FEAT-116: told about every accepted result. */
+  readonly onAccepted?: (executionId: number) => void;
   readonly scriptRunTimeoutMs?: number;
   readonly maxRunOutputBytes?: number;
   readonly provisioner?: Pick<RuntimeProvisioner, 'ensureRuntime' | 'getReadiness' | 'getLauncherDigest'>;
@@ -65,7 +67,7 @@ export async function createVerificationHarness(options: VerificationHarnessOpti
   const scriptRun = new ScriptRunService({ executions: repos.executions, versions: repos.versions, uploads: repos.uploads, inputs, scriptRuns: repos.scriptRuns, runner: h.safeguarded, probe, project: (id) => h.workspace.project(id), paths: h.store.paths, state, publish, track: (id, job) => h.registry.track(id, job), logger, ...(options.provisioner ? { provisioner: options.provisioner } : {}), ...(options.scriptRunTimeoutMs ? { timeoutMs: options.scriptRunTimeoutMs } : {}), ...(options.maxRunOutputBytes ? { maxOutputBytes: options.maxRunOutputBytes } : {}), ...(registrar ? { registrar, artifacts: repos.artifacts } : {}) });
   const hooks = { onApproved: (id: number) => { approved.push(id); if (options.onApproved) options.onApproved(id); else scriptRun.start(id); } };
   const approval = new ApprovalService({ executions: repos.executions, approvals: repos.approvals, intents, probe, state, publish, assertCapacity: () => h.registry.assertCapacity(), onApproved: (id) => hooks.onApproved(id), reverify: (id) => { verification.start(id); }, logger });
-  const review = new ReviewService({ executions: repos.executions, reuse: repos.reuse, state, publish, retry: (id, feedback) => h.service.retry(id, feedback, 'feedback'), logger });
+  const review = new ReviewService({ executions: repos.executions, reuse: repos.reuse, state, publish, retry: (id, feedback) => h.service.retry(id, feedback, 'feedback'), logger, ...(options.onAccepted ? { onAccepted: options.onAccepted } : {}) });
   /** Run generation and wait until the hand-off's verification has settled too. */
   async function runToGate(execution: ExecutionRow = h.execution): Promise<ExecutionRow> {
     await h.run(execution);

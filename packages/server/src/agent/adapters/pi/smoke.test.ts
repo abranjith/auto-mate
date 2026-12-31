@@ -17,6 +17,7 @@ afterEach(() => temporary.splice(0).forEach((dir) => rmSync(dir, { recursive: tr
 function stubRuntimeFactory(status: { configured: boolean; source?: string } = { configured: true, source: 'stored' }): ModelRuntimeFactory {
   return () => Promise.resolve({
     getProviderAuthStatus: () => status,
+    getAuth: () => Promise.resolve({ auth: { apiKey: 'stub-key-value' } }),
     getModels: () => [{ id: 'claude-sonnet-5' }],
     getModel: (_provider: string, id: string) => (id === 'claude-sonnet-5' ? { id } : undefined),
     dispose: () => Promise.resolve(),
@@ -122,7 +123,7 @@ describe('agent smoke check', () => {
     });
     it('raises AGENT_MODEL_NOT_FOUND for an unknown model', async () => {
       const options = smokeOptions(new StubPiSession(successScript()));
-      await expect(runAgentSmoke({ ...options, model: { provider: 'anthropic', id: 'claude-nope' } })).rejects.toThrow(/claude-sonnet-5/);
+      await expect(runAgentSmoke({ ...options, model: { provider: 'anthropic', id: 'claude-nope' } })).rejects.toMatchObject({ code: 'AGENT_MODEL_NOT_FOUND' });
     });
   });
 

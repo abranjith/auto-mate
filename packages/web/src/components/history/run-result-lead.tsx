@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { describeRunFailure, isSavedCodeRun, type ArtifactListResponse, type ConversationEvent, type ExecutionSummary, type RunRecord, type RunOutcomeInput } from '@automate/core';
+import { describeRunFailure, isSavedCodeRun, providerProblemForCode, type ArtifactListResponse, type ConversationEvent, type ExecutionSummary, type RunRecord, type RunOutcomeInput } from '@automate/core';
 import { getRunTimeline } from '../../api/history-queries';
 import { getRun } from '../../api/verification-queries';
 import { getAttempts } from '../../api/generation-queries';
@@ -26,7 +26,7 @@ export function RunResultLead({ execution, events, artifacts, record }: { execut
   if (!RESULT_STATUSES.has(execution.status)) return null;
   const reply = !isGenerationRun(events) && execution.status === 'completed' ? joinAssistantText([...events].sort((a, b) => a.seq - b.seq)).filter((event) => event.type === 'assistant_text').at(-1) : undefined;
   const canRetry = latest.data?.items[0]?.id === execution.id;
-  const retry = canRetry && record ? <RunAgainButton taskId={execution.taskId} executionId={execution.id} uploadIds={record.inputs.map((input) => input.id)} savedCode={isSavedCodeRun(record.reuse?.kind)} /> : record?.chain.next.map((next) => <Link key={next.id} className={ds.historyLink} to="/tasks/$taskId/runs/$executionId" params={{ taskId: String(execution.taskId), executionId: String(next.id) }}>Run {next.runNumber} came from this run</Link>);
+  const retry = canRetry && record ? <RunAgainButton taskId={execution.taskId} executionId={execution.id} uploadIds={record.inputs.map((input) => input.id)} savedCode={isSavedCodeRun(record.reuse?.kind)} connectionExplained={providerProblemForCode(execution.error?.code ?? record.execution.errorCode ?? null) !== undefined} /> : record?.chain.next.map((next) => <Link key={next.id} className={ds.historyLink} to="/tasks/$taskId/runs/$executionId" params={{ taskId: String(execution.taskId), executionId: String(next.id) }}>Run {next.runNumber} came from this run</Link>);
   const missing = artifacts?.discrepancies.find((entry) => entry.kind === 'missing')?.count ?? 0;
   const scriptRun: RunOutcomeInput | null = run.data ? { status: run.data.status, exitCode: run.data.exitCode, limitBreached: run.data.limitBreached, manifestPresent: run.data.manifestPresent, declaredOutputCount: run.data.declaredOutputCount, missingDeclaredCount: missing } : null;
   const showOutcome = ['failed', 'aborted', 'rejected'].includes(execution.status) || !!run.data && needsOutcomePanel(run.data, artifacts);

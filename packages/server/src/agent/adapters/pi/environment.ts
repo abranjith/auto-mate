@@ -7,12 +7,14 @@
  * fully controlled: it yields exactly the caller-supplied system prompt and
  * zero extensions, skills, prompt templates, themes, and context files.
  *
- * Pointing auth at an existing personal Pi `auth.json` is an explicit,
- * documented opt-in (`auth.mode: 'personal-pi'`). It changes the auth path and
+ * Using the person's own Pi `auth.json` is an explicit choice
+ * (`auth.mode: 'personal-pi'`). It changes the auth path and
  * nothing else — `enumerate()` is the assertable evidence of that.
  */
 
+import { existsSync } from 'node:fs';
 import { DefaultResourceLoader, ModelRuntime, SettingsManager, type ResourceLoader } from '@earendil-works/pi-coding-agent';
+import { InMemoryCredentialStore, type CredentialStore } from '@earendil-works/pi-ai';
 import type { AgentAuthSelection, AgentAuthSource } from '@automate/core';
 
 /** Where the credential authenticating a session came from, including the absent case. */
@@ -20,6 +22,8 @@ export type PiAuthSource = AgentAuthSource | 'unavailable';
 
 /** Factory for the pinned model runtime. Tests inject a spy so no test ever reaches the network. */
 export type ModelRuntimeFactory = (options: {
+  /** Used instead of the file at `authPath` when given. */
+  credentials?: CredentialStore;
   authPath: string;
   modelsPath: string;
   allowModelNetwork: boolean;
@@ -48,6 +52,8 @@ export interface PiEnvironmentOptions {
   readonly signal?: AbortSignal;
   /** Runtime factory override (tests). */
   readonly createModelRuntime?: ModelRuntimeFactory;
+  /** A store to use instead of the credential file. */
+  readonly credentials?: CredentialStore;
 }
 
 /** Effective paths and resources of a constructed environment — the isolation evidence surface. */
@@ -96,8 +102,45 @@ export async function disposeRuntime(runtime: Pick<ModelRuntime, 'dispose'>, onE
   catch (cause) { onError(cause); }
 }
 
-/** Construct the pinned runtime. Keeping `allowModelNetwork` false means opening a session never quietly fetches a catalog. */
-const defaultCreateModelRuntime: ModelRuntimeFactory = (options) => ModelRuntime.create(options);
+/** Which credentials and model definitions a runtime reads. */
+export interface PiRuntimeLocation {
+  /** Effective credential file: the managed store, or the person's own Pi sign-in. */
+  readonly authPath: string;
+  /** Pinned custom/local model definitions. */
+  readonly modelsPath: string;
+  /** Whose file `authPath` is. */
+  readonly mode: AgentAuthSelection['mode'];
+  /** A store to use instead of the file, for example to try a key without saving it. */
+  readonly credentials?: CredentialStore;
+  readonly signal?: AbortSignal;
+  /** Runtime factory override (tests). */
+  readonly createModelRuntime?: ModelRuntimeFactory;
+}
+
+/**
+ * Construct a runtime that never reaches the network by itself.
+ *
+ * Pi creates an empty file when asked to read a missing one. The person's own
+ * folder must stay untouched, so a missing personal file becomes an empty
+ * in-memory store instead.
+ *
+ * @param location The credential file or store, the model definitions, and whose file it is.
+ * @returns The runtime. The caller releases it with {@link disposeRuntime}.
+ * @example const runtime = await openPiRuntime({ authPath, modelsPath, mode: 'managed' });
+ */
+export async function openPiRuntime(location: PiRuntimeLocation): Promise<ModelRuntime> {
+  const create = location.createModelRuntime ?? ((options) => ModelRuntime.create(options));
+  const credentials = location.credentials
+    ?? (location.mode === 'personal-pi' && !existsSync(location.authPath) ? new InMemoryCredentialStore() : undefined);
+  return create({
+    ...(credentials !== undefined ? { credentials } : {}),
+    authPath: location.authPath,
+    modelsPath: location.modelsPath,
+    // A local-first app must not make a network call the user did not ask for.
+    allowModelNetwork: false,
+    ...(location.signal !== undefined ? { signal: location.signal } : {}),
+  });
+}
 
 /**
  * Normalize Pi's credential-source vocabulary onto Auto-Mate's.
@@ -111,7 +154,7 @@ const defaultCreateModelRuntime: ModelRuntimeFactory = (options) => ModelRuntime
  * @param provider Provider key to resolve.
  * @param mode The configured credential selection, which labels a stored credential.
  * @returns The effective source, or `unavailable` when nothing resolves.
- * @example resolveAuthSource(runtime, 'anthropic', 'managed')
+ * @example resolveAuthSource(runtime, providerId, 'managed')
  */
 export function resolveAuthSource(
   runtime: Pick<ModelRuntime, 'getProviderAuthStatus'>,
@@ -146,12 +189,12 @@ export function resolveAuthSource(
  * @example await createPiEnvironment({ piDir, authPath, modelsPath, sessionStagingDir, cwd, systemPrompt, provider, auth })
  */
 export async function createPiEnvironment(options: PiEnvironmentOptions): Promise<PiEnvironment> {
-  const createRuntime = options.createModelRuntime ?? defaultCreateModelRuntime;
-  const modelRuntime = await createRuntime({
+  const modelRuntime = await openPiRuntime({
     authPath: options.authPath,
     modelsPath: options.modelsPath,
-    // A local-first app must not make a network call the user did not ask for.
-    allowModelNetwork: false,
+    mode: options.auth.mode,
+    ...(options.credentials !== undefined ? { credentials: options.credentials } : {}),
+    ...(options.createModelRuntime !== undefined ? { createModelRuntime: options.createModelRuntime } : {}),
     ...(options.signal !== undefined ? { signal: options.signal } : {}),
   });
 

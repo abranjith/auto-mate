@@ -1,0 +1,99 @@
+// The whole app for the browser tests (FEAT-116 TASK-010): the built web app and
+// every real route over a temporary data root and a free port. Pi's sign-in, the
+// connection check, the AI, and Python are scripted, so a journey costs nothing.
+//
+// Test code only. Production has no switch that turns on scripted answers.
+//
+// Run as a process: `node --import tsx journey-server.ts '{"personal":["acme"]}'`.
+// It prints one line `JOURNEY {"base":"http://…"}` when it is ready, then its log
+// lines, and stops when its standard input closes.
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express, { type Express } from 'express';
+import pino from 'pino';
+import type { AgentConfig } from '@automate/core';
+import type { FakeAgentScript } from '../../agent/testing/fake-agent-provider';
+import { ScriptedConnection } from '../../agent/testing/scripted-connection';
+import type { FakePythonRun } from '../../execution/testing/fake-python-runner';
+import { attachExecutionSocket } from '../../ws/index';
+import { finalizeStep, writeSteps } from './generation-harness';
+import { startFullApp, type FullApp } from './history-app';
+import { RUN_TESTS } from './verification-fixtures';
+
+/** The key the scripted AI service refuses. Every other key works. */
+const REFUSED_KEY = 'journey-refused-key-0123456789';
+const WEB_DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../web/dist');
+
+/** What a browser test chooses when it starts the server. */
+interface JourneyOptions { readonly personal?: readonly string[] }
+
+const WAITING_ROWS = Array.from({ length: 9 }, (_, index) => `R-${100 + index},Elm Road,${400 - index * 10}`);
+const OUTPUTS = [
+  { filename: 'cleaned.csv', type: 'csv', title: 'Cleaned list', description: 'Every report once, with consistent severity words.' },
+  { filename: 'waiting.csv', type: 'csv', title: 'Waiting more than six months', description: 'Longest wait first.' },
+] as const;
+const SCRIPT = `import os
+import pandas as pd
+
+def main():
+    frame = pd.read_csv(os.path.join(os.environ["AUTOMATE_INPUT_DIR"], "INPUT")).drop_duplicates()
+    out = os.environ["AUTOMATE_OUTPUT_DIR"]
+    frame.to_csv(os.path.join(out, "cleaned.csv"), index=False)
+    frame.head(9).to_csv(os.path.join(out, "waiting.csv"), index=False)
+
+if __name__ == "__main__":
+    main()
+`;
+
+/** Write what the script would have written. Test runs have no output to show. */
+const run: FakePythonRun = {
+  onRun: ({ env, args }) => {
+    const out = env.AUTOMATE_OUTPUT_DIR;
+    if (!out || !args.includes('main.py')) return;
+    writeFileSync(path.join(out, 'cleaned.csv'), 'report_id,road,severity\nR-100,Elm Road,high\n');
+    writeFileSync(path.join(out, 'waiting.csv'), `report_id,road,days_waiting\n${WAITING_ROWS.join('\n')}\n`);
+    writeFileSync(path.join(out, 'manifest.json'), JSON.stringify({ artifacts: OUTPUTS }));
+  },
+};
+
+/** One scripted conversation that writes, tests, and finalizes a script for the newest file. */
+function scriptFor(app: { current?: FullApp }): FakeAgentScript {
+  return {
+    events: [], result: { outcome: 'completed', stopReason: 'stop', usage: { turns: 1 } },
+    get steps() {
+      const upload = app.current!.h.store.connection.client.prepare('select stored_filename as name from upload order by id desc limit 1').get() as { name: string };
+      return [...writeSteps(upload.name, SCRIPT), RUN_TESTS, finalizeStep(upload.name, { summary: 'Cleans the reports and lists the ones that waited too long.', declaredInputs: [{ fileRole: upload.name, requiredColumns: [{ name: 'road', type: 'string' }] }], declaredOutputs: OUTPUTS })];
+    },
+  };
+}
+
+/** Serve the built web app, with its start page for every address that is not a file. */
+function serveWeb(app: Express): void {
+  app.use(express.static(WEB_DIST));
+  app.get(/^\/(?!api\/)/, (_request, response) => response.sendFile(path.join(WEB_DIST, 'index.html')));
+}
+
+/** Start the server as a new installation. */
+async function start(options: JourneyOptions): Promise<FullApp> {
+  const ref: { current?: FullApp } = {};
+  const connection = new ScriptedConnection({ personal: options.personal ?? [] });
+  connection.answer = (key) => (key === REFUSED_KEY ? 'refused' : 'works');
+  const app = await startFullApp({
+    // The harness leaves this empty so that a test can start the run itself. The app starts it.
+    onApproved: (id) => { ref.current!.h.scriptRun.start(id); },
+    logger: pino({ level: 'debug' }, process.stdout), connection, connected: false, pythonReady: true, files: [],
+    scripts: () => [scriptFor(ref)], pythonRuns: [run, run, run], selection: (): AgentConfig => ref.current!.agent.configStore.require(), configureRoutes: serveWeb,
+  });
+  ref.current = app;
+  // The harness starts with a task of its own, which a new installation does not have.
+  app.h.store.connection.client.exec("update execution set status = 'failed'");
+  await app.deletion.delete(app.h.task.id);
+  const detach = attachExecutionSocket(app.server, { executions: app.h.repos.executions, events: app.h.repos.events, registry: app.h.registry, config: app.config, logger: app.h.logger });
+  process.stdin.resume();
+  process.stdin.once('end', () => { detach(); void app.close().finally(() => process.exit(0)); });
+  return app;
+}
+
+const { base } = await start(JSON.parse(process.argv[2] ?? '{}') as JourneyOptions);
+process.stdout.write(`JOURNEY ${JSON.stringify({ base })}\n`);

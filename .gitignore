@@ -160,3 +160,6 @@ hooks.log.jsonl
 .github/prompts/spec.plan.prompt.md
 .github/prompts/spec.brainstorm.prompt.md
 .spec-lite/TODO.md
+
+# Browser test traces
+packages/web/test-results/

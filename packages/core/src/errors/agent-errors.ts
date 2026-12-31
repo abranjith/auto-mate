@@ -20,31 +20,25 @@ export abstract class AgentStartupError extends AutoMateError {
 
 /** The requested provider/model pair is unknown to the model runtime. */
 export class AgentModelNotFoundError extends AgentStartupError {
-  /** @param provider Provider key that was searched. @param modelId Model id that missed. @param availableHint Plain-English list of known ids. @example new AgentModelNotFoundError('anthropic', 'nope', 'Known anthropic models include: claude-sonnet-5.') */
-  constructor(provider: string, modelId: string, availableHint: string) {
-    super(
-      ERROR_CODES.AGENT_MODEL_NOT_FOUND,
-      `Model "${modelId}" was not found for provider "${provider}". ${availableHint} Pick a listed model on the Settings page, or define a custom one in the application's models.json.`,
-    );
+  /** @example new AgentModelNotFoundError() */
+  constructor() {
+    super(ERROR_CODES.AGENT_MODEL_NOT_FOUND, 'The chosen AI model is not available. Choose another model on the Settings page.');
   }
 }
 
-/** No usable credential could be resolved for the selected provider. */
+/** No AI service is selected, or no usable credential could be resolved for it. */
 export class AgentAuthUnavailableError extends AgentStartupError {
-  /** @param provider Provider key that has no credential. @param sourcesTried Human list of the sources searched. @param fixHint How to supply a credential. @example new AgentAuthUnavailableError('anthropic', 'the managed store, ANTHROPIC_API_KEY', 'Set ANTHROPIC_API_KEY.') */
-  constructor(provider: string, sourcesTried: string, fixHint: string) {
-    super(
-      ERROR_CODES.AGENT_AUTH_UNAVAILABLE,
-      `No credential is available for provider "${provider}" (tried: ${sourcesTried}). ${fixHint}`,
-    );
+  /** @example new AgentAuthUnavailableError() */
+  constructor() {
+    super(ERROR_CODES.AGENT_AUTH_UNAVAILABLE, 'No AI service is connected. Connect one, then try again.');
   }
 }
 
-/** The provider backend cannot be reached or refused the connection. */
-export class AgentProviderUnavailableError extends AgentStartupError {
-  /** @param provider Provider key that is unreachable. @param reason Sanitized reason. @example new AgentProviderUnavailableError('anthropic', 'the request timed out') */
-  constructor(provider: string, reason: string) {
-    super(ERROR_CODES.AGENT_PROVIDER_UNAVAILABLE, `Provider "${provider}" is unavailable: ${reason}`);
+/** A stored account sign-in ran out and could not be renewed. */
+export class AgentSignInExpiredError extends AgentStartupError {
+  /** @example new AgentSignInExpiredError() */
+  constructor() {
+    super(ERROR_CODES.AGENT_SIGN_IN_EXPIRED, 'Auto-Mate could not renew your sign-in. Try again, or sign in again.');
   }
 }
 

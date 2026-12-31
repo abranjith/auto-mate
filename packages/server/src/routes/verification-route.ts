@@ -29,6 +29,8 @@ export interface VerificationRouteDependencies {
   /** Throws when starting a new verification pass would exceed the concurrency cap. */
   readonly assertCapacity: () => void;
   readonly config: ServerConfig;
+  /** Whether an AI service is connected (FEAT-116). Without one, a rejection creates no retry. */
+  readonly isConnected?: () => Promise<boolean>;
 }
 
 function idOf(raw: unknown): number {
@@ -73,9 +75,13 @@ export function verificationRoute(deps: VerificationRouteDependencies): Router {
     return deps.approval.decide(id, bodyOf<ApprovalRequest>(ApprovalRequestSchema, request.body, 'The decision must carry the intent digest you were shown, a decision of approved or cancelled, and whether you acknowledged the warnings.'));
   }));
   router.get('/api/executions/:id/run', (request, response, next) => handle(response, next, () => deps.runs.describe(idOf(request.params.id))));
-  router.post('/api/executions/:id/review', guard, (request, response, next) => handle(response, next, () => {
-    const id = idOf(request.params.id);
-    return deps.review.review(id, bodyOf<ReviewRequest>(ReviewRequestSchema, request.body, 'A review is accepted or rejected, with feedback of at most 2,000 characters.'));
-  }));
+  router.post('/api/executions/:id/review', guard, async (request, response, next) => {
+    try {
+      const id = idOf(request.params.id);
+      const review = bodyOf<ReviewRequest>(ReviewRequestSchema, request.body, 'A review is accepted or rejected, with feedback of at most 2,000 characters.');
+      const connected = review.verdict === 'accepted' || (await deps.isConnected?.() ?? true);
+      response.json(deps.review.review(id, review, { connected }));
+    } catch (cause) { next(cause); }
+  });
   return router;
 }

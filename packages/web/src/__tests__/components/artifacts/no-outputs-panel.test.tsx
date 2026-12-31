@@ -5,7 +5,7 @@ import { NoOutputsPanel, needsOutcomePanel } from '../../../components/artifacts
 import { artifact, list, run } from './artifact-fixtures';
 
 afterEach(cleanup);
-const CONTROL_ROLE: Readonly<Record<NextStepAction, 'link' | 'button'>> = { review_result: 'link', download_produced: 'link', retry_with_detail: 'link', adjust_request: 'link', open_transcript: 'link', open_checks: 'link', prepare_runtime: 'link', cancel: 'button' };
+const CONTROL_ROLE: Readonly<Record<NextStepAction, 'link' | 'button'>> = { review_result: 'link', download_produced: 'link', retry_with_detail: 'link', adjust_request: 'link', open_transcript: 'link', open_checks: 'link', prepare_runtime: 'link', connect_provider: 'link', cancel: 'button' };
 
 describe('NoOutputsPanel', () => {
   it('renders every outcome with an actionable next step', () => {

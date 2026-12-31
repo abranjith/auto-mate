@@ -16,10 +16,11 @@ const CODE_SHAPE = /\b(?:AGENT|VALIDATION|CONFIGURATION|REPOSITORY|CONNECTION|IN
 const ISOLATION_TERMS = /\b(?:sandbox(?:ed|ing)?|security boundary|isolation boundary|execution isolation)\b/i;
 const NEGATIONS = /\b(?:no|not|never|without|none|nothing|cannot|neither|nor|un-?isolated|lacks?)\b/i;
 
-/** Wording that would tell a person to type a credential into the interface. */
-const KEY_ENTRY_CLAIMS = [
-  /paste (?:your |the )?(?:api )?key into/i,
-  /enter (?:your |the )?api key (?:in|into|on) the (?:page|form|ui|interface|settings)/i,
+/** Wording from before a person could sign in from the app itself (FEAT-116). */
+const RETIRED_KEY_WORDING = [
+  /(?:auto-mate|the (?:app|application|page|interface|browser|web app|ui|settings page)|settings) (?:never|does not|doesn't|cannot|can't|will not) (?:ask(?:s)? for|accept|take|collect|store|save|let you (?:type|enter)|have a field for)s? (?:an? |the |your |any )?(?:provider |api )*keys?/i,
+  /\b(?:no|never an?) (?:field|form|place|way|input) (?:to (?:type|enter|paste)|for) (?:an? |the |your )?(?:provider |api )*keys?/i,
+  /(?:keys?|credentials?) (?:are|is|can) (?:never|not) (?:be )?(?:entered|typed|accepted|pasted) (?:in|into|through|by) the (?:app|application|page|browser|interface|ui)/i,
 ];
 
 /** Wording from before the invited pilot was allowed under FEAT-118's rules (P02). */
@@ -49,7 +50,7 @@ function definedCodes(root) {
  * Check the documentation set against the code.
  *
  * @param root Repository root.
- * @returns Violations: error codes documented but not defined, isolation claims this milestone cannot make, wording that forbids the invited pilot, and instructions to type a key into the interface.
+ * @returns Violations: error codes documented but not defined, isolation claims this milestone cannot make, wording that forbids the invited pilot, and the retired rule that the app never accepts a key.
  */
 export function checkDocErrorCodes(root) {
   const codes = definedCodes(root);
@@ -70,8 +71,8 @@ export function checkDocErrorCodes(root) {
     for (const pattern of RETIRED_PILOT_WORDING) {
       if (pattern.test(flowing)) violations.push(`${where}: forbids the invited pilot, which may run under the pilot rules (P02)`);
     }
-    for (const pattern of KEY_ENTRY_CLAIMS) {
-      if (pattern.test(markdown)) violations.push(`${where}: instructs a reader to type an API key into the interface`);
+    for (const pattern of RETIRED_KEY_WORDING) {
+      if (pattern.test(flowing)) violations.push(`${where}: says the app never accepts a key, but a person can sign in from it (FEAT-116)`);
     }
   }
   return violations;
@@ -80,5 +81,5 @@ export function checkDocErrorCodes(root) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const violations = checkDocErrorCodes(process.cwd());
   if (violations.length) { console.error(violations.join('\n')); process.exitCode = 1; }
-  else console.log('Documented error codes exist, and no doc claims isolation, forbids the invited pilot, or asks for a key.');
+  else console.log('Documented error codes exist, and no doc claims isolation, forbids the invited pilot, or says the app never accepts a key.');
 }

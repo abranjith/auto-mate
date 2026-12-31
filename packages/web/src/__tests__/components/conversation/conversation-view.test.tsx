@@ -3,12 +3,25 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CONVERSATION_EVENT_KINDS, type ConversationEvent } from '@automate/core';
 import { ConversationView, describeStateChange, isTechnicalEvent, joinAssistantText } from '../../../components/conversation/conversation-view';
-import { TechnicalDetailsContext } from '../../../components/history/use-technical-details';
+import { TechnicalDetailsContext } from '../../../components/shared/use-technical-details';
 // Warm the lazily loaded markdown renderer once, so `findBy*` below measures
 // rendering, not the first transform of its module graph — which can exceed
 // the 1 s query timeout when the full workspace suite loads the CPU.
 beforeAll(() => import('../../../components/conversation/assistant-message'), 30_000);
 afterEach(cleanup);
+describe('a run the AI service stopped', () => {
+  const failed = (code: string, technical: boolean) => render(<TechnicalDetailsContext.Provider value={technical}><ConversationView events={[{ seq: 1, type: 'failed', error: { code, message: 'raw words of a provider', detail: '401 bad key' }, at: '2026-01-01T00:00:00.000Z' }]} /></TechnicalDetailsContext.Provider>);
+  it("never shows a provider's words stored as the message, and shows the detail with technical details on", () => {
+    failed('AGENT_PROVIDER_UNAVAILABLE', true);
+    expect(document.body.textContent).toContain('The AI service could not be reached, or it is busy.');
+    expect(document.body.textContent).not.toContain('raw words');
+    expect(screen.getByText('401 bad key')).toBeTruthy();
+  });
+  it('keeps the message of every other failure', () => {
+    failed('SCRIPT_FAILED', true);
+    expect(screen.getByText('raw words of a provider')).toBeTruthy();
+  });
+});
 const at = '2026-09-22T00:00:00.000Z';
 const events: ConversationEvent[] = [
   { seq: 7, type: 'state_changed', from: 'generating', to: 'completed', at },

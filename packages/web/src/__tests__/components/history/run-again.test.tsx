@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { AutoMateError, ERROR_CODES } from '@automate/core';
+import { AutoMateError, ERROR_CODES, type ProviderReadiness } from '@automate/core';
 import { RunAgainButton } from '../../../components/history/run-again-button';
 
 const mock = vi.hoisted(() => ({
@@ -98,5 +98,32 @@ describe('Run again for a saved-task run (FEAT-111)', () => {
     mountSaved(true);
     await user.click(screen.getByRole('button', { name: 'Run again exactly' }));
     expect((await screen.findByRole('alert')).textContent).toContain('Run 11 is waiting for your go-ahead');
+  });
+});
+
+describe('Run again and the AI service', () => {
+  const withReadiness = (data: ProviderReadiness, connectionExplained = false) => {
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    client.setQueryData(['agent', 'readiness'], data);
+    return render(<QueryClientProvider client={client}><RunAgainButton taskId={3} executionId={9} uploadIds={[7]} connectionExplained={connectionExplained} /></QueryClientProvider>);
+  };
+  const failing: ProviderReadiness = { status: 'failing', problem: 'refused', checkedAt: '2026-12-30T10:00:00.000Z' };
+
+  it.each([false, true])('cannot start without a connection, and says why (already explained: %s)', (explained) => {
+    withReadiness({ status: 'unconfigured', problem: null, checkedAt: null }, explained);
+    const button = screen.getByRole('button', { name: 'Run again' });
+    expect(button).toHaveProperty('disabled', true);
+    expect(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent).toContain('No AI service is connected.');
+    expect(screen.getByText('Connect an AI service')).toBeTruthy();
+  });
+  it('warns about a failing connection but still lets the person try', () => {
+    withReadiness(failing);
+    expect(screen.getByText('The AI service did not accept the request.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Run again' })).toHaveProperty('disabled', false);
+  });
+  it('does not repeat a problem the panel around it already explains', () => {
+    withReadiness(failing, true);
+    expect(screen.queryByText('The AI service did not accept the request.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Run again' })).toHaveProperty('disabled', false);
   });
 });

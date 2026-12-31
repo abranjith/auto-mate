@@ -2,9 +2,13 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DisclosurePreviewResponse } from '@automate/core';
+import type { ProviderReadiness } from '@automate/core';
 import { DisclosureReviewPanel } from '../../../components/disclosure/disclosure-review-panel';
 
-afterEach(cleanup);
+const readiness = vi.hoisted(() => ({ value: undefined as ProviderReadiness | undefined }));
+vi.mock('../../../api/connection-queries', async (original) => ({ ...await original<typeof import('../../../api/connection-queries')>(), useReadiness: () => ({ data: readiness.value }) }));
+vi.mock('@tanstack/react-router', () => ({ Link: ({ to, children }: { to: string; children: string }) => <a href={to}>{children}</a> }));
+afterEach(() => { cleanup(); readiness.value = undefined; });
 const text = '<script>alert(1)</script> | onerror=alert(1) | =HYPERLINK("x")';
 const preview: DisclosurePreviewResponse = { uploadIds: [1], text, digest: 'a'.repeat(64), byteSize: 72, provider: 'anthropic', model: 'claude-sonnet-5', truncations: ['drop_top_values'], required: [{ findingKey: '1:c:date', impact: 'meaning', question: 'Day first?', rationale: 'The meaning changes.', options: [{ value: 'DD/MM', label: 'Day first' }, { value: 'MM/DD', label: 'Month first' }], proposedDefault: 'DD/MM' }], defaults: [], notices: [] };
 
@@ -36,6 +40,15 @@ describe('DisclosureReviewPanel', () => {
     cleanup();
     show([]);
     expect(screen.queryByRole('heading', { name: 'Things to know' })).toBeNull();
+  });
+
+  it('cannot be approved without an AI service, and says why', () => {
+    readiness.value = { status: 'unconfigured', problem: null, checkedAt: null };
+    render(<DisclosureReviewPanel preview={{ ...preview, required: [] }} pending={false} onApprove={vi.fn()} onRefresh={vi.fn()} onCancel={vi.fn()} />);
+    const start = screen.getByRole<HTMLButtonElement>('button', { name: 'Approve and start' });
+    expect(start.disabled).toBe(true);
+    expect(document.getElementById(start.getAttribute('aria-describedby')!)?.textContent).toContain('No AI service is connected.');
+    expect(screen.getByRole('link', { name: 'Connect an AI service' }).getAttribute('href')).toBe('/setup');
   });
 
   it('returns an edited applied default with approval', async () => {

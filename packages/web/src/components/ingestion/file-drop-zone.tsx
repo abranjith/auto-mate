@@ -78,7 +78,7 @@ export function FileDropZone({ existingCount, onAccept, disabled = false, limits
   return (
     <div className={dragging ? ds.dropZoneActive : ds.dropZone} onDragEnter={over} onDragOver={over} onDragLeave={() => setDragging(false)} onDrop={drop} data-testid="file-drop-zone">
       <label className={ds.label} htmlFor={inputId}>
-        Attach CSV or Excel files (optional)
+        Your CSV or Excel files (optional)
       </label>
       <input
         id={inputId}

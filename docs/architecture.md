@@ -157,7 +157,7 @@ The pnpm workspace has three TypeScript ESM packages with one-way dependencies f
 5. Have the inner strategy build the run. The contract enters as application text, and retry guidance joins the person's words. This takes one `assemblePromptContext` call and records one `context` receipt.
 6. Return the generation system prompt, the clarification tool plus the four generation tools, and a `GenerationLifecycle`.
 
-The Pi adapter keeps `noTools: 'all'` and allowlists exactly the registered tools, so five tools reach the provider. It adds the selected provider's supported environment-variable key value to its per-session sanitizer's exact-match list. A credential held only in Pi's file store is not read into that list.
+The Pi adapter keeps `noTools: 'all'` and allowlists exactly the registered tools, so five tools reach the provider. It asks Pi for the secrets the session will use, wherever they are kept, and adds them to the per-session sanitizer's exact-match list. The same list replaces a secret in a message before Pi writes it to the raw session log.
 
 The transport boundary is intentionally split. State-changing commands use REST so they pass through correlation-ID error handling and the Origin/Host guard. The WebSocket is server-to-client application traffic only: it sends an initial snapshot, event messages, and execution summaries; inbound application frames are ignored. It subscribes to the registry, not to a `TaskSession`, and closes normally only when the execution reaches a terminal status. A page open at a gate therefore keeps its live tail. It also owns heartbeat cleanup and closes slow consumers with a retryable close code.
 
@@ -508,6 +508,32 @@ sequenceDiagram
     API->>Agent: Approved new-file context and reviewed instructions
   end
 ```
+
+### Connecting an AI service and the first run
+
+```mermaid
+sequenceDiagram
+  participant Page as Setup or Settings
+  participant SignIn as SignInService
+  participant Pi as Pi adapter
+  participant Service as AI service
+  Page->>SignIn: start (service, method)
+  SignIn->>Pi: begin sign-in, held in memory
+  Pi-->>SignIn: question or announcement
+  SignIn-->>Page: state, read once a second while open
+  Page->>SignIn: answer (the only request with a secret)
+  SignIn->>Pi: check with one short message
+  Pi->>Service: message
+  Service-->>Pi: outcome
+  alt works, or Save anyway
+    SignIn->>Pi: write pi/auth.json
+    SignIn->>SignIn: save agent.json
+  else refused
+    SignIn-->>Page: not saved
+  end
+```
+
+`SetupService` derives the three setup steps from facts it can read: whether the selected service has a sign-in and was confirmed, whether the disclosure step was seen, and whether a sample task was accepted. Only times and ids are stored, in `app_meta`. `GET /api/agent/readiness` answers from the saved selection, the credential's status, and the last known problem, without contacting the service, so every page can ask it before a person writes a request.
 
 ### Code generation and the repair loop
 
@@ -1250,7 +1276,7 @@ Task-owned work stays for the life of that task; no task, run, upload, generated
 The row transaction commits before file removal. If a directory cannot be removed, `filesPendingRemoval` counts it and the application retries orphan removal on startup; the upload and execution-tree sweeps also run hourly. This can happen when a file is open in another program. Unattached staged uploads and consents have a separate short cleanup window because they never became task-owned. Shared `env/`, `verify-env/`, `pi/`, configuration, and `runtime_environment` are installation state and do not belong to one task.
 
 Deletion removes copies the application owns under its data root. It cannot remove downloads, emailed reports, or anything unisolated generated Python wrote elsewhere. A run marked **Interrupted** has stopped; deletion or restart cannot recall text or diagnostics already sent to the provider.
-- `app_meta` remains the key/value store for schema version, application version, and installation time. Drizzle also maintains its migration table.
+- `app_meta` remains the key/value store for schema version, application version, and installation time. FEAT-116 adds the setup progress (`setup.*`) and a random installation id for the agent. It never holds a key or any part of one. Drizzle also maintains its migration table.
 
 The broader `.spec-lite/data_model.md` remains a proposal and includes deferred tables that are not present. There are currently no schedule or tool-registry tables; the implemented saved-task tables cover basic reuse, while a richer gallery is deferred. The `artifact` table deliberately omits the proposal's `saved`, `saved_at`, and `tags` columns, which belong to the deferred standalone artifact library. The proposal's `plotly-json` type is `plotly-html` in the implemented schema, as memory's manifest model says.
 
@@ -1258,7 +1284,8 @@ The broader `.spec-lite/data_model.md` remains a proposal and includes deferred 
 
 - **Shared application contracts:** TypeBox schemas, browser-safe types, and typed errors live in `@automate/core`, so the browser and server validate the same health, agent, task, execution, event, and error shapes.
 - **One agent seam and one SDK adapter:** Application code consumes `AgentProvider.open(options)` and normalized events. Pi session construction and model lookup stay under `packages/server/src/agent/adapters/pi/`; ambient Pi settings, prompts, skills, and extensions are not loaded into an Auto-Mate session.
-- **Application-owned configuration:** Provider/model selection lives in `config/agent.json`; managed credentials live under `pi/`, or the user can opt into a personal Pi credential file. Credential values are not returned by APIs, rendered, or logged.
+- **Application-owned configuration:** Provider/model selection lives in `config/agent.json`; a separate sign-in lives in `pi/auth.json`, or Auto-Mate uses the sign-in Pi already has and never edits it. One write-only route accepts a key; no API returns one, no page renders a saved one, and none is logged. Generated code runs as the same user and could read the file, which only a restricted runner would change.
+- **Pi decides about AI services:** Names, sign-in methods, questions, links, and the first model come from Pi. A check has six provider-neutral outcomes, and the service's own message stays behind technical details, so product code never parses a provider's error.
 - **Explicit local storage boundary:** `AUTOMATE_HOME` overrides `~/.automate/`. OS-aware path construction and `resolveWithin` keep execution session directories beneath `agent-sessions/`, generated files and fixtures beneath `scripts/`, and input copies, run output, and verification scratch beneath `runs/`. SQLite uses `node:sqlite` behind Drizzle with WAL and foreign keys.
 - **Correlated API errors:** Middleware accepts a bounded inbound correlation ID or creates one, and one error handler returns the stable public envelope while hiding unexpected internal details.
 - **Application-owned React conversation UI:** FEAT-103 does not adopt `@earendil-works/pi-web-ui`. React components render Auto-Mate's normalized event contract directly, avoiding a second browser-side Pi stack and keeping SDK types behind the server adapter.

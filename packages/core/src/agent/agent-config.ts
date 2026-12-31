@@ -14,14 +14,14 @@ export const AGENT_CONFIG_VERSION = 1;
 /**
  * Credential selection.
  *
- * `authPath` is required exactly when the mode is `personal-pi`, and rejected
- * otherwise — the conditional holds in both directions so a stale path cannot
- * linger in a `managed` config and silently take effect on a later switch.
+ * `authPath` is optional for `personal-pi`: without it the file is looked for
+ * where Pi itself keeps it, each time. It is rejected for `managed`, so a stale
+ * path cannot linger there and silently take effect on a later switch.
  */
 const AgentAuthSchema = Type.Union([
   Type.Object({ mode: Type.Literal('managed') }, { additionalProperties: false }),
   Type.Object(
-    { mode: Type.Literal('personal-pi'), authPath: Type.String({ minLength: 1 }) },
+    { mode: Type.Literal('personal-pi'), authPath: Type.Optional(Type.String({ minLength: 1 })) },
     { additionalProperties: false },
   ),
 ]);
@@ -56,16 +56,13 @@ export type AgentConfig = Static<typeof AgentConfigSchema>;
 export type AgentConfigUpdate = Static<typeof AgentConfigUpdateSchema>;
 
 /**
- * The selection written on first run.
+ * The settings a new selection starts with.
  *
- * Sonnet 5 is the cost/quality default for a code-generation-and-repair loop;
- * Opus 5 is the upgrade. This is a default, not a pin — the config file and the
- * settings page both change it.
+ * It names no provider and no model: Pi owns those (P08), so a selection exists
+ * only once a person, or a credential already on this computer, chose one.
  */
-export const DEFAULT_AGENT_CONFIG: AgentConfig = {
+export const DEFAULT_AGENT_CONFIG: Omit<AgentConfig, 'provider' | 'model'> = {
   version: AGENT_CONFIG_VERSION,
-  provider: 'anthropic',
-  model: 'claude-sonnet-5',
   thinking: 'high',
   auth: { mode: 'managed' },
   updatedAt: '1970-01-01T00:00:00.000Z',

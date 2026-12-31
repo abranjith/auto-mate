@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — FEAT-116 Guided first run
+
+- A new installation opens a three-step setup: connect an AI service, see what is sent and what runs on your computer, and finish a sample task. It continues where you stopped, can be skipped, and opens again from **Settings**. See [Guided first run](docs/features/guided-first-run.md).
+- **You can now sign in from the app**, with a key or, where Pi offers it, with your account. A key is checked first and is not saved when the service refuses it, unless you choose **Save anyway**. It is stored on this computer in `~/.automate/pi/auth.json` and is never shown again. A script Auto-Mate runs could read that file.
+- If you already use Pi, **Use my Pi sign-in** connects without typing anything, and leaves your Pi sign-in as it is. A key in the environment is picked up at the first start.
+- Settings says which service and sign-in are in use and switches, replaces, or removes them. Service names, sign-in methods, and models come from Pi; there is no built-in default service or model any more.
+- A connection check and a failed run say what went wrong in the same plain words. New codes: `AGENT_SIGN_IN_EXPIRED` and `AGENT_REQUEST_REFUSED`. `AGENT_PROVIDER_UNAVAILABLE` now only means that the service could not be reached, was busy, or failed.
+- **New task**, the disclosure review, **Run again**, and AI repair say when no AI service is connected before you write a request. Saved tasks still run without one.
+- **Ideas for this file** offers requests made from the columns of an attached file, without asking the AI.
+- A secret that a service repeats in an error is now removed before Pi writes its raw session log.
+- Added `pnpm test:e2e`, a browser test of the first-run journey with a scripted AI service.
+
 ## Unreleased — FEAT-118 Safeguards for unrestricted runs
 
 - Auto-Mate reads generated code before every start and refuses to start it when it uses the network, starts another program, loads native code, builds code while running, or names a place outside the run's own folders. This covers the agent's tests, the test re-run, the approved script, and every rerun of a saved task. The check lowers the chance of an accident; it is not a security boundary, and its [known gaps](docs/features/verification-execution-gate.md#what-auto-mate-refuses-to-start) are listed.

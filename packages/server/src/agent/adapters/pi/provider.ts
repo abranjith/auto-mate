@@ -14,7 +14,7 @@
 
 import { createAgentSession, defineTool, type AgentSessionEvent, type CreateAgentSessionOptions, type ToolDefinition } from '@earendil-works/pi-coding-agent';
 import {
-  AgentAuthUnavailableError, AgentModelNotFoundError, AgentSessionStartFailedError, createSanitizer,
+  AgentAuthUnavailableError, AgentModelNotFoundError, AgentSessionStartFailedError, AgentSignInExpiredError, createSanitizer,
   type AgentAuthSource, type AgentError, type AgentEvent, type AgentProvider, type AgentRunResult,
   type AgentSession, type AgentSessionOptions, type AgentUsage,
 } from '@automate/core';
@@ -22,7 +22,7 @@ import type { Logger } from 'pino';
 import { createPiEnvironment, disposeRuntime, type ModelRuntimeFactory, type PiEnvironment } from './environment';
 import { createDefaultEventMapContext, extractTerminalState, mapPiEvent, type PiEventMapContext, type PiTerminalState } from './event-map';
 import { createAgentSessionFile, type AgentSessionFile } from './session-file';
-import { PROVIDER_ENV_VARS } from './credential-probe';
+import { providerError, resolveSecrets, statusOfCause, storedTokens } from './provider-outcome';
 
 /** Reasoning levels the SDK accepts. An unknown value is a typed failure, never a silent drop. */
 export const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
@@ -55,7 +55,7 @@ export interface PiAgentProviderOptions {
   readonly logger: Logger;
   /** Custom tools for every session this provider opens. Pi's built-ins are always disabled. */
   readonly customTools?: readonly ToolDefinition[];
-  /** Additional resolved secrets to scrub. The selected provider's environment key is included automatically; stored credentials are not read here. */
+  /** Additional secrets to scrub. The ones Pi resolves for a session are included automatically. */
   readonly knownSecrets?: readonly string[];
   /** Home directory collapsed to `~` in sanitized payloads. */
   readonly homeDir?: string;
@@ -77,27 +77,6 @@ function normalizeThinkingLevel(thinking: string | undefined): PiThinkingLevel |
   return match;
 }
 
-/**
- * Name every credential source tried, for an actionable `AGENT_AUTH_UNAVAILABLE`
- * message. The store is named, never its absolute path: a user-facing message
- * must not expose the host's directory layout.
- */
-function credentialSourcesTried(mode: string): string {
-  const store = mode === 'personal-pi'
-    ? 'the personal Pi credential file selected on the Settings page'
-    : 'the managed credential store in the application data directory';
-  return `${store}, and the provider's own environment variable`;
-}
-
-/** Raise a model failure naming up to eight ids the runtime actually knows. */
-function modelNotFound(environment: PiEnvironment, provider: string, id: string): AgentModelNotFoundError {
-  const known = environment.modelRuntime.getModels(provider).map((model) => model.id).slice(0, 8);
-  const hint = known.length > 0
-    ? `Known ${provider} models include: ${known.join(', ')}.`
-    : `No models are registered for provider "${provider}".`;
-  return new AgentModelNotFoundError(provider, id, hint);
-}
-
 /** The real Pi adapter implementing the `AgentProvider` seam. */
 export class PiAgentProvider implements AgentProvider {
   private readonly createSession: PiSessionFactory;
@@ -107,14 +86,11 @@ export class PiAgentProvider implements AgentProvider {
     this.createSession = options.createSession ?? (createAgentSession as unknown as PiSessionFactory);
   }
 
-  /** Build the per-session mapping context, scoped to that session's working directory. */
-  private contextFor(cwd: string, provider: string): PiEventMapContext {
+  /** Build the per-session mapping context, scoped to that session's working directory and its own secrets. */
+  private contextFor(cwd: string, secrets: readonly string[]): PiEventMapContext {
     if (this.options.mapContext !== undefined) return this.options.mapContext;
-    const keyName = PROVIDER_ENV_VARS[provider];
-    const key = keyName ? process.env[keyName] : undefined;
-    const environmentSecrets = key ? [key] : [];
     return createDefaultEventMapContext(createSanitizer({
-      knownSecrets: [...(this.options.knownSecrets ?? []), ...environmentSecrets],
+      knownSecrets: [...(this.options.knownSecrets ?? []), ...secrets],
       ...(this.options.homeDir !== undefined ? { homeDir: this.options.homeDir } : {}),
       workspaceDir: cwd,
     }));
@@ -158,9 +134,8 @@ export class PiAgentProvider implements AgentProvider {
     };
   }
 
-  /** Open a fresh Pi-backed session for one execution. @param options Seam session options. @returns The live normalized session. @throws AgentAuthUnavailableError, AgentModelNotFoundError, or AgentSessionStartFailedError. @example await provider.open({ executionId, sessionDir, cwd, model, auth, systemPrompt }) */
+  /** Open a fresh Pi-backed session for one execution. @param options Seam session options. @returns The live normalized session. @throws AgentAuthUnavailableError, AgentSignInExpiredError, AgentModelNotFoundError, or AgentSessionStartFailedError. @example await provider.open({ executionId, sessionDir, cwd, model, auth, systemPrompt }) */
   async open(options: AgentSessionOptions): Promise<AgentSession> {
-    const mapContext = this.contextFor(options.cwd, options.model.provider);
     const authPath = this.options.resolveAuthPath(options.auth);
     const environment = await createPiEnvironment({
       piDir: this.options.piDir,
@@ -174,7 +149,7 @@ export class PiAgentProvider implements AgentProvider {
       ...(this.options.createModelRuntime !== undefined ? { createModelRuntime: this.options.createModelRuntime } : {}),
     });
 
-    try { return await this.openIn(environment, options, mapContext); }
+    try { return await this.openIn(environment, options); }
     catch (cause) {
       await this.releaseRuntime(environment, options.executionId);
       throw cause;
@@ -188,21 +163,31 @@ export class PiAgentProvider implements AgentProvider {
     });
   }
 
-  /** Resolve the credential and model, then start the session, inside an environment the caller releases on failure. */
-  private async openIn(environment: PiEnvironment, options: AgentSessionOptions, mapContext: PiEventMapContext): Promise<AgentSession> {
-    if (environment.authSource === 'unavailable') {
-      throw new AgentAuthUnavailableError(
-        options.model.provider,
-        credentialSourcesTried(options.auth.mode),
-        "Set the provider's API key environment variable, sign in with the Pi CLI so the managed store holds a credential, or point Auto-Mate at an existing personal Pi credential file on the Settings page.",
-      );
+  /** The secrets Pi will use for this session, which are scrubbed by exact match. Renews an account sign-in when needed. */
+  private async sessionSecrets(environment: PiEnvironment, options: AgentSessionOptions): Promise<readonly string[]> {
+    try {
+      const { resolved, secrets } = await resolveSecrets(environment.modelRuntime, options.model.provider, environment.authPath);
+      if (!resolved) throw new AgentAuthUnavailableError();
+      return secrets;
+    } catch (cause) {
+      if (cause instanceof AgentAuthUnavailableError) throw cause;
+      if (statusOfCause(cause) === 'not_renewed') throw new AgentSignInExpiredError();
+      // Pi could not produce a secret, so only stored tokens are left to scrub. The request fails the same way and says why.
+      this.options.logger.warn({ executionId: options.executionId }, 'the credential for this session could not be read');
+      return storedTokens(options.model.provider, environment.authPath);
     }
+  }
 
+  /** Resolve the credential and model, then start the session, inside an environment the caller releases on failure. */
+  private async openIn(environment: PiEnvironment, options: AgentSessionOptions): Promise<AgentSession> {
+    if (environment.authSource === 'unavailable') throw new AgentAuthUnavailableError();
+    const secrets = await this.sessionSecrets(environment, options);
+    const mapContext = this.contextFor(options.cwd, secrets);
     const model = environment.modelRuntime.getModel(options.model.provider, options.model.id);
-    if (model === undefined) throw modelNotFound(environment, options.model.provider, options.model.id);
+    if (model === undefined) throw new AgentModelNotFoundError();
 
     const thinkingLevel = normalizeThinkingLevel(options.model.thinking);
-    const sessionFile = await createAgentSessionFile({ sessionDir: options.sessionDir, cwd: options.cwd });
+    const sessionFile = await createAgentSessionFile({ sessionDir: options.sessionDir, cwd: options.cwd, secrets: [...(this.options.knownSecrets ?? []), ...secrets] });
     const sessionOptions = this.sessionOptions(environment, options, sessionFile, { model, ...(thinkingLevel !== undefined ? { thinkingLevel } : {}) });
 
     let piSession: PiSessionLike;
@@ -286,7 +271,7 @@ class PiSession implements AgentSession {
       // open() already validated the model and the credential, so a rejection
       // here is a provider failure surfacing synchronously. Normalize it rather
       // than exploding in the caller's await.
-      const error: AgentError = { code: 'AGENT_PROVIDER_UNAVAILABLE', message: this.ctx.sanitizeText(cause instanceof Error ? cause.message : String(cause)) };
+      const error = providerError(statusOfCause(cause), this.ctx.sanitizeText(cause instanceof Error ? cause.message : String(cause)));
       tracker.failed = error;
       this.dispatch({ type: 'failed', error, at: this.ctx.now() });
     } finally {

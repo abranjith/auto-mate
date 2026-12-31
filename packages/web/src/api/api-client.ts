@@ -1,6 +1,9 @@
 import { Value } from '@sinclair/typebox/value';
 import { ApiErrorSchema, AutoMateError, ERROR_CODES, HealthResponseSchema, type HealthResponse } from '@automate/core';
 
+/** Shown whenever the server does not answer. */
+export const SERVER_UNREACHABLE = 'Auto-Mate is not responding. Check that it is still running.';
+
 /** Turn one fetch response into validated data or a typed error. */
 async function readResponse<T>(response: Response, validate: (value: unknown) => value is T, correlationId: string): Promise<T> {
   let data: unknown;
@@ -19,7 +22,7 @@ export async function getJson<T>(path: string, validate: (value: unknown) => val
   const correlationId = crypto.randomUUID();
   let response: Response;
   try { response = await fetcher(`/api${path}`, { headers: { 'x-correlation-id': correlationId } }); }
-  catch { throw new AutoMateError(ERROR_CODES.CONNECTION_ERROR, 'Cannot reach the local server. Start it with pnpm dev.', undefined, correlationId); }
+  catch { throw new AutoMateError(ERROR_CODES.CONNECTION_ERROR, SERVER_UNREACHABLE, undefined, correlationId); }
   return readResponse(response, validate, correlationId);
 }
 
@@ -39,7 +42,7 @@ export async function sendJson<T>(
       headers: { 'x-correlation-id': correlationId, 'content-type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-  } catch { throw new AutoMateError(ERROR_CODES.CONNECTION_ERROR, 'Cannot reach the local server. Start it with pnpm dev.', undefined, correlationId); }
+  } catch { throw new AutoMateError(ERROR_CODES.CONNECTION_ERROR, SERVER_UNREACHABLE, undefined, correlationId); }
   return readResponse(response, validate, correlationId);
 }
 

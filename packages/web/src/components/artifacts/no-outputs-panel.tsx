@@ -43,6 +43,7 @@ export function NextStepControl({ step, artifacts, executionId, reviewing = fals
     case 'open_transcript': return <a className={ds.btnGhost} href="#transcript">{step.label}</a>;
     case 'open_checks': return <a className={ds.btnGhost} href="#checks" onClick={() => { const panel = document.getElementById('run-record-details') as HTMLDetailsElement | null; const checks = document.getElementById('checks') as HTMLDetailsElement | null; if (panel) panel.open = true; if (checks) { checks.open = true; checks.scrollIntoView?.(); checks.focus(); } }}>{step.label}</a>;
     case 'prepare_runtime': return <a className={ds.btnGhost} href="/settings">{step.label}</a>;
+    case 'connect_provider': return <a className={ds.btnGhost} href="/setup">{step.label}</a>;
     case 'cancel': return <button type="button" className={ds.btnGhost} onClick={onCancel} disabled={!onCancel}>{step.label}</button>;
   }
 }

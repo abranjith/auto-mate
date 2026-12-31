@@ -79,12 +79,13 @@ describe('pi event mapping', () => {
     });
     it('produces one failed carrying AGENT_PROVIDER_UNAVAILABLE for a terminal error', () => {
       const events = mapPiEvent(raw({ type: 'agent_end', willRetry: false, messages: [assistant({ stopReason: 'error', errorMessage: 'overloaded' })] }), taggingContext());
-      expect(events).toEqual([{ type: 'failed', error: { code: 'AGENT_PROVIDER_UNAVAILABLE', message: '<sanitized>overloaded' }, at: AT }]);
+      expect(events).toEqual([{ type: 'failed', error: { code: 'AGENT_PROVIDER_UNAVAILABLE', message: expect.stringContaining('could not be reached'), detail: '<sanitized>overloaded' }, at: AT }]);
     });
-    it('falls back to a plain message when the provider named no reason', () => {
+    it('reports a refused request when the provider named no reason', () => {
       const [event] = mapPiEvent(raw({ type: 'agent_end', willRetry: false, messages: [assistant({ stopReason: 'error' })] }), taggingContext());
       if (event?.type !== 'failed') throw new Error('expected a failed event');
-      expect(event.error.message).toBe('The provider reported an error.');
+      expect(event.error.code).toBe('AGENT_REQUEST_REFUSED');
+      expect(event.error).not.toHaveProperty('detail');
     });
     it('produces zero events for a normal stop', () => {
       expect(mapPiEvent(raw({ type: 'agent_end', willRetry: false, messages: [assistant({ stopReason: 'stop' })] }), taggingContext())).toEqual([]);
@@ -118,7 +119,7 @@ describe('pi event mapping', () => {
 describe('terminal state extraction', () => {
   it('returns the last assistant message reason when several are present', () => {
     const messages = [assistant({ stopReason: 'stop' }), { role: 'user' }, assistant({ stopReason: 'error', errorMessage: 'final failure' })];
-    expect(extractTerminalState(messages, taggingContext())).toEqual({ stopReason: 'error', errorMessage: '<sanitized>final failure' });
+    expect(extractTerminalState(messages, taggingContext())).toEqual({ stopReason: 'error', error: { code: 'AGENT_REQUEST_REFUSED', message: expect.not.stringContaining('final failure'), detail: '<sanitized>final failure' } });
   });
   it('defaults to stop on an empty message list', () => {
     expect(extractTerminalState([], taggingContext())).toEqual({ stopReason: 'stop' });
@@ -129,11 +130,14 @@ describe('terminal state extraction', () => {
   it('defaults to stop when the assistant message names no reason', () => {
     expect(extractTerminalState([assistant()], taggingContext())).toEqual({ stopReason: 'stop' });
   });
-  it('omits an empty error message rather than emitting a blank one', () => {
-    expect(extractTerminalState([assistant({ stopReason: 'error', errorMessage: '' })], taggingContext())).toEqual({ stopReason: 'error' });
+  it('reports an empty error message without a blank detail', () => {
+    const { stopReason, error } = extractTerminalState([assistant({ stopReason: 'error', errorMessage: '' })], taggingContext());
+    expect(stopReason).toBe('error');
+    expect(error).not.toHaveProperty('detail');
   });
   it('sanitizes the provider error message', () => {
     const state = extractTerminalState([assistant({ stopReason: 'error', errorMessage: 'failed with top-secret-value' })], realContext);
-    expect(state.errorMessage).not.toContain('top-secret-value');
+    expect(state.error?.detail).toContain('failed with');
+    expect(JSON.stringify(state)).not.toContain('top-secret-value');
   });
 });

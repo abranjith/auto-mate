@@ -25,6 +25,8 @@ export const CreateTaskRequestSchema = Type.Object({
   disclosureAck: Type.Optional(DisclosureAckSchema),
   preflightDecisions: Type.Optional(Type.Array(PreflightDecisionSchema)),
   timeZone: Type.Optional(Type.String()),
+  /** The bundled sample this task was started from (FEAT-116). An unknown id is ignored. */
+  sampleId: Type.Optional(Type.String({ maxLength: 64 })),
 });
 export const TaskSchema = Type.Object({
   id: Type.Integer(),

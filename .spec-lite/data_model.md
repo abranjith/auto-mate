@@ -29,7 +29,7 @@ Conventions used in every table:
 
 #### app_meta
 
-Facts about this installation, as key and value. Known keys: `schema_version`, `app_version`; FEAT-116 adds `setup.started_at` and `setup.provider_confirmed`. Never holds a key or any part of one.
+Facts about this installation, as key and value. Known keys: `schema_version`, `app_version`; `agent.installation_id`, a random id; and, from FEAT-116, `setup.started_at`, `setup.provider_confirmed` (JSON with the service id), `setup.disclosure_seen_at`, `setup.sample_task_id`, `setup.sample_done_at`, `setup.finished_at`, and `setup.dismissed_at`. Never holds a key or any part of one.
 
 | Column | Type | Constraints | Default | Description |
 |---|---|---|---|---|

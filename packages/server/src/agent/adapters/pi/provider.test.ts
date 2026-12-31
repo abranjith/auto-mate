@@ -2,8 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { ModelsError } from '@earendil-works/pi-ai';
 import type { CreateAgentSessionOptions, ModelRuntime } from '@earendil-works/pi-coding-agent';
-import { AgentAuthUnavailableError, AgentModelNotFoundError, AgentSessionStartFailedError, type AgentEvent, type AgentSessionOptions } from '@automate/core';
+import { AgentAuthUnavailableError, AgentModelNotFoundError, AgentSessionStartFailedError, AgentSignInExpiredError, type AgentEvent, type AgentSessionOptions } from '@automate/core';
 import pino from 'pino';
 import type { ModelRuntimeFactory } from './environment';
 import { PiAgentProvider, type PiSessionFactory } from './provider';
@@ -14,11 +15,12 @@ const temporary: string[] = [];
 afterEach(() => { temporary.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })); vi.unstubAllEnvs(); });
 
 /** A runtime stub that knows one provider's models and reports one credential status. */
-function stubRuntimeFactory(options: { models?: string[]; status?: { configured: boolean; source?: string }; dispose?: () => Promise<void> } = {}): ModelRuntimeFactory {
+function stubRuntimeFactory(options: { models?: string[]; status?: { configured: boolean; source?: string }; apiKey?: string; getAuth?: () => Promise<unknown>; dispose?: () => Promise<void> } = {}): ModelRuntimeFactory {
   const ids = options.models ?? ['claude-sonnet-5', 'claude-opus-5'];
   const status = options.status ?? { configured: true, source: 'stored' };
   const runtime = {
     getProviderAuthStatus: () => status,
+    getAuth: options.getAuth ?? (() => Promise.resolve({ auth: { apiKey: options.apiKey ?? 'stub-key-value' } })),
     getModels: (provider?: string) => ids.map((id) => ({ id, provider: provider ?? 'anthropic' })),
     getModel: (_provider: string, id: string) => (ids.includes(id) ? { id, provider: 'anthropic' } : undefined),
     dispose: options.dispose ?? (() => Promise.resolve()),
@@ -78,22 +80,34 @@ describe('PiAgentProvider.open', () => {
     expect(session.authSource).toBe('personal-pi');
     await session.close();
   });
-  it('raises AgentAuthUnavailableError naming the sources tried', async () => {
+  it("raises AgentAuthUnavailableError in the application's own words", async () => {
     const { open } = harness({ runtime: stubRuntimeFactory({ status: { configured: false } }) });
     await expect(open()).rejects.toThrow(AgentAuthUnavailableError);
-    await expect(open()).rejects.toThrow(/managed credential store/);
-    await expect(open()).rejects.toThrow(/environment variable/);
-    // A user-facing message names the source, never the host's directory layout.
+    await expect(open()).rejects.toThrow('No AI service is connected.');
+    // A user-facing message never shows the host's directory layout.
     await expect(open()).rejects.not.toThrow(/[A-Za-z]:[\\/]|\/(?:home|Users|tmp)\//);
   });
-  it('raises AgentModelNotFoundError listing the known ids', async () => {
+  it('raises AgentSignInExpiredError when Pi cannot renew an account, and releases the runtime', async () => {
+    const dispose = vi.fn(() => Promise.resolve());
+    const { open } = harness({ runtime: stubRuntimeFactory({ dispose, getAuth: () => Promise.reject(new ModelsError('oauth', 'invalid_grant')) }) });
+    await expect(open()).rejects.toThrow(AgentSignInExpiredError);
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+  it('raises AgentAuthUnavailableError when Pi resolves nothing after all', async () => {
+    const { open } = harness({ runtime: stubRuntimeFactory({ getAuth: () => Promise.resolve(undefined) }) });
+    await expect(open()).rejects.toThrow(AgentAuthUnavailableError);
+  });
+  it('lets the request say why when Pi cannot read the credential for another reason', async () => {
+    const { open } = harness({ runtime: stubRuntimeFactory({ getAuth: () => Promise.reject(new Error('odd')) }) });
+    await expect(open()).resolves.toMatchObject({ authSource: 'managed' });
+  });
+  it('raises AgentModelNotFoundError for a model the provider does not have', async () => {
     const { open } = harness();
     await expect(open({ model: { provider: 'anthropic', id: 'claude-nope' } })).rejects.toThrow(AgentModelNotFoundError);
-    await expect(open({ model: { provider: 'anthropic', id: 'claude-nope' } })).rejects.toThrow(/claude-sonnet-5/);
   });
-  it('says so plainly when a provider has no registered models at all', async () => {
+  it('does the same when a provider has no registered models at all', async () => {
     const { open } = harness({ runtime: stubRuntimeFactory({ models: [] }) });
-    await expect(open({ model: { provider: 'anthropic', id: 'x' } })).rejects.toThrow(/No models are registered/);
+    await expect(open({ model: { provider: 'anthropic', id: 'x' } })).rejects.toThrow(AgentModelNotFoundError);
   });
   it('raises AgentSessionStartFailedError for an unknown thinking level rather than dropping it', async () => {
     const { open } = harness();
@@ -136,10 +150,9 @@ describe('PiAgentProvider.open', () => {
 });
 
 describe('PiSession.run', () => {
-  it('scrubs the selected provider key supplied by its environment variable', async () => {
-    vi.stubEnv('ANTHROPIC_API_KEY', 'ordinary-value-from-env');
+  it('scrubs the key Pi resolved, wherever it came from', async () => {
     const session = new StubPiSession([[raw({ type: 'message_update', message: assistant(), assistantMessageEvent: { type: 'text_delta', delta: 'saw ordinary-value-from-env' } })]]);
-    const live = await harness({ session }).open();
+    const live = await harness({ session, runtime: stubRuntimeFactory({ apiKey: 'ordinary-value-from-env' }) }).open();
     const seen: AgentEvent[] = [];
     live.subscribe((event) => seen.push(event));
     await live.run('go');

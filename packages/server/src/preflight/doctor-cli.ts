@@ -16,6 +16,10 @@ async function agentSmoke(): Promise<number> {
   ensureAppDirectories(paths);
   const logger = createLogger(process.env.LOG_LEVEL || 'warn');
   const config = new AgentConfigStore({ paths, logger }).load();
+  if (config === null) {
+    console.error('No AI service is connected yet. Start Auto-Mate and connect one, then run this check again.');
+    return 1;
+  }
   const controller = new AbortController();
   const interrupt = (): void => { console.log('\nAborting the agent session…'); controller.abort(); };
   process.once('SIGINT', interrupt);
@@ -24,7 +28,7 @@ async function agentSmoke(): Promise<number> {
   try {
     const report = await runAgentSmoke({
       piDir: paths.piDir,
-      authPath: resolveAuthPath(config, paths),
+      authPath: resolveAuthPath(config.auth, paths),
       modelsPath: paths.piModelsFile,
       sessionStagingDir: paths.piSessionStagingDir,
       sessionDir: paths.sessionDirFor('agent-smoke'),

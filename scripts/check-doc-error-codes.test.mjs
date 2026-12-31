@@ -67,11 +67,19 @@ test('accepts the invited pilot position', () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-test('rejects an instruction to type an API key into the interface', () => {
-  const root = fixture('Paste your API key into the settings form to continue.\n');
-  const violations = checkDocErrorCodes(root);
-  assert.equal(violations.length, 1);
-  assert.match(violations[0], /API key/);
+for (const wording of ['The app never accepts an API key.', 'Auto-Mate never asks for a key.', 'Settings does not store your API key.', 'There is no field to type\nan API key.', 'Keys are never entered in the browser.']) {
+  test(`rejects the retired rule about keys: ${wording.slice(0, 40).replace('\n', ' ')}`, () => {
+    const root = fixture(`${wording}\n`);
+    const violations = checkDocErrorCodes(root);
+    assert.ok(violations.length >= 1);
+    assert.match(violations[0], /FEAT-116/);
+    rmSync(root, { recursive: true, force: true });
+  });
+}
+
+test('accepts how a key is entered and kept now', () => {
+  const root = fixture('Enter your API key in the app. Auto-Mate never shows a saved key again, and never stores a key in its database. A script it runs could read the saved file.\n');
+  assert.deepEqual(checkDocErrorCodes(root), []);
   rmSync(root, { recursive: true, force: true });
 });
 

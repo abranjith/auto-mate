@@ -106,6 +106,12 @@ export class TaskRepository {
     }
   }
 
+  /** Whether any task exists. */
+  hasAny(): boolean {
+    try { return this.connection.db.select({ id: task.id }).from(task).limit(1).get() !== undefined; }
+    catch (cause) { throw new RepositoryError('The tasks could not be read.', cause); }
+  }
+
   /** Read one task by id. */
   getById(id: number): TaskRow | undefined {
     try {

@@ -192,7 +192,7 @@ Pi is upgraded from 0.87.1 to 1.12.0 in FEAT-114 (P09). On 2026-12-30 these inte
 
 ### TASK-001: Show what Pi reports, and use what Pi already has
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - **Catalog.** `probeProviders` takes each provider's name from `provider.name` and its credential source from `getProviderAuthStatus`. Each entry gains `signIn`, the list of methods Pi offers with Pi's labels, and `credentialLabel`, the variable name Pi reports. Delete `PROVIDER_ENV_VARS`, `labelFor`, and `remediationFor` (D3, D5). One general help text replaces the per-provider ones.
   - **First model.** `default-model.ts` chooses it as decided in §1. The last step opens a session with no model and an in-memory session manager, reads `session.model`, and closes it without sending anything. It counts only if the model belongs to the chosen provider. The catalog reports it as `suggestedModel: id | null` for a provider that has a credential.
   - **No built-in choice.** Remove the provider and model from `DEFAULT_AGENT_CONFIG`. `AgentConfigStore.load()` returns `null` when there is no file, and `require()` throws `AGENT_AUTH_UNAVAILABLE`. Update every caller: `disclosure-service.ts`, `agent-route.ts`, `agent/index.ts`, and the composition root. `model-selector.tsx` stops taking the first model when the provider changes. It uses `suggestedModel`, or asks the person to choose.
@@ -201,20 +201,20 @@ Pi is upgraded from 0.87.1 to 1.12.0 in FEAT-114 (P09). On 2026-12-30 these inte
   - **Using it takes one click.** `POST /api/agent/use-personal-sign-in` with an optional provider sets `auth.mode: 'personal-pi'`, chooses the model, and runs the check (TASK-002). If the file holds several providers, the person picks one. Nothing is adopted without that click.
   - `auth.authPath` becomes optional. Without it, the location is resolved each time. An existing configuration with a path keeps working.
   - **Never create or change the personal file.** If it does not exist, give Pi an in-memory store, because Pi creates an empty file when asked to read a missing one. In this mode the app never calls `login` or `logout`. Pi's own renewal of an account sign-in is the one exception (open item 1).
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Happy: names, methods, and models come from a stub runtime, including a provider this app has never heard of; an environment variable alone gives a working selection with no click; one click adopts a planted personal sign-in.
   - Edge: the current model is kept when it belongs to the provider; Pi's starting model belongs to another provider, so there is no suggestion; a provider with only an account sign-in; `PI_CODING_AGENT_DIR` moves the location; a personal file with several providers, with unknown ones, or with `{}`; an old configuration with an explicit path.
   - Error: an unreadable or malformed personal file counts as not found; it is deleted after being adopted (the provider becomes unconfigured, and no file is created); a failed startup choice is logged and the app still starts.
   - Safety: finding a personal sign-in whose key is `!command` starts no process; with a key sign-in, the file is byte-identical after finding, adopting, checking, and switching away; with an account sign-in, only Pi's renewal changes it, and only that entry; the response contains no path.
   - Boundary: `agent-boundary.test.ts` rejects `@earendil-works/pi-ai` outside the adapter. A new test fails if a string in the agent, setup, or settings code equals a provider id from Pi's catalog.
   - Update `credential-probe.test.ts`, `agent-config.test.ts`, and `agent-config-store.test.ts`.
-- [ ] **Documentation Update**: Invoke **Document** update mode for `docs/features/provider-configuration.md` and `docs/architecture.md`.
+- [x] **Documentation Update**: Invoke **Document** update mode for `docs/features/provider-configuration.md` and `docs/architecture.md`.
 - **Verify**: With an empty data root and one provider's environment variable set, `pnpm dev` starts with that provider selected. With no variable and a Pi sign-in on the computer, the endpoint finds it and nothing uses it until it is adopted.
 - **Depends on**: FEAT-114's Pi upgrade
 
 ### TASK-002: Say plainly whether the connection works
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - `connection-check.ts` first asks Pi for the credential with `getAuth`, which also renews an account sign-in when needed. It then sends one very short message with `completeSimple` (`maxTokens: 16`, `maxRetries: 0`). Any `stopReason` other than `error` or `aborted` means it works, including `length`. An exception from Pi is handled like an error reply. The timeout (default 30 s), runtime factory, and clock are injectable.
   - The result is one of these. The app writes the text and never builds it from Pi's message.
 
@@ -232,19 +232,19 @@ Pi is upgraded from 0.87.1 to 1.12.0 in FEAT-114 (P09). On 2026-12-30 these inte
   - **During a run**, `event-map.ts` and `provider.ts` use the same rules and codes. The error's `message` is the app's own text, and Pi's sanitized message goes in the new optional `AgentError.detail`. Log the code only. Pi's own retries are unchanged.
   - `describeRunFailure` gains a rule for these codes, placed after the interruption rule and **before** the script, checks, and generation rules (D4). It keeps the attempts list.
   - Add `connect_provider` to `NEXT_STEP_ACTIONS`, with a control in `NextStepControl` that links to Settings; TASK-006 points it at setup. Offer it with **Try again** for everything except a temporary problem, which offers only **Try again**.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Happy: a reply gives `works`, also when cut off by the limit; a scripted run that ends in each way gives the right headline, message, and next steps.
   - Edge: a message Pi calls retryable gives `temporary`, and any other gives `refused`; an empty or very long message; a provider problem after one failed code attempt does not say "I couldn't write working code"; a run recorded before this change still reads correctly and does not show its stored provider text; cancelled and interrupted runs are unchanged.
   - Error: a 10 ms limit gives `temporary` and aborts the request; a failed renewal gives `not_renewed`; no selection and no credential give their own statuses; the runtime cannot be created.
   - Safety: the secret never appears in the response or in captured log lines; `technicalMessage` and `detail` are not logged and not on the page when technical details are off; no `agent-sessions/` folder is created.
   - Every `NEXT_STEP_ACTIONS` member still has a control (`no-outputs-panel.test.tsx`).
-- [ ] **Documentation Update**: Invoke **Document** update mode for `docs/features/provider-configuration.md` and `docs/usage.md` (statuses and codes).
+- [x] **Documentation Update**: Invoke **Document** update mode for `docs/features/provider-configuration.md` and `docs/usage.md` (statuses and codes).
 - **Verify**: With a made-up key in an environment variable, **Test connection** and a real task both say the provider did not accept the request. Pi's message appears after turning on technical details. With the network off, the check says the provider could not be reached.
 - **Depends on**: TASK-001
 
 ### TASK-003: Keep a separate sign-in, starting with a key
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - **First, close the log leak (D2).** `error-handler.ts` maps `body-parser` errors to 400 `VALIDATION_ERROR` (413 when too large) and logs only the error type. The logger never serializes `err.body`. Add `value`, `key`, `url`, `userCode`, and `err.body` in sign-in data to `REDACTED_PATHS`.
   - **One sign-in at a time.** `SignInService` runs Pi's `login` and turns its callbacks into a state the page reads once a second:
 
@@ -273,7 +273,7 @@ Pi is upgraded from 0.87.1 to 1.12.0 in FEAT-114 (P09). On 2026-12-30 these inte
     - Use the SID, not the user name, which may be localized. A failure is a logged warning and `permissionsRestricted: false`. It does not undo the save.
   - **Scrubbing (D3).** When a session opens, `provider.ts` adds the secrets Pi resolved for it to `knownSecrets`: the key and authorization header values from `getAuth(provider)`, and an account sign-in's stored tokens. This replaces the environment-variable table and covers every source. It closes the TODO item "Decide whether and how to exact-match scrub credentials held in managed or personal Pi auth files".
   - **Old rule (D6).** In `check-doc-error-codes.mjs`, replace `KEY_ENTRY_CLAIMS` with a rule that rejects the old claim that the app never accepts a key.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Happy: save, replace, and remove against a temporary data root; the saved key then authenticates a scripted session; a provider with three questions, one of them a choice, is completed question by question.
   - Key safety, with the real Pi file store: `!echo x`, `$HOME`, `${HOME}`, `a$$b`, and `$!x` each come back from Pi exactly as typed, and no process starts.
   - Edge: spaces around a key are trimmed; a second sign-in ends the first; an answer to an old question is refused; a `temporary` problem saves; **Save anyway** saves a refused key; saving while using the personal sign-in switches to the separate one and leaves the personal file byte-identical; `remainingSource` reports an environment key.
@@ -281,13 +281,13 @@ Pi is upgraded from 0.87.1 to 1.12.0 in FEAT-114 (P09). On 2026-12-30 these inte
   - Permissions: exact argument lists per platform; on Windows, a real temporary folder remains writable and lists only the user and SYSTEM.
   - **Leak test** (plan §9): send a known fake key through save, refusal, malformed JSON, check, replace, a scripted run whose provider echoes it, and remove. Assert that it appears in no response, log line, database row, event, `agent.json`, or session file. The managed file is the only place it may be.
   - Update `scripts/check-doc-error-codes.test.mjs`.
-- [ ] **Documentation Update**: Invoke **Document** update mode for `docs/features/provider-configuration.md`, `docs/architecture.md`, and `packages/server/README.md`. State that a script Auto-Mate runs could open the saved file.
+- [x] **Documentation Update**: Invoke **Document** update mode for `docs/features/provider-configuration.md`, `docs/architecture.md`, and `packages/server/README.md`. State that a script Auto-Mate runs could open the saved file.
 - **Verify**: Save a fake key with the network off and `curl` every agent endpoint: none contains it. On Windows, `icacls` on `~/.automate/pi/auth.json` lists only the user and SYSTEM. `pnpm lint` passes.
 - **Depends on**: TASK-002
 
 ### TASK-004: Sign in with an account
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - `SignInService` accepts method `oauth` for any provider that offers it. Everything is driven by what Pi asks and announces. No provider has its own code path.
 
     | What Pi does | What Auto-Mate does |
@@ -306,19 +306,19 @@ Pi is upgraded from 0.87.1 to 1.12.0 in FEAT-114 (P09). On 2026-12-30 these inte
   - **Installation id.** Some sign-ins need a stable id. Pass `getDeviceId`, a random UUID created on first use and kept in `app_meta`, and `agentName: 'Auto-Mate'`.
   - **Renewal** is Pi's. It renews a token that has under five minutes left, under a file lock, and saves the new one. Close each session's runtime with Pi's `dispose()`, and wait for it on a normal shutdown, so a renewed token is not lost.
   - Tokens, pasted codes and addresses, device codes, and sign-in links follow the same rules as keys: never logged, never stored outside Pi's file, never in an Auto-Mate address. Only the link and the device code reach the page, because the person needs them. Responses are `Cache-Control: no-store`.
-- [ ] **Unit Tests** (with a stub provider that drives Pi's real `login` contract):
+- [x] **Unit Tests** (with a stub provider that drives Pi's real `login` contract):
   - Happy: the browser path, the paste path, and the device-code path each end in `saved`.
   - Edge: the callback wins while a pasted answer is half typed; a pasted answer wins; the page is reloaded halfway; a choice of methods comes first; a refused check keeps the sign-in; an existing key for that provider is replaced; the installation id is the same on the second sign-in.
   - Error: the port is taken, with and without a paste option; cancel during waiting closes the listener and leaves the old credential in place; the device code expires; the 20-minute limit; the provider returns an error; a link that is not `https` is not clickable; the server restarts halfway.
   - Renewal: an expired token is renewed and saved in the managed file; a failed renewal gives `not_renewed`; shutdown waits for a renewal in progress.
   - Extend the leak test with fake access and refresh tokens, a pasted address, and a device code.
-- [ ] **Documentation Update**: Invoke **Document** update mode for `docs/features/provider-configuration.md` and `docs/architecture.md`.
+- [x] **Documentation Update**: Invoke **Document** update mode for `docs/features/provider-configuration.md` and `docs/architecture.md`.
 - **Verify**: The stub's three paths work in the browser under `pnpm dev`. If the user has an account Pi can sign in to, do it once for real; otherwise record that no real account sign-in was tried.
 - **Depends on**: TASK-003
 
 ### TASK-005: See and change the sign-in in Settings
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Settings shows which of two sign-ins is in use, and lets the person switch:
     - **What Pi already has** — environment variables and the person's own Pi sign-in;
     - **A separate sign-in for Auto-Mate** — with **Replace** and **Remove**.
@@ -338,19 +338,19 @@ Pi is upgraded from 0.87.1 to 1.12.0 in FEAT-114 (P09). On 2026-12-30 these inte
   - **Secrets in the browser**: `autocomplete="off"`, held only in the form's own state, and cleared once sent. Send them with a plain async call, not `useMutation`, because TanStack Query keeps mutation variables in memory. Never put them in storage or a URL.
   - Guard every button that posts with a ref against double clicks. Links open with `target="_blank"` and `rel="noopener noreferrer"`.
   - `credential-status.tsx` says "Auto-Mate never stores or shows an API key". It must now say that a saved sign-in is never shown again.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Happy: a one-question and a three-question sign-in; switch each way; replace; remove after confirmation.
   - Edge: `user.dblClick` sends one request; a provider with one method skips the choice; changing the provider halfway cancels; the environment key takes over after removal; both sources exist; a model must be chosen when Pi suggests none; polling stops when the form closes and re-arms under `reactStrictMode`.
   - Error: each status shows its own text; Pi's message appears only with technical details on; a lost connection keeps the form; the provider list cannot be loaded; the switch fails and the old one stays in use.
   - Safety: after sending, the secret is in neither the DOM, `localStorage`, `sessionStorage`, nor the query client's caches.
   - Replace the "offers no field to type an API key" case in `settings.test.tsx`.
-- [ ] **Documentation Update**: Invoke **Document** update mode for `docs/features/provider-configuration.md`, `docs/usage.md`, `README.md`, and `packages/web/README.md`.
+- [x] **Documentation Update**: Invoke **Document** update mode for `docs/features/provider-configuration.md`, `docs/usage.md`, `README.md`, and `packages/web/README.md`.
 - **Verify**: In the browser, save a made-up key with **Save anyway**, switch to the Pi sign-in and back, then remove the separate one. At each point Settings says which is in use, at desktop width and at 375 px.
 - **Depends on**: TASK-004
 
 ### TASK-006: Open setup, connect, and explain what is sent
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - `SetupService` derives the states in §2 from `AppMetaRepository`, the selection, Pi's credential status, and the task count. `GET /api/setup` returns `{ steps, currentStep, showOnOpen, sampleTask }`. `POST /api/setup/events` accepts `started`, `provider_confirmed`, `disclosure_seen`, `dismissed`, and `finished`. Every event is safe to repeat.
   - A successful check, from setup or Settings, records `setup.provider_confirmed`. So does **Continue** after a problem, through the event `provider_confirmed`.
   - `/setup` opens at the first unfinished of its three steps and shows only that one, with finished steps folded to a line (UX-013). It works at any time, including after setup is finished.
@@ -373,19 +373,19 @@ Pi is upgraded from 0.87.1 to 1.12.0 in FEAT-114 (P09). On 2026-12-30 these inte
     State what does not happen: the whole file is not sent, and nothing about a file is sent until the person approves it for that task. **It must not claim that example rows are anonymous.** Summary figures can include real values.
   - Step 2 names the chosen provider as Pi names it, and says that the provider's own terms decide how it uses what it receives. It illustrates the list with the pothole sample, using text from `renderDisclosureText` rather than a hand-written copy. This task therefore adds `potholes.csv` as TASK-007 describes it. Step 2 also reminds the person to use copies of files and to avoid confidential data; FEAT-118 owns the full pilot rules and the notice about scripts.
   - **Got it** records `disclosure_seen`. This is not consent. Each task still has its own review.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Happy: each row of the step 1 table; progress survives a restart (new service over the same database); step 2 names the chosen provider; finishing all steps sets `finished_at` once.
   - Edge: an environment variable **and** a personal sign-in (the variable wins, the other stays on offer); a personal sign-in with several providers; an installation with tasks and no `started_at` is not redirected; removing the credential or changing the provider reopens step 1, and changing only the model does not; a repeated event keeps the first time; `/settings` and task links never redirect; under `reactStrictMode` only one redirect and one check happen; going back in the browser does not loop; step 2 reached with no provider points to step 1.
   - Accuracy: every category that `renderDisclosureText` prints for the sample appears in step 2, so the test fails if FEAT-105 starts sending something new; the row limit comes from the same constant.
   - Error: the automatic check fails; malformed `setup.*` values count as not done; a failed `GET /api/setup` shows New task; an unknown event is refused with 400; a failed event shows a retry and does not advance.
   - `migrate.test.ts` still passes unchanged, because nothing is seeded.
-- [ ] **Documentation Update**: Invoke **Document** update mode for a new `docs/features/guided-first-run.md` and `docs/quickstart.md`.
+- [x] **Documentation Update**: Invoke **Document** update mode for a new `docs/features/guided-first-run.md` and `docs/quickstart.md`.
 - **Verify**: With an empty `AUTOMATE_HOME`, run `pnpm dev` three times: with an environment variable, with only a Pi sign-in, and with neither (point `PI_CODING_AGENT_DIR` at an empty folder). Each shows its own step 1. Restart after step 1: setup resumes at step 2.
 - **Depends on**: TASK-005
 
 ### TASK-007: Finish a sample task
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Two bundled files with **invented data only**. Dates are in ISO form and the structure raises no required question before a run. A draft with these columns was profiled with the current code: its header was detected and no decision was required.
 
     | Sample | Contents | Ready-made request |
@@ -400,18 +400,18 @@ Pi is upgraded from 0.87.1 to 1.12.0 in FEAT-114 (P09). On 2026-12-30 these inte
   - `ReviewService` gains an optional `onAccepted(executionId)` callback. Accepting a run of the sample task records `setup.sample_done_at`. An error in the callback is logged and never affects the review. A retry of the sample counts too, because the task is the same.
   - While the sample runs or after it fails, step 3 links to that task. After acceptance, setup shows it is finished and links to New task. **Finish without a sample** ends setup.
   - New task also offers **No file handy? Try a sample**.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Happy: choosing a sample attaches it and fills in the request; accepting the result completes setup.
   - Sample files: each profiles with the expected column types, no required decision (`classifyFindings`), and matches the row counts above; computing the pothole answer in the test gives 9.
   - Edge: the sample task is deleted before acceptance (step reopens) and after (stays done); a second sample replaces the first; an accepted task that is not a sample changes nothing; a double click uploads once; Python is still being prepared.
   - Error: the sample file cannot be fetched; Python preparation failed; the callback throws and the review still succeeds.
-- [ ] **Documentation Update**: Invoke **Document** update mode for `docs/features/guided-first-run.md` and `docs/quickstart.md`.
+- [x] **Documentation Update**: Invoke **Document** update mode for `docs/features/guided-first-run.md` and `docs/quickstart.md`.
 - **Verify**: With a scripted provider, go from setup to an accepted sample result. The live check is in TASK-010.
 - **Depends on**: TASK-006
 
 ### TASK-008: Stop before the person writes a request that cannot run
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - `ProviderReadiness` on the server gives one answer for every caller, at `GET /api/agent/readiness`:
     - `unconfigured`: no provider is selected, or Pi reports no credential for it;
     - `failing`: the last check or run ended as `refused`, `not_renewed`, or `model_unknown`;
@@ -430,18 +430,18 @@ Pi is upgraded from 0.87.1 to 1.12.0 in FEAT-114 (P09). On 2026-12-30 these inte
   - `failing` does not block. The person may have fixed the account since. The notice offers **Check again** and a link to setup.
   - `ProviderNotice` appears on New task, the review before sending, **Run again**, repair, and the result review. When `unconfigured`, it explains the problem, links to setup, and disables the start button. If readiness cannot be read, show no notice and rely on the server.
   - Keep the draft. `task-draft` holds the request and attached files in memory above the router, so going to setup and back loses nothing. It is not written to browser storage and is cleared when the task starts.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Happy: with a working sign-in, nothing changes on any screen.
   - Edge: the key is removed while New task is open (409 is shown with the setup link and the text remains); the draft survives a visit to setup; saved-task runs and exact replays start without a key; a rejection without a key keeps the verdict and creates no run.
   - Error: for each of the four refused routes, row counts in `task`, `execution`, and `disclosure_consent` are unchanged; `failing` sets and clears correctly; a temporary problem never sets it; a failed readiness read shows no notice.
   - Update the mocks in `shell.test.tsx` and `task-composer.test.tsx`, and the status in `agent-route.test.ts`.
-- [ ] **Documentation Update**: Invoke **Document** update mode for `docs/features/provider-configuration.md` and `docs/usage.md`.
+- [x] **Documentation Update**: Invoke **Document** update mode for `docs/features/provider-configuration.md` and `docs/usage.md`.
 - **Verify**: Remove the sign-in and visit every screen listed above. Each links to setup before accepting work. A saved task still runs.
 - **Depends on**: TASK-006
 
 ### TASK-009: Offer example requests that fit the file
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - `suggestRequests(profiles)` in core is pure and browser-safe. It takes the profiles already returned by the upload and returns up to three `{ id, label, request }`. It makes **no AI or network call**.
 
     | Template | Offered when |
@@ -456,28 +456,32 @@ Pi is upgraded from 0.87.1 to 1.12.0 in FEAT-114 (P09). On 2026-12-30 these inte
   - Column names come from the person's file. Skip generated names (`column_N`), blank names, and names over 60 characters. Remove control characters, put names in quotation marks, and render them as text only.
   - Suggestions appear once every attached file is analyzed. Choosing one fills an empty box, or one that still holds an unedited example. If the person has typed something, ask whether to replace it or keep it. Choosing never starts the task.
   - No suggestions means no section, not an empty one.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Happy: each template for a matching profile; both bundled samples give at least two sensible requests.
   - Edge: no header; only text columns; a column named `<b>x</b>` or `=SUM(A1)` stays text; line breaks in a name; two files with different columns; several sheets; removing the file removes its suggestions.
   - Error: a failed or missing profile gives an empty list and no exception.
   - UI: replace and keep; the filled text can be edited; no network request is made.
-- [ ] **Documentation Update**: Invoke **Document** update mode for `docs/usage.md`.
+- [x] **Documentation Update**: Invoke **Document** update mode for `docs/usage.md`.
 - **Verify**: Attach `shop-sales.csv` on New task and choose an example. The request is filled in and reads naturally. The browser's network panel shows no new request.
 - **Depends on**: TASK-007 (sample files)
 
 ### TASK-010: Protect the first-run journey end to end
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - `support/journey-server.ts` starts the full app on a temporary data root and a free port, serving the built web app from a static handler that exists only in the test. Pi's sign-in, the check, the AI (`FakeAgentProvider`), and Python (`FakePythonRunner`) are scripted, so the test costs nothing. It is test code only: production has no switch that turns on scripted answers.
   - Add Playwright as an exactly pinned development dependency at its latest stable version, with a `test:e2e` script, **unless another feature has already added it**. Vitest must not pick up `*.e2e.ts`.
   - Check setup, Settings, and New task with a keyboard and a screen reader's names: focus moves to the new step's heading, results are announced, and errors are tied to their field.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - **E2E, Key Journey "First start → connect through Pi → finish the sample task → open its result"**: open `/`, land on setup with nothing connected, enter a key the script refuses and see the explanation, enter one that works, confirm step 2, run the pothole sample, approve, accept, and open the result.
   - A second, short run starts with a planted Pi sign-in: one click connects, and setup reaches step 2.
   - The first journey also runs at 375 px with no sideways page scrolling.
   - At the end, the fake key is in neither page content, browser storage, any recorded request address, nor the server log.
-- [ ] **Documentation Update**: Invoke **Document** update mode for all of `docs/`, `README.md`, and `CHANGELOG.md`. Remove every remaining statement of the old rule, including `README.md:53`, `docs/architecture.md:159` and `:1242`, and `docs/quickstart.md:50-62`.
+- [x] **Documentation Update**: Invoke **Document** update mode for all of `docs/`, `README.md`, and `CHANGELOG.md`. Remove every remaining statement of the old rule, including `README.md:53`, `docs/architecture.md:159` and `:1242`, and `docs/quickstart.md:50-62`.
 - **Verify**: `pnpm test:e2e`, `pnpm test`, `pnpm lint`, `pnpm typecheck`, and `pnpm build` pass. Then make **one live check**, by hand in a browser: with an empty `AUTOMATE_HOME` and whatever the user already uses with Pi, go through the journey. The pothole result lists 9 waiting reports. Record the time and cost here.
+  - **Live check, 2026-12-30:** passed on Windows with the person's own Pi sign-in (an account), an empty `AUTOMATE_HOME`, driven by clicks in Chrome. From **Try this sample** to the accepted result took 98.5 s, 1 min 35 s of it the run; the reported cost was $0.0554. The cleaned list has 35 reports and the waiting list 9. Pi suggested no model for that service, so setup asked for one. Pi renewed its own sign-in during the check; nothing else in that file changed as far as its entries and expiry times show.
+  - **Not tried:** no new account sign-in was made with a real service. The link, pasted-address, and device-code paths were checked in the browser with a scripted service.
+  - **Offline** was checked by making name lookups fail, not by switching the network off.
+  - **Fixed during verification:** overlapping next-step buttons and a repeated explanation on a failed run; an old refusal that stayed in Settings after **Remove**.
 - **Depends on**: TASK-008, TASK-009
 
 ## 6. Cross-Cutting Concerns
@@ -497,15 +501,15 @@ Pi is upgraded from 0.87.1 to 1.12.0 in FEAT-114 (P09). On 2026-12-30 these inte
 
 ## 8. State Tracking
 
-- [ ] TASK-001: Show what Pi reports, and use what Pi already has
-- [ ] TASK-002: Say plainly whether the connection works
-- [ ] TASK-003: Keep a separate sign-in, starting with a key
-- [ ] TASK-004: Sign in with an account
-- [ ] TASK-005: See and change the sign-in in Settings
-- [ ] TASK-006: Open setup, connect, and explain what is sent
-- [ ] TASK-007: Finish a sample task
-- [ ] TASK-008: Stop before the person writes a request that cannot run
-- [ ] TASK-009: Offer example requests that fit the file
-- [ ] TASK-010: Protect the first-run journey end to end
+- [x] TASK-001: Show what Pi reports, and use what Pi already has
+- [x] TASK-002: Say plainly whether the connection works
+- [x] TASK-003: Keep a separate sign-in, starting with a key
+- [x] TASK-004: Sign in with an account
+- [x] TASK-005: See and change the sign-in in Settings
+- [x] TASK-006: Open setup, connect, and explain what is sent
+- [x] TASK-007: Finish a sample task
+- [x] TASK-008: Stop before the person writes a request that cannot run
+- [x] TASK-009: Offer example requests that fit the file
+- [x] TASK-010: Protect the first-run journey end to end
 
 Legend: [ ] Not started | [/] In progress | [x] Completed

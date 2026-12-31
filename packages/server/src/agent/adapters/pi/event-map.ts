@@ -20,6 +20,7 @@
 
 import type { AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import type { AgentError, AgentEvent, AgentUsage, Sanitizer } from '@automate/core';
+import { providerError, statusOfMessage } from './provider-outcome';
 
 /** Sanitization and clock dependencies, injectable for tests. */
 export interface PiEventMapContext {
@@ -35,8 +36,8 @@ export interface PiEventMapContext {
 export interface PiTerminalState {
   /** Provider stop reason of the final assistant message; `stop` when absent. */
   readonly stopReason: string;
-  /** Sanitized provider error message, present when the run failed. */
-  readonly errorMessage?: string;
+  /** Present when the run failed: the application's own message, with Pi's sanitized one as `detail`. */
+  readonly error?: AgentError;
 }
 
 /** Build the default mapping context over a core sanitizer. @param sanitizer The boundary sanitizer holding the resolved secrets. @param now Clock override for tests. @returns The mapping context. @example createDefaultEventMapContext(createSanitizer({ knownSecrets })) */
@@ -85,14 +86,8 @@ export function mapPiEvent(event: AgentSessionEvent, ctx: PiEventMapContext): Ag
       if (event.willRetry) return [];
       const terminal = extractTerminalState(event.messages, ctx);
       if (terminal.stopReason !== 'error') return [];
-      // A mid-run provider error (overload, exhausted retries, transport drop)
-      // normalizes to the transport code. Startup problems never reach this
-      // path — they are typed failures thrown from open().
-      const error: AgentError = {
-        code: 'AGENT_PROVIDER_UNAVAILABLE',
-        message: terminal.errorMessage ?? 'The provider reported an error.',
-      };
-      return [{ type: 'failed', error, at: ctx.now() }];
+      // Startup problems never reach this path — they are typed failures thrown from open().
+      return [{ type: 'failed', error: terminal.error ?? providerError('refused', undefined), at: ctx.now() }];
     }
 
     default:
@@ -128,10 +123,9 @@ export function extractTerminalState(messages: readonly unknown[], ctx: PiEventM
     const message = messages[index];
     if (!isAssistantMessage(message)) continue;
     const stopReason = typeof message.stopReason === 'string' ? message.stopReason : 'stop';
-    if (typeof message.errorMessage === 'string' && message.errorMessage.length > 0) {
-      return { stopReason, errorMessage: ctx.sanitizeText(message.errorMessage) };
-    }
-    return { stopReason };
+    if (stopReason !== 'error') return { stopReason };
+    const text = typeof message.errorMessage === 'string' ? message.errorMessage : undefined;
+    return { stopReason, error: providerError(statusOfMessage(text), text ? ctx.sanitizeText(text) : undefined) };
   }
   return { stopReason: 'stop' };
 }

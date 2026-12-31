@@ -97,4 +97,19 @@ describe('agent session file', () => {
     expect(path.resolve(file.sessionManager.getCwd())).toBe(path.resolve(cwd));
     expect(file.sessionDir).toBe(sessionDir);
   });
+  it('writes no secret, wherever a message repeats it, and leaves other messages alone', async () => {
+    const { sessionDir, cwd } = sandbox();
+    const file = await createAgentSessionFile({ sessionDir, cwd, secrets: ['long-secret-1', 'abc'] });
+    const base = { role: 'assistant', api: 'x', provider: 'acme', model: 'm', usage: {}, stopReason: 'error', timestamp: 1 };
+    const append = (message: object) => file.sessionManager.appendMessage(message as Parameters<typeof file.sessionManager.appendMessage>[0]);
+    const failed = { ...base, content: [{ type: 'text', text: 'see long-secret-1 and long-secret-1' }], errorMessage: 'bad key long-secret-1' };
+    append({ role: 'user', content: 'abc is an ordinary word', timestamp: 1 });
+    append(failed);
+    const written = readFileSync(file.logPath(), 'utf8');
+    expect(written).not.toContain('long-secret-1');
+    expect(written.match(/\[redacted\]/g)).toHaveLength(3);
+    expect(written).toContain('abc is an ordinary word');
+    // The live message belongs to Pi and is not changed.
+    expect(failed.errorMessage).toContain('long-secret-1');
+  });
 });

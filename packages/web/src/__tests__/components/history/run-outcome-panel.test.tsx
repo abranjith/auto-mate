@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import type { RunFailure } from '@automate/core';
 import { RunOutcomePanel } from '../../../components/history/run-outcome-panel';
-import { TechnicalDetailsContext } from '../../../components/history/use-technical-details';
+import { TechnicalDetailsContext } from '../../../components/shared/use-technical-details';
 
 const failure: RunFailure = { tone: 'problem', headline: "This run didn't finish.", detail: 'It stopped.', limit: null, attempts: [], nextSteps: [{ action: 'retry_with_detail', label: 'Try again' }], technical: { code: 'INTERNAL_ERROR', correlationId: 'abc' } };
 afterEach(cleanup);

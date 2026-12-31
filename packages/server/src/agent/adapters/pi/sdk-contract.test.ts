@@ -149,9 +149,8 @@ describe('the installed Pi SDK', () => {
     await disposeRuntime(environment.modelRuntime, (cause) => { throw cause; });
   });
 
-  it('reports an unknown model with suggestions before anything is sent', async () => {
+  it('reports an unknown model before anything is sent', async () => {
     await expect(openReal({ model: 'retired-model' })).rejects.toThrow(AgentModelNotFoundError);
-    await expect(openReal({ model: 'retired-model' })).rejects.toThrow(new RegExp(MODEL));
   });
 
   it('writes the session log where the adapter reports it', async () => {

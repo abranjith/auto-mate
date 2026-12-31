@@ -10,7 +10,7 @@ import type { HistoryRepository } from '../db/repositories/history-repository';
 import type { ExecutionRepository } from '../db/repositories/execution-repository';
 import { presentRevision, presentRevisionFile, presentRevisionSummary, presentTemplate, type SaveService, type CompatibilityService, type ReuseRunService, type RepairService } from '../reuse/index';
 
-export interface TemplateRouteDependencies { config: ServerConfig; templates: TemplateRepository; reuse: ExecutionReuseRepository; history: HistoryRepository; executions: ExecutionRepository; save: SaveService; compatibility: CompatibilityService; runs: ReuseRunService; repairs: RepairService }
+export interface TemplateRouteDependencies { config: ServerConfig; templates: TemplateRepository; reuse: ExecutionReuseRepository; history: HistoryRepository; executions: ExecutionRepository; save: SaveService; compatibility: CompatibilityService; runs: ReuseRunService; repairs: RepairService; /** Refuses new AI work when no AI service is connected (FEAT-116). Saved code runs without one. */ assertConnected?: () => Promise<void> }
 
 function id(value: unknown): number {
   const parsed = Number(value);
@@ -67,11 +67,15 @@ export function templateRoute(deps: TemplateRouteDependencies): Router {
     res.status(201).json({ execution: presentExecution(run) });
   } catch (e) { next(e); } });
   router.post('/api/templates/:id/repairs', guard, async (req, res, next) => { try {
-    const created = await deps.repairs.startFromTemplate(id(req.params.id), body<StartTemplateRepairRequest>(StartTemplateRepairRequestSchema, req.body));
+    const request = body<StartTemplateRepairRequest>(StartTemplateRepairRequestSchema, req.body);
+    await deps.assertConnected?.();
+    const created = await deps.repairs.startFromTemplate(id(req.params.id), request);
     res.status(201).json({ task: presentTask(created.task), execution: presentExecution(created.execution) });
   } catch (e) { next(e); } });
-  router.post('/api/executions/:id/repair', guard, (req, res, next) => { try {
-    const created = deps.repairs.repairExecution(id(req.params.id), body<RepairExecutionRequest>(RepairExecutionRequestSchema, req.body));
+  router.post('/api/executions/:id/repair', guard, async (req, res, next) => { try {
+    const request = body<RepairExecutionRequest>(RepairExecutionRequestSchema, req.body);
+    await deps.assertConnected?.();
+    const created = deps.repairs.repairExecution(id(req.params.id), request);
     res.status(201).json({ task: presentTask(created.task), execution: presentExecution(created.execution) });
   } catch (e) { next(e); } });
   router.get('/api/templates', (req, res, next) => { try {

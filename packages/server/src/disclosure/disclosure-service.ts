@@ -37,7 +37,7 @@ export class DisclosureService {
       return { payload: buildDisclosurePayload(source.upload, source.profiles), profiles: source.profiles };
     });
     const text = renderDisclosureText(payloads.map(({ payload }) => payload));
-    const config = this.deps.configStore.load();
+    const config = this.deps.configStore.require();
     const digest = createHash('sha256').update(canonicalStringify({ text, uploadIds, provider: config.provider, model: config.model })).digest('hex');
     const findings = classifyFindings(payloads.flatMap(({ profiles }) => profiles), { maxDecisions: this.deps.maxPreflightDecisions });
     return {

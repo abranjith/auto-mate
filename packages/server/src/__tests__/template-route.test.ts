@@ -6,8 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { Value } from '@sinclair/typebox/value';
 import { CompatibilityResponseSchema, DeleteTemplateResponseSchema, SavePreviewResponseSchema, TaskHistoryPageSchema, TemplateDetailResponseSchema, describeTrigger } from '@automate/core';
 import { createApp } from '../app';
+import { createAgentServices } from '../agent/index';
+import { ScriptedConnection } from '../agent/testing/scripted-connection';
 import type { VerificationHarness } from './support/verification-harness';
-import { acceptedHarness, reuseServices, runSavedToCompletion, stageSimilar, type ReuseServices } from './support/reuse-harness';
+import { acceptedHarness, reuseServices, rows, runSavedToCompletion, stageSimilar, type ReuseServices } from './support/reuse-harness';
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const harnesses: VerificationHarness[] = [];
@@ -17,9 +19,9 @@ afterEach(async () => {
   await Promise.all(harnesses.splice(0).map((h) => h.dispose()));
 });
 
-async function serve(h: VerificationHarness, s: ReuseServices) {
+async function serve(h: VerificationHarness, s: ReuseServices, connection?: ScriptedConnection) {
   const config = { host: '127.0.0.1', port: 0, logLevel: 'silent' as const, maxConcurrentExecutions: 5, allowedOrigins: [], nodeEnv: 'test' };
-  const app = createApp({ logger: h.logger, dataRoot: h.store.root, version: 'test', paths: h.store.paths, getSchemaVersion: () => '11', serverConfig: config, conversation: { tasks: h.repos.tasks, executions: h.repos.executions, events: h.repos.events, registry: h.registry, disclosure: h.disclosure, preflight: h.preflight, consents: h.repos.consents }, templates: { templates: s.templates, reuse: h.repos.reuse, history: s.history, executions: h.repos.executions, save: s.save, compatibility: s.compatibility, runs: s.runs, repairs: s.repairs } });
+  const app = createApp({ logger: h.logger, dataRoot: h.store.root, version: 'test', paths: h.store.paths, getSchemaVersion: () => '11', serverConfig: config, ...(connection ? { agent: { services: createAgentServices({ paths: h.store.paths, logger: h.logger, getInstallationId: () => 'installation-1', connection }) } } : {}), conversation: { tasks: h.repos.tasks, executions: h.repos.executions, events: h.repos.events, registry: h.registry, disclosure: h.disclosure, preflight: h.preflight, consents: h.repos.consents }, templates: { templates: s.templates, reuse: h.repos.reuse, history: s.history, executions: h.repos.executions, save: s.save, compatibility: s.compatibility, runs: s.runs, repairs: s.repairs } });
   const server = app.listen(0, '127.0.0.1'); servers.push(server);
   await new Promise<void>((resolve) => server.once('listening', resolve));
   const address = server.address(); if (!address || typeof address === 'string') throw new Error('No test listener.');
@@ -110,6 +112,32 @@ describe('saved-task routes', () => {
     expect(timeline.reuse).toEqual({ kind: 'run', templateId: null, templateName: 'Monthly', revisionNumber: 1 });
     expect(describeTrigger(timeline.trigger, { hasGuidance: false, reuseKind: timeline.reuse?.kind })).toBe('Ran your saved task');
     expect((await http.send('DELETE', `/templates/${template.template.id}`)).status).toBe(404);
+  });
+});
+
+describe('with no AI service connected (FEAT-116)', () => {
+  it('refuses both kinds of repair before anything is written, and still runs saved code', async () => {
+    const { h, s } = await setup();
+    const http = await serve(h, s, new ScriptedConnection());
+    const template = s.save.save(h.execution.id, { name: 'Monthly' });
+    const upload = await stageSimilar(h, 'oct.csv', csv('order_id,region,amount,ref'));
+    const counts = () => ['task', 'execution', 'disclosure_consent'].map((table) => rows(h, table));
+    const before = counts();
+    const consent = { consentId: 1, payloadDigest: 'a'.repeat(64) };
+    for (const [url, body] of [[`/templates/${template.template.id}/repairs`, { uploadIds: [upload.id], mapping: { columns: [], sheets: [], decisions: [], note: null }, consent }], [`/executions/${h.execution.id}/repair`, { consent }]] as const) {
+      const response = await http.send('POST', url, body);
+      expect({ status: response.status, body: await response.json() }, url).toMatchObject({ status: 409, body: { error: { code: 'AGENT_AUTH_UNAVAILABLE' } } });
+    }
+    expect(counts()).toEqual(before);
+    const check = (await http.get(`/templates/${template.template.id}/compatibility?uploadIds=${upload.id}&timeZone=UTC`)).body as { digest: string; asOf: unknown };
+    const started = await http.send('POST', `/templates/${template.template.id}/runs`, { uploadIds: [upload.id], compatibilityDigest: check.digest, asOf: check.asOf });
+    expect(started.status).toBe(201);
+    const { execution } = await started.json() as { execution: { id: number } };
+    await h.settledPhases(execution.id);
+    await h.approve(execution.id);
+    await h.scriptRun.run(execution.id, new AbortController().signal);
+    h.review.review(execution.id, { verdict: 'accepted' });
+    expect((await http.send('POST', `/executions/${execution.id}/replay`, {})).status).toBe(201);
   });
 });
 

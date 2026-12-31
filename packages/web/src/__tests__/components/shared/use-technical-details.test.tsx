@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useTechnicalDetails } from '../../../components/history/use-technical-details';
+import { useTechnicalDetails } from '../../../components/shared/use-technical-details';
 
 function Preference() {
   const [on, change] = useTechnicalDetails();

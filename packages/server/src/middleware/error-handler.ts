@@ -13,8 +13,22 @@ const CLIENT_ERROR_CODES: ReadonlySet<string> = new Set([
   ERROR_CODES.CLARIFICATION_INVALID_ANSWER,
 ]);
 
+/**
+ * Recognize an error raised while reading a request body.
+ *
+ * `body-parser` attaches the raw body to the error it throws. That body can hold
+ * a key, so the error itself must never reach the log.
+ */
+function bodyParserProblem(error: unknown): { readonly type: string; readonly status: number } | null {
+  if (typeof error !== 'object' || error === null || !('type' in error) || !('status' in error)) return null;
+  const { type, status } = error;
+  return typeof type === 'string' && typeof status === 'number' && status >= 400 && status < 500 ? { type, status } : null;
+}
+
 /** Ingestion outcomes with a more specific status than "bad request" (FEAT-104). */
 const INGESTION_STATUS: Readonly<Record<string, number>> = {
+  // The person has to connect an AI service first (FEAT-116).
+  [ERROR_CODES.AGENT_AUTH_UNAVAILABLE]: 409,
   [ERROR_CODES.UPLOAD_NOT_FOUND]: 404,
   [ERROR_CODES.UPLOAD_ALREADY_ATTACHED]: 409,
   [ERROR_CODES.UPLOAD_TOO_LARGE]: 413,
@@ -70,6 +84,13 @@ const INGESTION_STATUS: Readonly<Record<string, number>> = {
 export function errorHandler(logger: Logger): ErrorRequestHandler {
   return (error: unknown, _request, response, _next) => {
     const correlationId = String(response.locals.correlationId);
+    const body = bodyParserProblem(error);
+    if (body) {
+      (response.locals.log ?? logger).info({ type: body.type, status: body.status, correlationId }, 'request body rejected');
+      const message = body.status === 413 ? 'The request is too large.' : 'The request could not be read.';
+      response.status(body.status === 413 ? 413 : 400).json({ error: { code: ERROR_CODES.VALIDATION_ERROR, message, correlationId } });
+      return;
+    }
     const known = error instanceof AutoMateError;
     const code = known ? error.code : ERROR_CODES.INTERNAL_ERROR;
     const message = known

@@ -124,7 +124,7 @@ export {
   AgentStartupError,
   AgentModelNotFoundError,
   AgentAuthUnavailableError,
-  AgentProviderUnavailableError,
+  AgentSignInExpiredError,
   AgentSessionStartFailedError,
   AgentConfigInvalidError,
 } from './errors/agent-errors';
@@ -177,8 +177,10 @@ export {
   ProviderCatalogResponseSchema,
   ConnectionTestResponseSchema,
   CredentialSourceSchema,
+  SignInMethodSchema,
 } from './contracts/agent-api';
 export type {
+  SignInMethod,
   AgentConfigResponse,
   ProviderCatalogEntryResponse,
   ProviderCatalogResponse,
@@ -364,3 +366,8 @@ export * from './errors/artifact-errors';
 export * from './history/index';
 export * from './contracts/history-api';
 export * from './errors/history-errors';
+// FEAT-116: signing in, connection problems, and the guided first run.
+export * from './agent/provider-problem';
+export * from './contracts/credential-api';
+export * from './contracts/setup-api';
+export * from './setup/index';

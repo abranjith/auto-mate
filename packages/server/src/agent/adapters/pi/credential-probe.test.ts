@@ -1,146 +1,64 @@
-import { describe, expect, it, vi } from 'vitest';
-import type { ModelRuntime } from '@earendil-works/pi-coding-agent';
-import { DEFAULT_AGENT_CONFIG, type AgentConfig } from '@automate/core';
-import type { ModelRuntimeFactory } from './environment';
-import { probeProviders, type ProbeProvidersOptions } from './credential-probe';
+import { describe, expect, it } from 'vitest';
+import { describeProviders } from './credential-probe';
 
-/** Anything that looks like a credential in a serialized payload. */
-const KEY_SHAPES = /sk-[A-Za-z0-9-]{8,}|ghp_[A-Za-z0-9]{8,}|AKIA[0-9A-Z]{16}|Bearer\s+\S+|"(?:apiKey|api_key|token|secret|credential)"\s*:/i;
+type Runtime = Parameters<typeof describeProviders>[0];
 
 /** A runtime stub returning fixed providers, models, and credential statuses. */
-function stubFactory(spec: {
-  providers?: string[];
+function runtime(spec: {
+  providers?: { id: string; name: string; auth?: object }[];
   models?: Record<string, { id: string; name?: string }[]>;
-  status?: Record<string, { configured: boolean; source?: string }>;
-  throwOn?: 'create' | 'providers' | 'models' | 'status';
-  dispose?: () => Promise<void>;
-}): ModelRuntimeFactory {
-  const providers = spec.providers ?? ['anthropic', 'openai'];
-  const runtime = {
-    getProviders: () => { if (spec.throwOn === 'providers') throw new Error('unreadable'); return providers.map((id) => ({ id })); },
-    getModels: (id: string) => { if (spec.throwOn === 'models') throw new Error('unreadable'); return spec.models?.[id] ?? [{ id: `${id}-model` }]; },
-    getProviderAuthStatus: (id: string) => { if (spec.throwOn === 'status') throw new Error('auth.json is corrupt'); return spec.status?.[id] ?? { configured: false }; },
-    dispose: spec.dispose ?? (() => Promise.resolve()),
-  } as unknown as ModelRuntime;
-  return () => (spec.throwOn === 'create' ? Promise.reject(new Error('the credential store is unreadable')) : Promise.resolve(runtime));
+  status?: Record<string, { configured: boolean; source?: string; label?: string }>;
+  throwOn?: 'providers' | 'models' | 'status';
+}): Runtime {
+  const fail = (what: string) => { if (spec.throwOn === what) throw new Error(`${what} unreadable`); };
+  const providers = spec.providers ?? [{ id: 'b', name: 'Beta' }, { id: 'a', name: 'Alpha' }];
+  return {
+    getProviders: () => { fail('providers'); return providers.map((provider) => ({ auth: { apiKey: { name: 'Key', login: () => undefined } }, ...provider })); },
+    getModels: (id: string) => { fail('models'); return spec.models?.[id] ?? [{ id: `${id}-model` }]; },
+    getProviderAuthStatus: (id: string) => { fail('status'); return spec.status?.[id] ?? { configured: false }; },
+  } as unknown as Runtime;
 }
+const ids = (entries: readonly { id: string }[]) => entries.map(({ id }) => id);
+const status = { b: { configured: true, source: 'stored' } };
 
-/** Probe options against a pinned temp-style path set. */
-function options(factory: ModelRuntimeFactory, config: AgentConfig = DEFAULT_AGENT_CONFIG, platform: NodeJS.Platform = 'linux'): ProbeProvidersOptions {
-  return { authPath: '/data/pi/auth.json', modelsPath: '/data/pi/models.json', config, platform, createModelRuntime: factory };
-}
-
-describe('provider credential probe', () => {
-  it('reports a managed credential as available with source managed', async () => {
-    const entries = await probeProviders(options(stubFactory({ status: { anthropic: { configured: true, source: 'stored' } } })));
-    const anthropic = entries.find((entry) => entry.id === 'anthropic');
-    expect(anthropic?.credentialAvailable).toBe(true);
-    expect(anthropic?.credentialSource).toBe('managed');
-    expect(anthropic?.remediation).toBeUndefined();
+describe('describeProviders', () => {
+  it('puts providers with a credential first and sorts the rest by name', () => {
+    expect(ids(describeProviders(runtime({}), 'managed', null, null))).toEqual(['a', 'b']);
+    expect(ids(describeProviders(runtime({ status }), 'managed', null, null))).toEqual(['b', 'a']);
   });
-  it('reports the same stored credential as personal-pi under that mode', async () => {
-    const config: AgentConfig = { ...DEFAULT_AGENT_CONFIG, auth: { mode: 'personal-pi', authPath: '/home/dev/.pi/auth.json' } };
-    const entries = await probeProviders(options(stubFactory({ status: { anthropic: { configured: true, source: 'stored' } } }), config));
-    expect(entries.find((entry) => entry.id === 'anthropic')?.credentialSource).toBe('personal-pi');
+  it('labels a stored credential by whose store is open', () => {
+    expect(describeProviders(runtime({ status }), 'managed', null, null)[0]?.credentialSource).toBe('managed');
+    expect(describeProviders(runtime({ status }), 'personal-pi', null, null)[0]?.credentialSource).toBe('personal-pi');
   });
-  it('reports an environment variable as source environment', async () => {
-    const entries = await probeProviders(options(stubFactory({ status: { anthropic: { configured: false, source: 'environment' } } })));
-    const anthropic = entries.find((entry) => entry.id === 'anthropic');
-    expect(anthropic?.credentialAvailable).toBe(true);
-    expect(anthropic?.credentialSource).toBe('environment');
+  it('names the environment variable, and only for that source', () => {
+    const environment = describeProviders(runtime({ status: { a: { configured: true, source: 'environment', label: 'ALPHA_VARIABLE' } } }), 'managed', null, null);
+    expect(environment[0]).toMatchObject({ credentialSource: 'environment', credentialLabel: 'ALPHA_VARIABLE' });
+    expect(environment[1]).not.toHaveProperty('credentialLabel');
+    expect(describeProviders(runtime({ status: { b: { configured: true, source: 'stored', label: 'x' } } }), 'managed', null, null)[0]).not.toHaveProperty('credentialLabel');
   });
-  it('reports a provider with nothing as unavailable with non-empty remediation', async () => {
-    const entries = await probeProviders(options(stubFactory({})));
-    const anthropic = entries.find((entry) => entry.id === 'anthropic');
-    expect(anthropic?.credentialAvailable).toBe(false);
-    expect(anthropic?.credentialSource).toBe('unavailable');
-    expect(anthropic?.remediation).toContain('ANTHROPIC_API_KEY');
-    expect(anthropic?.remediation?.length ?? 0).toBeGreaterThan(20);
+  it('counts a stored credential that does not resolve as unavailable', () => {
+    expect(describeProviders(runtime({ status: { a: { configured: false, source: 'stored' } } }), 'managed', null, null)[0]).toMatchObject({ credentialAvailable: false, credentialSource: 'unavailable' });
   });
-  it('gives a per-OS remediation command', async () => {
-    const posix = await probeProviders(options(stubFactory({}), DEFAULT_AGENT_CONFIG, 'linux'));
-    const windows = await probeProviders(options(stubFactory({}), DEFAULT_AGENT_CONFIG, 'win32'));
-    expect(posix[0]?.remediation).toContain('export ');
-    expect(windows[0]?.remediation).toContain('setx ');
+  it('leaves out a method Pi has no sign-in for, and falls back to the account name', () => {
+    const providers = [{ id: 'a', name: 'Alpha', auth: { apiKey: { name: 'Key' }, oauth: { name: 'Alpha account' } } }];
+    expect(describeProviders(runtime({ providers }), 'managed', null, null)[0]?.signIn).toEqual([{ method: 'oauth', label: 'Alpha account' }]);
   });
-  it('never tells a person to paste a key into the page', async () => {
-    const entries = await probeProviders(options(stubFactory({})));
-    for (const entry of entries) expect(entry.remediation).toContain('never asks you to paste a key');
+  it("uses Pi's model names, or the id where there is none", () => {
+    const [entry] = describeProviders(runtime({ models: { a: [{ id: 'one', name: 'Model One' }, { id: 'two' }], b: [] } }), 'managed', null, null);
+    expect(entry?.models).toEqual([{ id: 'one', label: 'Model One' }, { id: 'two', label: 'two' }]);
   });
-
-  describe('degradation', () => {
-    it('reports every provider as unavailable rather than throwing when the credential store is unreadable', async () => {
-      const entries = await probeProviders(options(stubFactory({ throwOn: 'status' })));
-      expect(entries).toHaveLength(2);
-      for (const entry of entries) expect(entry.credentialSource).toBe('unavailable');
-    });
-    it('returns an empty catalog rather than throwing when the runtime cannot be constructed', async () => {
-      await expect(probeProviders(options(stubFactory({ throwOn: 'create' })))).resolves.toEqual([]);
-    });
-    it('returns an empty catalog rather than throwing when providers cannot be listed', async () => {
-      await expect(probeProviders(options(stubFactory({ throwOn: 'providers' })))).resolves.toEqual([]);
-    });
-    it('returns an empty model list rather than throwing when models cannot be listed', async () => {
-      const entries = await probeProviders(options(stubFactory({ throwOn: 'models' })));
-      for (const entry of entries) expect(entry.models).toEqual([]);
-    });
+  it('leaves out a provider without models, but keeps one whose list cannot be read', () => {
+    expect(ids(describeProviders(runtime({ models: { a: [] } }), 'managed', null, null))).toEqual(['b']);
+    const unreadable = describeProviders(runtime({ throwOn: 'models' }), 'managed', null, null);
+    expect(unreadable.map(({ models }) => models)).toEqual([[], []]);
   });
-
-  describe('model catalog', () => {
-    it('lists the models the runtime knows, preferring the display name', async () => {
-      const entries = await probeProviders(options(stubFactory({ models: { anthropic: [{ id: 'claude-sonnet-5', name: 'Claude Sonnet 5' }, { id: 'claude-opus-5' }] } })));
-      expect(entries.find((entry) => entry.id === 'anthropic')?.models).toEqual([
-        { id: 'claude-sonnet-5', label: 'Claude Sonnet 5' },
-        { id: 'claude-opus-5', label: 'claude-opus-5' },
-      ]);
-    });
-    it('leaves out a provider that lists no models', async () => {
-      const entries = await probeProviders(options(stubFactory({ models: { anthropic: [] } })));
-      expect(entries.map(({ id }) => id)).toEqual(['openai']);
-    });
-    it('still shows a provider whose model list cannot be read', async () => {
-      const entries = await probeProviders(options(stubFactory({ throwOn: 'models' })));
-      expect(entries.map(({ id }) => id)).toEqual(['anthropic', 'openai']);
-    });
-    it('sorts providers by id and gives each a readable label', async () => {
-      const entries = await probeProviders(options(stubFactory({ providers: ['openai', 'anthropic', 'my-local-provider'] })));
-      expect(entries.map((entry) => entry.id)).toEqual(['anthropic', 'my-local-provider', 'openai']);
-      expect(entries.map((entry) => entry.label)).toEqual(['Anthropic', 'My Local Provider', 'OpenAI']);
-    });
+  it('degrades to unavailable or empty instead of throwing', () => {
+    expect(describeProviders(runtime({ throwOn: 'status' }), 'managed', null, null).map(({ credentialSource }) => credentialSource)).toEqual(['unavailable', 'unavailable']);
+    expect(describeProviders(runtime({ throwOn: 'providers' }), 'managed', null, null)).toEqual([]);
   });
-
-  it.each([undefined, 'providers', 'models', 'status'] as const)('disposes the runtime once (failure: %s)', async (throwOn) => {
-    const dispose = vi.fn(() => Promise.resolve());
-    await probeProviders(options(stubFactory({ dispose, ...(throwOn ? { throwOn } : {}) })));
-    expect(dispose).toHaveBeenCalledTimes(1);
-  });
-  it('keeps its answer when dispose rejects', async () => {
-    const entries = await probeProviders(options(stubFactory({ dispose: () => Promise.reject(new Error('busy')) })));
-    expect(entries).toHaveLength(2);
-  });
-
-  it('serializes with no field capable of holding key material', async () => {
-    const entries = await probeProviders(options(stubFactory({
-      status: { anthropic: { configured: true, source: 'stored' } },
-      models: { anthropic: [{ id: 'claude-sonnet-5', name: 'Claude Sonnet 5' }] },
-    })));
-    const serialized = JSON.stringify(entries);
-    expect(serialized).not.toMatch(KEY_SHAPES);
-    for (const entry of entries) {
-      expect(Object.keys(entry).sort()).toEqual(expect.arrayContaining(['credentialAvailable', 'credentialSource', 'id', 'label', 'models']));
-      expect(Object.keys(entry)).not.toContain('apiKey');
-      expect(Object.keys(entry)).not.toContain('credential');
-    }
-  });
-
-  it('completes without touching the network', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('network access is forbidden in this test'));
-    const calls: Parameters<ModelRuntimeFactory>[0][] = [];
-    const factory: ModelRuntimeFactory = (runtimeOptions) => { calls.push(runtimeOptions); return stubFactory({})(runtimeOptions); };
-    await probeProviders(options(factory));
-    expect(fetchSpy).not.toHaveBeenCalled();
-    expect(calls[0]?.allowModelNetwork).toBe(false);
-    expect(calls[0]?.authPath).toBe('/data/pi/auth.json');
-    fetchSpy.mockRestore();
+  it('suggests a model only for a provider that can be used', () => {
+    const starting = { provider: 'b', model: 'b-model' };
+    expect(describeProviders(runtime({ status }), 'managed', null, starting)[0]?.suggestedModel).toBe('b-model');
+    expect(describeProviders(runtime({}), 'managed', null, starting).map(({ suggestedModel }) => suggestedModel)).toEqual([null, null]);
   });
 });

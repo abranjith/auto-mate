@@ -143,17 +143,24 @@ The development server proxies WebSocket upgrades as well as REST requests. Canc
 
 ## AI Provider Integration
 
+**FEAT-116 — Guided First Run & AI Service Connection** _(updated: 2026-12-30 by implement)_
+Source spec: [spec.md](features/FEAT-116-guided_first_run/spec.md)
+
+A new installation opens `/setup`: connect an AI service, see what is sent, finish a sample task (`potholes.csv` or `shop-sales.csv`). It resumes after a restart, can be skipped, and is reachable from Settings; progress lives in `app_meta` behind `GET /api/setup` and `POST /api/setup/events`. A person uses what Pi already has (environment variable or their own Pi sign-in, never edited) or a separate sign-in made in the app with a key or an account (`/api/agent/sign-ins`), saved only in `~/.automate/pi/auth.json`. A refused key is not saved unless **Save anyway** is chosen, and no response, page, or log contains one; generated code could still read the file.
+
+`POST /api/agent/check` sends one short message and ends as `works`, `no_credential`, `not_renewed`, `model_unknown`, `temporary`, or `refused`; runs use the same wording and codes. `GET /api/agent/readiness` lets New task, the disclosure review, Run again, review feedback, and repair stop before a request is written when nothing is connected; saved tasks still run. New task offers up to three ideas made locally from the attached file's columns and keeps an unfinished draft while the person visits setup. Services, names, sign-in methods, and models come from Pi only.
+
 **FEAT-102 — Pi Provider Interface & Configuration** _(updated: 2026-12-30 by implement)_
 Source spec: [spec.md](features/FEAT-102-pi_provider_interface/spec.md)
 
 The application reaches an AI coding agent only through `AgentProvider.open(options)`, whose session exposes `run(prompt)`, `subscribe(listener)`, `abort()`, and `close()` and emits a closed five-member event union (`tool_started`, `tool_finished`, `assistant_text`, `turn_finished`, `failed`). The Pi SDK (pinned at `@earendil-works/pi-coding-agent@1.12.0`) is confined to one adapter directory by an ESLint rule and a source-text scan; built-in tools are off by default and no ambient Pi settings, extensions, skills, prompts, themes, or context files reach a session. Provider and model selection lives in `~/.automate/config/agent.json`, credentials in `~/.automate/pi/`, and session logs in `~/.automate/agent-sessions/<executionId>/`. Mid-run provider failures surface as a `failed` event with `outcome: 'failed'` rather than a rejection; startup problems are typed `AGENT_*` errors and never a degraded client.
 
-An abort before `run()` is remembered, and `run()` returns `aborted` without sending a provider prompt. The sanitizer also exact-matches the selected provider's key when it came from a supported environment variable. Pi's cache warming and analytics are off, each runtime is disposed when its session or probe ends, a stored credential that does not resolve reads as `unavailable`, and providers without a model are left out. `sdk-contract.test.ts` checks the real SDK without network.
+An abort before `run()` is remembered, and `run()` returns `aborted` without sending a provider prompt. The sanitizer exact-matches the secrets Pi resolves for the session, and they are removed before the raw session log is written. Pi's cache warming and analytics are off, each runtime is disposed when its session or probe ends, a stored credential that does not resolve reads as `unavailable`, and providers without a model are left out. `sdk-contract.test.ts` checks the real SDK without network.
 
-**FEAT-102 — Agent Settings Page & API** _(updated: 2026-09-22 by implement)_
+**FEAT-102 — Agent Settings Page & API** _(updated: 2026-12-30 by implement)_
 Source spec: [spec.md](features/FEAT-102-pi_provider_interface/spec.md)
 
-`/settings` lists every provider with its credential status and source, filters models to the selected provider, saves the selection through `PUT /api/agent/config`, and runs **Test connection**, which opens one real session, calls a single `status` tool, and reports the event counts or a plain-English typed error. `GET /api/agent/config`, `GET /api/agent/providers`, and `POST /api/agent/test-connection` complete the surface; none returns a credential value and the page offers no field to type one. A key is supplied through the provider's environment variable, the Pi CLI login, or an opt-in to an existing personal Pi `auth.json` that changes the credential path and nothing else. `pnpm doctor --agent-smoke` performs the same round trip from a terminal, exiting non-zero with `AGENT_AUTH_UNAVAILABLE` or `AGENT_MODEL_NOT_FOUND` rather than hanging. Every payload crossing out of the SDK passes a four-pass sanitizer whose exact-match scrub is the only hard guarantee.
+`/settings` shows the service and model in use with the result of the last check, runs **Test connection** (`POST /api/agent/check`), changes the service or model, and switches, replaces, or removes the sign-in (FEAT-116). `GET`/`PUT /api/agent/config` holds the selection, `null` before a choice; `GET /api/agent/providers` lists what Pi reports. None returns a credential value. `pnpm doctor --agent-smoke` and `POST /api/agent/test-connection` make a full session round trip with one `status` tool. Every payload crossing out of the SDK passes a four-pass sanitizer whose exact-match scrub, fed with the secrets Pi resolves for the session, is the only hard guarantee.
 
 ---
 

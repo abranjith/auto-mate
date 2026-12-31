@@ -32,6 +32,14 @@ export interface ReviewServiceDependencies {
   readonly retry: (executionId: number, feedback: string) => { readonly execution: ExecutionRow };
   readonly logger: Pick<Logger, 'info' | 'warn'>;
   readonly maxFeedbackChars?: number;
+  /** Told about every accepted result (FEAT-116). Its failure never affects the review. */
+  readonly onAccepted?: (executionId: number) => void;
+}
+
+/** What the caller knows about the outside when a verdict arrives. */
+export interface ReviewContext {
+  /** False when no AI service is connected, so a retry could not start. */
+  readonly connected: boolean;
 }
 
 /** Records a person's verdict on a result. */
@@ -39,18 +47,18 @@ export class ReviewService {
   constructor(private readonly deps: ReviewServiceDependencies) {}
 
   /**
-   * Accept or reject a result.
+   * Accept or reject a result. The verdict is recorded even when no AI service is connected.
    * @returns The execution's new status and, for a rejection, the retry it seeded.
    * @throws ReviewNotPendingError outside `awaiting_review`; ValidationError for blank or over-long feedback; the retry's own error (for example EXECUTION_LIMIT_REACHED) after the verdict is recorded.
    */
-  review(executionId: number, request: ReviewRequest): ReviewResponse {
+  review(executionId: number, request: ReviewRequest, context: ReviewContext = { connected: true }): ReviewResponse {
     const execution = this.deps.executions.getById(executionId);
     if (!execution) throw new ExecutionNotFoundError(executionId);
     if (execution.status !== 'awaiting_review') throw new ReviewNotPendingError(executionId, execution.status);
     if (request.verdict === 'accepted') return this.accept(executionId);
     const problem = feedbackProblem(request.feedback, this.deps.maxFeedbackChars ?? MAX_REVIEW_FEEDBACK_CHARS);
     if (problem) throw new ValidationError(problem);
-    return this.reject(executionId, request.feedback!);
+    return this.reject(executionId, request.feedback!, context);
   }
 
   private accept(executionId: number): ReviewResponse {
@@ -58,17 +66,23 @@ export class ReviewService {
     this.deps.publish(executionId, { type: 'review_decided', verdict: 'accepted', retryExecutionId: null, at: new Date().toISOString() });
     this.deps.state.announce(executionId, 'awaiting_review', 'completed');
     this.deps.logger.info({ executionId, verdict: 'accepted' }, 'review decided');
+    try { this.deps.onAccepted?.(executionId); }
+    catch { this.deps.logger.warn({ executionId }, 'the accepted result could not be recorded for setup'); }
     return { status: 'completed', retryExecutionId: null };
   }
 
-  private reject(executionId: number, feedback: string): ReviewResponse {
+  /** Record a rejection that starts no new attempt, and name what the person can do instead. */
+  private rejectWithoutRetry(executionId: number, nextSteps: NonNullable<ReviewResponse['nextSteps']>, reason: string): ReviewResponse {
+    this.deps.publish(executionId, { type: 'review_decided', verdict: 'rejected', retryExecutionId: null, at: new Date().toISOString() });
+    this.deps.state.announce(executionId, 'awaiting_review', 'rejected');
+    this.deps.logger.info({ executionId, verdict: 'rejected', retryExecutionId: null, reason }, 'review decided without a retry');
+    return { status: 'rejected', retryExecutionId: null, nextSteps };
+  }
+
+  private reject(executionId: number, feedback: string, context: ReviewContext): ReviewResponse {
     this.deps.executions.markReviewed(executionId, 'rejected', feedback);
-    if (isSavedCodeRun(this.deps.reuse.getByExecution(executionId)?.kind as 'run' | 'replay' | 'repair' | null)) {
-      this.deps.publish(executionId, { type: 'review_decided', verdict: 'rejected', retryExecutionId: null, at: new Date().toISOString() });
-      this.deps.state.announce(executionId, 'awaiting_review', 'rejected');
-      this.deps.logger.info({ executionId, verdict: 'rejected', retryExecutionId: null }, 'saved-code review decided');
-      return { status: 'rejected', retryExecutionId: null, nextSteps: ['repair', 'replay'] };
-    }
+    if (isSavedCodeRun(this.deps.reuse.getByExecution(executionId)?.kind as 'run' | 'replay' | 'repair' | null)) return this.rejectWithoutRetry(executionId, ['repair', 'replay'], 'saved code');
+    if (!context.connected) return this.rejectWithoutRetry(executionId, ['connect_provider'], 'no AI service');
     let retry: ExecutionRow | null = null;
     let failure: unknown = null;
     try { retry = this.deps.retry(executionId, feedback).execution; }

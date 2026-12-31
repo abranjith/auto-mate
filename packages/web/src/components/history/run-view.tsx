@@ -12,7 +12,7 @@ import { useRunRecord } from '../../api/history-queries';
 import { ds } from '../../design-system/tokens';
 import { RunRecordPanel } from './run-record-panel';
 import { RunHeader } from './run-header';
-import { TechnicalDetailsContext, useTechnicalDetails } from './use-technical-details';
+import { TechnicalDetailsContext, useTechnicalDetails } from '../shared/use-technical-details';
 import { RunResultLead } from './run-result-lead';
 
 const CANCELLABLE = ['pending', 'generating', 'verifying'];

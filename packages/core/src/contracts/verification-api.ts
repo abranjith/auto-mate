@@ -136,7 +136,7 @@ export const ScriptRunSchema = Type.Object({
 
 /** `POST /api/executions/:id/review`. Feedback is required, and non-blank, for a rejection. */
 export const ReviewRequestSchema = Type.Object({ verdict: literals(REVIEW_VERDICTS), feedback: Type.Optional(Type.String({ maxLength: MAX_REVIEW_FEEDBACK_CHARS })) }, Closed);
-export const ReviewResponseSchema = Type.Object({ status: Type.String(), retryExecutionId: Nullable(Id), nextSteps: Type.Optional(Type.Array(Type.Union([Type.Literal('repair'), Type.Literal('replay')]))) });
+export const ReviewResponseSchema = Type.Object({ status: Type.String(), retryExecutionId: Nullable(Id), nextSteps: Type.Optional(Type.Array(Type.Union([Type.Literal('repair'), Type.Literal('replay'), Type.Literal('connect_provider')]))) });
 
 export type RuntimeDetailPayload = Static<typeof RuntimeDetailSchema>;
 export type VerificationFinding = Static<typeof VerificationFindingSchema>;

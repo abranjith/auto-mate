@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { MAX_REVIEW_FEEDBACK_CHARS, feedbackProblem, type ReviewResponse } from '@automate/core';
 import { ds } from '../../design-system/tokens';
 import { Link } from '@tanstack/react-router';
+import { ProviderNotice } from '../setup/provider-notice';
 
 /**
  * The review: finishing is not the same as being right. **Yes** completes
@@ -13,15 +14,19 @@ export function ReviewPanel({ onReview, onRetried, savedCode = false, taskId, ex
   const [feedback, setFeedback] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
-  const [nextSteps, setNextSteps] = useState(false);
+  const [nextSteps, setNextSteps] = useState<ReviewResponse['nextSteps']>();
+  /** A double click must not send two verdicts: state updates land only after both clicks. */
+  const sending = useRef(false);
   const send = async (verdict: 'accepted' | 'rejected') => {
+    if (sending.current) return;
+    sending.current = true;
     setPending(true); setError(undefined);
     try {
       const response = await onReview(verdict, verdict === 'rejected' ? feedback : undefined);
       if (response.retryExecutionId !== null) onRetried?.(response.retryExecutionId);
-      if (verdict === 'rejected' && response.nextSteps?.includes('repair')) setNextSteps(true);
+      if (verdict === 'rejected') setNextSteps(response.nextSteps);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Your answer could not be saved.'); }
-    finally { setPending(false); }
+    finally { sending.current = false; setPending(false); }
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -38,6 +43,7 @@ export function ReviewPanel({ onReview, onRetried, savedCode = false, taskId, ex
             <span className={ds.label}>{savedCode ? 'What is wrong? You can use this note in an AI repair after a new disclosure review.' : 'What is wrong? The next attempt will be told exactly this.'}</span>
             <textarea className={ds.textarea} value={feedback} maxLength={MAX_REVIEW_FEEDBACK_CHARS} onChange={(event) => setFeedback(event.target.value)} />
           </label>
+          {savedCode ? null : <ProviderNotice>{"Your answer is saved, but a new attempt can't start until one is."}</ProviderNotice>}
           <span className={ds.counter}>{feedback.length.toLocaleString('en-US')} / {MAX_REVIEW_FEEDBACK_CHARS.toLocaleString('en-US')}</span>
           <div className={ds.row}>
             <button type="submit" className={ds.btnPrimary} disabled={pending}>{savedCode ? 'Save feedback' : 'Try again with this'}</button>
@@ -51,7 +57,8 @@ export function ReviewPanel({ onReview, onRetried, savedCode = false, taskId, ex
         </div>
       )}
       {error ? <p className={ds.statusDanger} role="alert">{error}</p> : null}
-      {nextSteps && taskId && executionId ? <div className={ds.row}><Link to="/tasks/$taskId/runs/$executionId/repair" params={{ taskId: String(taskId), executionId: String(executionId) }}>Repair with AI</Link><Link to="/tasks/$taskId/runs/$executionId" params={{ taskId: String(taskId), executionId: String(executionId) }}>Run again exactly</Link></div> : null}
+      {nextSteps?.includes('connect_provider') ? <p role="status">Your answer is saved. <Link className={ds.linkButton} to="/setup">Connect an AI service</Link>, then run the task again.</p> : null}
+      {nextSteps?.includes('repair') && taskId && executionId ? <div className={ds.row}><Link to="/tasks/$taskId/runs/$executionId/repair" params={{ taskId: String(taskId), executionId: String(executionId) }}>Repair with AI</Link><Link to="/tasks/$taskId/runs/$executionId" params={{ taskId: String(taskId), executionId: String(executionId) }}>Run again exactly</Link></div> : null}
     </section>
   );
 }

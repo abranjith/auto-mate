@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { AutoMateError, CHECK_KEYS, ERROR_CODES, RUN_INTENT_CAVEATS, type ApprovalResponse, type ConversationEvent, type ExecutionSummary, type RunIntentResponse, type ScriptRun, type VerificationReport as Report } from '@automate/core';
+import { AutoMateError, CHECK_KEYS, ERROR_CODES, RUN_INTENT_CAVEATS, type ApprovalResponse, type ConversationEvent, type ExecutionSummary, type ProviderReadiness, type ReviewResponse, type RunIntentResponse, type ScriptRun, type VerificationReport as Report } from '@automate/core';
 import { VerificationReport } from '../../../components/verification/verification-report';
 import { RunIntentPanel } from '../../../components/verification/run-intent-panel';
 import { RunResult } from '../../../components/execution/run-result';
@@ -14,7 +14,11 @@ import { GateSection, type GateApi } from '../../../components/verification/gate
 afterEach(cleanup);
 // Built rather than typed, so a grep of the source for the retired sentence finds nothing — this line included.
 const RETIRED_APOLOGY = new RegExp([['next', 'feature'].join(' '), 'coming soon', 'arrives with'].join('|'), 'i');
-const at ='2026-09-25T00:00:00.000Z';
+const readiness = vi.hoisted(() => ({ value: undefined as ProviderReadiness | undefined }));
+vi.mock('../../../api/connection-queries', async (original) => ({ ...await original<typeof import('../../../api/connection-queries')>(), useReadiness: () => ({ data: readiness.value }) }));
+vi.mock('@tanstack/react-router', () => ({ Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a> }));
+afterEach(() => { readiness.value = undefined; });
+const at = '2026-09-25T00:00:00.000Z';
 const D = 'a'.repeat(64);
 const wrap = (node: ReactNode) => <QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>;
 
@@ -117,6 +121,13 @@ describe('RunResult', () => {
 });
 
 describe('ReviewPanel', () => {
+  const answer = (patch: Partial<ReviewResponse>): ReviewResponse => ({ status: 'rejected', retryExecutionId: null, ...patch } as ReviewResponse);
+  async function reject(onReview: Parameters<typeof ReviewPanel>[0]['onReview'], props: Partial<Parameters<typeof ReviewPanel>[0]> = {}) {
+    render(<ReviewPanel onReview={onReview} {...props} />);
+    await userEvent.click(screen.getByRole('button', { name: "No — here's what's wrong" }));
+    await userEvent.type(screen.getByRole('textbox'), 'Exclude refunds');
+    await userEvent.dblClick(screen.getByRole('button', { name: 'Try again with this' }));
+  }
   it('rejects empty feedback client-side and shows the character limit', async () => {
     const onReview = vi.fn();
     render(<ReviewPanel onReview={onReview} />);
@@ -126,15 +137,38 @@ describe('ReviewPanel', () => {
     expect(onReview).not.toHaveBeenCalled();
     expect(screen.getByRole('alert').textContent).toMatch(/Say what was wrong/);
   });
-  it('accepts, and hands a rejection\'s retry id forward', async () => {
-    const onReview = vi.fn((verdict: 'accepted' | 'rejected') => Promise.resolve(verdict === 'accepted' ? { status: 'completed', retryExecutionId: null } : { status: 'rejected', retryExecutionId: 9 }));
+  it('hands a rejection\'s retry id forward, and sends one answer on a double click', async () => {
+    let finish!: (value: ReviewResponse) => void;
+    const onReview = vi.fn(() => new Promise<ReviewResponse>((resolve) => { finish = resolve; }));
     const onRetried = vi.fn();
-    render(<ReviewPanel onReview={onReview} onRetried={onRetried} />);
+    await reject(onReview, { onRetried });
+    finish(answer({ retryExecutionId: 9 }));
+    await waitFor(() => expect(onRetried).toHaveBeenCalledWith(9));
+    expect(onReview.mock.calls).toEqual([['rejected', 'Exclude refunds']]);
+  });
+  it('accepts once on a double click', async () => {
+    const onReview = vi.fn(() => new Promise<ReviewResponse>(() => undefined));
+    render(<ReviewPanel onReview={onReview} />);
+    await userEvent.dblClick(screen.getByRole('button', { name: 'Yes, this is what I wanted' }));
+    expect(onReview.mock.calls).toEqual([['accepted', undefined]]);
+  });
+  it('still takes the answer without an AI service, and says what happens next', async () => {
+    readiness.value = { status: 'unconfigured', problem: null, checkedAt: null };
+    const onRetried = vi.fn();
+    await reject(vi.fn(() => Promise.resolve(answer({ nextSteps: ['connect_provider'] }))), { onRetried });
+    expect(screen.getByText(/Your answer is saved, but a new attempt can't start until one is/)).toBeTruthy();
+    expect((await screen.findByRole('status')).textContent).toBe('Your answer is saved. Connect an AI service, then run the task again.');
+    expect(onRetried).not.toHaveBeenCalled();
+  });
+  it('can be answered again after a failure', async () => {
+    const onReview = vi.fn().mockRejectedValueOnce(new Error('Not saved.')).mockResolvedValueOnce(answer({}));
+    render(<ReviewPanel onReview={onReview} />);
     await userEvent.click(screen.getByRole('button', { name: "No — here's what's wrong" }));
     await userEvent.type(screen.getByRole('textbox'), 'Exclude refunds');
     await userEvent.click(screen.getByRole('button', { name: 'Try again with this' }));
-    await waitFor(() => expect(onRetried).toHaveBeenCalledWith(9));
-    expect(onReview).toHaveBeenCalledWith('rejected', 'Exclude refunds');
+    expect((await screen.findByRole('alert')).textContent).toBe('Not saved.');
+    await userEvent.click(screen.getByRole('button', { name: 'Try again with this' }));
+    await waitFor(() => expect(onReview).toHaveBeenCalledTimes(2));
   });
 });
 

@@ -75,9 +75,9 @@ export interface AgentToolDefinition<TParameters extends TSchema = TSchema> {
 
 /** Provider and model coordinates plus optional reasoning effort. */
 export interface AgentModelSelection {
-  /** Provider key, for example `anthropic`. */
+  /** Provider key, as the provider registry reports it. */
   readonly provider: string;
-  /** Provider-scoped model identifier, for example `claude-sonnet-5`. */
+  /** Provider-scoped model identifier, as the provider registry reports it. */
   readonly id: string;
   /** Reasoning effort; validated against the adapter's levels at session open. */
   readonly thinking?: string;
@@ -86,7 +86,7 @@ export interface AgentModelSelection {
 /** Credential selection: the app-owned store, or an explicit personal Pi credential file. */
 export type AgentAuthSelection =
   | { readonly mode: 'managed' }
-  | { readonly mode: 'personal-pi'; readonly authPath: string };
+  | { readonly mode: 'personal-pi'; readonly authPath?: string };
 
 /** The resolved origin of the credential that authenticated a session. */
 export type AgentAuthSource = 'managed' | 'personal-pi' | 'environment';
@@ -170,6 +170,8 @@ export interface AgentUsage {
 export interface AgentError {
   /** One of the stable `AGENT_*` codes in `ERROR_CODES`. */
   readonly code: string;
-  /** Sanitized, plain-English message. Never contains key material. */
+  /** The application's own plain-English message. Never contains key material. */
   readonly message: string;
+  /** The provider's own message, sanitized. Shown only with technical details on, and never logged. */
+  readonly detail?: string;
 }

@@ -5,7 +5,9 @@ import { correlationId } from './middleware/correlation-id';
 import { errorHandler } from './middleware/error-handler';
 import { healthRoute } from './routes/health-route';
 import { agentRoute, type AgentRouteDependencies } from './routes/agent-route';
-import { AgentConfigStore } from './agent/index';
+import type { AgentServices } from './agent/index';
+import { setupRoute, type SetupRouteDependencies } from './routes/setup-route';
+import { signInRoute } from './routes/sign-in-route';
 import type { AppPaths } from './config/app-paths';
 import type { ServerConfig } from './config/env';
 import { taskRoute, type TaskRouteDependencies } from './routes/task-route';
@@ -38,8 +40,10 @@ export interface AppDependencies {
   getSchemaVersion(): string;
   /** Resolved application paths; the agent routes read every pinned Pi location from these. */
   paths: AppPaths;
-  /** Agent seams the server composes for itself in production and tests inject. */
-  agent?: Pick<AgentRouteDependencies, 'probe' | 'runSmoke' | 'configStore'>;
+  /** Signing in, checking, and choosing the AI service (FEAT-102, FEAT-116). */
+  agent?: { readonly services: AgentServices } & Pick<AgentRouteDependencies, 'runSmoke'>;
+  /** The guided first run (FEAT-116). */
+  setup?: SetupRouteDependencies;
   conversation?: Pick<
     TaskRouteDependencies,
     'tasks' | 'executions' | 'registry' | 'disclosure' | 'preflight' | 'consents'
@@ -77,19 +81,13 @@ export function createApp(deps: AppDependencies): Express {
     );
     if (deps.runtime) app.use(runtimeRoute({ ...deps.runtime, config: deps.serverConfig }));
   }
-  app.use(
-    agentRoute({
-      paths: deps.paths,
-      configStore:
-        deps.agent?.configStore ??
-        new AgentConfigStore({ paths: deps.paths, logger: deps.logger }),
-      logger: deps.logger,
-      ...(deps.agent?.probe !== undefined ? { probe: deps.agent.probe } : {}),
-      ...(deps.agent?.runSmoke !== undefined
-        ? { runSmoke: deps.agent.runSmoke }
-        : {}),
-    }),
-  );
+  if (deps.agent) {
+    app.use(agentRoute({ ...deps.agent, paths: deps.paths, logger: deps.logger }));
+    app.use(signInRoute({ signIns: deps.agent.services.signIns }));
+  }
+  if (deps.setup) app.use(setupRoute(deps.setup));
+  const readiness = deps.agent?.services.readiness;
+  const gate = readiness ? { assertConnected: () => readiness.assertConfigured() } : {};
   if (deps.conversation && deps.serverConfig) {
     app.use(
       taskRoute({
@@ -98,6 +96,8 @@ export function createApp(deps: AppDependencies): Express {
         ...(deps.ingestion ? { uploads: deps.ingestion.uploads } : {}),
         ...(deps.disclosure ? { disclosure: deps.disclosure.service } : {}),
         ...(deps.history ? { history: deps.history.history } : {}),
+        ...gate,
+        ...(deps.setup ? { onSampleTask: (sampleId: string, taskId: number) => deps.setup!.setup.recordSample(sampleId, taskId) } : {}),
       }),
     );
     if (deps.ingestion)
@@ -115,9 +115,9 @@ export function createApp(deps: AppDependencies): Express {
       app.use(disclosureRoute({ disclosure: deps.disclosure.service, transmissions: deps.disclosure.transmissions, consents: deps.disclosure.consents }));
       app.use(clarificationRoute({ clarifications: deps.disclosure.clarifications, service: deps.disclosure.clarificationService }));
     }
-    if (deps.generation) app.use(generationRoute({ generation: deps.generation.service, config: deps.serverConfig }));
-    if (deps.verification) app.use(verificationRoute({ ...deps.verification, config: deps.serverConfig }));
-    if (deps.templates) app.use(templateRoute({ ...deps.templates, config: deps.serverConfig }));
+    if (deps.generation) app.use(generationRoute({ generation: deps.generation.service, config: deps.serverConfig, ...gate }));
+    if (deps.verification) app.use(verificationRoute({ ...deps.verification, config: deps.serverConfig, ...(readiness ? { isConnected: async () => (await readiness.current()).status !== 'unconfigured' } : {}) }));
+    if (deps.templates) app.use(templateRoute({ ...deps.templates, config: deps.serverConfig, ...gate }));
   }
   if (deps.artifacts) app.use(artifactRoute({ ...deps.artifacts, logger: deps.logger }));
   if (deps.history) app.use(historyRoute({ ...deps.history, logger: deps.logger }));

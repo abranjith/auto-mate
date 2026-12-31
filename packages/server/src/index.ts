@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { createApp } from './app';
 import { getAppPaths, ensureAppDirectories } from './config/app-paths';
 import { getArtifactConfig, getGenerationConfig, getIngestionConfig, getServerConfig, getVerificationConfig, getRuntimeConfig } from './config/env';
@@ -8,7 +9,9 @@ import { migrateDatabase } from './db/migrate';
 import { AppMetaRepository } from './db/repositories/app-meta-repository';
 import { createLogger } from './logging/logger';
 import { assertPreflight, runDoctor } from './preflight/doctor';
-import { AgentConfigStore, createAgentProvider } from './agent/index';
+import { createAgentProvider, createAgentServices, observeProvider } from './agent/index';
+import { getInstallationId } from './config/installation-id';
+import { SetupService } from './setup/setup-service';
 import { ConversationEventRepository } from './db/repositories/conversation-event-repository';
 import { ExecutionRepository } from './db/repositories/execution-repository';
 import { TaskRepository } from './db/repositories/task-repository';
@@ -65,15 +68,19 @@ async function start(): Promise<void> {
     migrateDatabase(connection);
     logger.info('database migrations applied');
     const meta = new AppMetaRepository(connection);
-    const configStore = new AgentConfigStore({ paths, logger });
     const executions = new ExecutionRepository(connection);
     const events = new ConversationEventRepository(connection);
     const tasks = new TaskRepository(connection);
+    const agent = createAgentServices({ paths, logger, getInstallationId: () => getInstallationId(meta), onWorks: (provider) => setup.confirmProvider(provider) });
+    const { configStore } = agent;
+    const setup = new SetupService({ meta, configStore, connection: agent.connection, tasks, executions, logger });
+    await agent.selection.adoptStartingChoice();
+    if (existsSync(paths.piAuthFile)) await agent.protectSavedSignIn();
     const fileStore = new UploadFileStore(paths);
     // Removes `artifacts/<taskId>/` left by an interrupted deletion; TaskDeletionService owns the normal path.
     const artifactSweeper = new ArtifactSweeper({ paths, taskExists: (taskId) => Boolean(tasks.getById(taskId)), logger });
     const history = new HistoryRepository(connection);
-    const provider = createAgentProvider({ paths, configStore, logger });
+    const provider = observeProvider(createAgentProvider({ paths, logger }), agent.readiness);
     const uploadRows = new UploadRepository(connection);
     const uploadProfiles = new UploadProfileRepository(connection);
     const consents = new DisclosureConsentRepository(connection);
@@ -124,6 +131,7 @@ async function start(): Promise<void> {
       versions: generation.versions, uploads: uploadRows, profiles: uploadProfiles,
       workspace: generation.workspace, fixtureService: generation.fixtureService, generation: generation.service,
       registry: () => registryRef.current!,
+      onAccepted: (executionId) => setup.onAccepted(executionId),
       artifactConfig, maxInflatedBytes: ingestionLimits.maxInflatedBytes,
     });
     // FEAT-109: the read model behind the artifact routes. No provider session is opened here either.
@@ -141,14 +149,14 @@ async function start(): Promise<void> {
       onInterrupted: (executionId) => { generation.attempts.abortRunning(executionId); verification.onInterrupted(executionId); },
       onHandOff: (row) => verification.onHandOff(row.id),
       model: () => {
-        const saved = configStore.load();
+        const saved = configStore.require();
         return {
           provider: saved.provider,
           id: saved.model,
           ...(saved.thinking ? { thinking: saved.thinking } : {}),
         };
       },
-      auth: () => configStore.load().auth,
+      auth: () => configStore.require().auth,
     });
     registryRef.current = registry;
     registry.reconcileOnStartup();
@@ -188,7 +196,8 @@ async function start(): Promise<void> {
       version: '0.1.0',
       paths,
       getSchemaVersion: () => meta.getSchemaVersion(),
-      agent: { configStore },
+      agent: { services: agent },
+      setup: { setup },
       conversation: { tasks, executions, events, registry, disclosure, preflight, consents },
       serverConfig: config,
       ingestion: { uploads },
@@ -222,7 +231,8 @@ async function start(): Promise<void> {
     const shutdown = () => {
       sweeper.stop();
       retention.stop();
-      void registry.drain(5_000).finally(() => {
+      // Each session waits for Pi to save a renewed sign-in before it closes.
+      void Promise.all([registry.drain(5_000), agent.signIns.close()]).finally(() => {
         detachSockets();
         server.close(() => {
           connection.close();

@@ -22,6 +22,8 @@ export interface AgentSessionFileOptions {
   readonly sessionDir: string;
   /** Working directory recorded in the session header. */
   readonly cwd: string;
+  /** Secrets that must never reach the file, also when an AI service repeats one in an error. */
+  readonly secrets?: readonly string[];
 }
 
 /** A Pi session manager pinned to one execution's session directory. */
@@ -36,6 +38,29 @@ export interface AgentSessionFile {
   finalize(): Promise<void>;
 }
 
+/** Shorter values would also match ordinary text. */
+const MIN_SECRET_CHARS = 6;
+
+/** Replace each secret in every text of a value. Gives the same object back when there is nothing to replace. */
+function withoutSecrets<T>(value: T, secrets: readonly string[]): T {
+  if (typeof value === 'string') return secrets.reduce((text, secret) => text.replaceAll(secret, '[redacted]'), value as string) as T;
+  if (Array.isArray(value)) {
+    const items = value.map((item: unknown) => withoutSecrets(item, secrets));
+    return items.some((item, index) => item !== value[index]) ? items as T : value;
+  }
+  if (typeof value !== 'object' || value === null) return value;
+  const entries = Object.entries(value).map(([key, item]) => [key, withoutSecrets(item as unknown, secrets)] as const);
+  return entries.some(([key, item]) => item !== (value as Record<string, unknown>)[key]) ? Object.fromEntries(entries) as T : value;
+}
+
+/** Keep secrets out of what Pi writes. Pi records a message as it arrived, and a service can repeat a key in an error. */
+function scrubMessages(manager: SessionManager, secrets: readonly string[]): void {
+  const known = secrets.filter((secret) => secret.length >= MIN_SECRET_CHARS);
+  if (known.length === 0) return;
+  const append = manager.appendMessage.bind(manager);
+  manager.appendMessage = (message) => append(withoutSecrets(message, known));
+}
+
 /**
  * Create a Pi `SessionManager` whose session file lives under `sessionDir`.
  *
@@ -47,6 +72,7 @@ export async function createAgentSessionFile(options: AgentSessionFileOptions): 
   const { sessionDir } = options;
   await mkdir(sessionDir, { recursive: true, mode: 0o700 });
   const sessionManager = SessionManager.create(options.cwd, sessionDir);
+  scrubMessages(sessionManager, options.secrets ?? []);
 
   const logPath = (): string => {
     // `create()` assigns a file path whenever a session directory is set; the

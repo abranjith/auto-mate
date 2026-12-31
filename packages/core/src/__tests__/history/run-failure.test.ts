@@ -57,4 +57,29 @@ describe('describeRunFailure', () => {
     expect(result).toEqual({ ...uncoded, technical: { ...uncoded.technical, code: errorCode } });
     expect(result.headline).not.toBe(describeRunFailure({ ...base, errorCode, scriptRun: { ...run, exitCode: 0 } }).headline);
   });
+
+  describe('when the AI service could not be used', () => {
+    const withAttempts = { summary: 'One attempt did not pass.', attempts: [] };
+    it.each([
+      ['AGENT_REQUEST_REFUSED', 'The AI service did not accept the request.', ['connect_provider', 'retry_with_detail']],
+      ['AGENT_SIGN_IN_EXPIRED', 'Auto-Mate could not renew your sign-in.', ['connect_provider', 'retry_with_detail']],
+      ['AGENT_AUTH_UNAVAILABLE', 'No AI service is connected.', ['connect_provider', 'retry_with_detail']],
+      ['AGENT_MODEL_NOT_FOUND', 'The chosen AI model is not available.', ['connect_provider', 'retry_with_detail']],
+      ['AGENT_PROVIDER_UNAVAILABLE', 'The AI service could not be reached, or it is busy.', ['retry_with_detail']],
+    ])('%s explains the connection, not the code', (errorCode, headline, actions) => {
+      const result = describeRunFailure({ ...base, errorCode, errorMessage: 'raw 401 from the vendor', generation: withAttempts });
+      expect(result.headline).toBe(headline);
+      expect(result.nextSteps.map(({ action }) => action)).toEqual(actions);
+      expect(JSON.stringify({ ...result, technical: null })).not.toContain('raw 401');
+      expect(result.nextSteps.at(-1)?.label).toBe('Try again');
+    });
+    it('comes before the script, the checks, and the attempts, and after an interruption', () => {
+      const blocked = { status: 'blocked', summary: 'x' };
+      expect(describeRunFailure({ ...base, errorCode: 'AGENT_REQUEST_REFUSED', scriptRun: script, checks: blocked, generation: withAttempts }).headline).toContain('AI service');
+      expect(describeRunFailure({ ...base, errorCode: 'EXECUTION_INTERRUPTED', generation: withAttempts }).headline).not.toContain('AI service');
+    });
+    it('leaves a cancelled run alone', () => {
+      expect(describeRunFailure({ ...base, status: 'aborted', errorCode: null }).headline).toBe('You cancelled this run.');
+    });
+  });
 });

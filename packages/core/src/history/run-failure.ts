@@ -3,6 +3,7 @@ import { INTERRUPTION_MESSAGES, type ExecutionStatus } from '../conversation/exe
 import { describeAttempt } from '../generation/index';
 import type { GenerationAttempt } from '../contracts/generation-api';
 import { describeRunOutcome, type NextStep, type RunOutcomeInput } from '../artifacts/next-step';
+import { providerProblemForCode } from '../agent/provider-problem';
 import { describeRunState } from './run-wording';
 
 export interface RunFailure {
@@ -28,6 +29,8 @@ export interface RunFailureInput {
 }
 
 const retry: NextStep = { action: 'retry_with_detail', label: 'Try again, telling me more about what you want' };
+const tryAgain: NextStep = { action: 'retry_with_detail', label: 'Try again' };
+const connect: NextStep = { action: 'connect_provider', label: 'Check the AI service connection' };
 const openChecks: NextStep = { action: 'open_checks', label: 'See what the checks found' };
 const transcript: NextStep = { action: 'open_transcript', label: 'See what happened, step by step' };
 
@@ -41,6 +44,9 @@ export function describeRunFailure(input: RunFailureInput): RunFailure {
   const technical = { code: input.errorCode, correlationId: input.correlationId };
   const result = (tone: RunFailure['tone'], headline: string, detail: string | null, nextSteps: readonly NextStep[], limit: string | null = null, attempts: readonly string[] = []): RunFailure => ({ tone, headline, detail, nextSteps, limit, attempts, technical });
   if (input.errorCode === ERROR_CODES.EXECUTION_INTERRUPTED || input.errorCode === ERROR_CODES.EXECUTION_STOPPED_ON_SHUTDOWN) return result('problem', describeRunState({ status: input.status, errorCode: input.errorCode }).label, input.errorMessage ?? INTERRUPTION_MESSAGES.waiting, [retry]);
+  // The stored message is not used: runs recorded before FEAT-116 kept the provider's own text there.
+  const provider = providerProblemForCode(input.errorCode);
+  if (provider) return result('problem', provider.headline, provider.message, provider.canReconnect ? [connect, tryAgain] : [tryAgain], null, input.generation?.attempts.map(describeAttempt) ?? []);
   if (input.errorCode === ERROR_CODES.SAFEGUARD_BLOCKED) return result('problem', 'Auto-Mate stopped this code before it ran.', input.errorMessage, [...(input.checks?.status === 'blocked' ? [openChecks] : []), retry]);
   // The run row only says the script did not start; the stored message says why.
   if (input.scriptRun && input.errorCode === ERROR_CODES.CHECKER_UNAVAILABLE) return result('problem', "This run didn't start.", input.errorMessage, [retry]);

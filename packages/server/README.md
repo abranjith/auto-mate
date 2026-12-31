@@ -28,7 +28,11 @@ Use `pnpm --filter @automate/server test` and `pnpm --filter @automate/server ty
 
 The adapter builds its Pi environment against pinned paths under the application data root, with `allowModelNetwork: false`, in-memory settings, and a resource loader that yields zero extensions, skills, prompt templates, themes, and context files. `enumerate()` is the assertable evidence for that claim.
 
-Agent endpoints: `GET`/`PUT /api/agent/config`, `GET /api/agent/providers`, and `POST /api/agent/test-connection`. None of them returns a credential value. `pnpm --filter @automate/server doctor --agent-smoke` opens one real session end to end.
+`provider-connection.ts` is the seam for everything about signing in; `src/agent/adapters/pi/pi-connection.ts` implements it, and `ScriptedConnection` stands in for it in tests. `SignInService` runs one sign-in at a time from Pi's own questions, `SelectionService` switches between the person's Pi sign-in and the separate one, and `ProviderReadiness` remembers how the last check or run ended. No provider has its own code path; `provider-neutrality.test.ts` fails if product code names one.
+
+The separate sign-in is saved in `~/.automate/pi/auth.json`. `restrict-key-folder.ts` closes the folder to other accounts. That does not keep it from a script Auto-Mate runs, which has the same access as the server.
+
+`GET /api/agent/config`, `/providers`, `/readiness`, and `/personal-sign-in` read; `PUT /config` and `POST /check`, `/use-personal-sign-in`, `/use-separate-sign-in`, `/sign-ins…`, and `/test-connection` act. None returns a credential value, and only `POST /api/agent/sign-ins/:id/answers` accepts one. `src/setup/setup-service.ts` serves `GET /api/setup` and `POST /api/setup/events` and keeps its progress in `app_meta`. `pnpm --filter @automate/server doctor --agent-smoke` opens one real session end to end.
 
 See [AI provider configuration](../../docs/features/provider-configuration.md) for the full reference.
 

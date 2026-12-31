@@ -1,15 +1,16 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Value } from '@sinclair/typebox/value';
-import { AgentConfigSchema, ConfigurationError, DEFAULT_AGENT_CONFIG, type AgentConfig } from '@automate/core';
+import { AgentAuthUnavailableError, AgentConfigSchema, ConfigurationError, DEFAULT_AGENT_CONFIG, type AgentAuthSelection, type AgentConfig } from '@automate/core';
 import type { Logger } from 'pino';
 import type { AppPaths } from '../../config/app-paths';
+import { personalPiAuthPath } from '../adapters/pi/personal-pi-sign-in';
 
 /** Dependencies for {@link AgentConfigStore}. */
 export interface AgentConfigStoreOptions {
   /** Resolved application paths; `agentConfigFile` is the singleton document. */
   readonly paths: AppPaths;
-  /** Logger for absent-file and save events. Never logs a path outside the data root. */
+  /** Logger for save events. Never logs a path outside the data root. */
   readonly logger: Logger;
 }
 
@@ -29,31 +30,29 @@ function describeFirstError(config: unknown): string {
  * truncated config that bricks startup.
  */
 export class AgentConfigStore {
-  /** `load()` runs per request; the absent-file notice is worth saying once, not on every read. */
-  private reportedMissing = false;
-
   constructor(private readonly options: AgentConfigStoreOptions) {}
 
-  /** Read the saved selection. @returns The stored config, or the in-memory defaults when no file exists. @throws ConfigurationError naming the offending field when the file is present but invalid. @example store.load().model */
-  load(): AgentConfig {
+  /** Read the saved selection. @returns The stored config, or null when nobody has chosen a provider yet. @throws ConfigurationError naming the offending field when the file is present but invalid. @example store.load()?.model */
+  load(): AgentConfig | null {
     const file = this.options.paths.agentConfigFile;
-    if (!existsSync(file)) {
-      if (!this.reportedMissing) {
-        this.options.logger.info('no agent configuration file yet; using the built-in defaults');
-        this.reportedMissing = true;
-      }
-      return { ...DEFAULT_AGENT_CONFIG };
-    }
+    if (!existsSync(file)) return null;
     let parsed: unknown;
     try { parsed = JSON.parse(readFileSync(file, 'utf8')); }
-    catch (cause) { throw new ConfigurationError('The agent configuration file is not readable JSON. Delete it to restore the defaults.', cause); }
+    catch (cause) { throw new ConfigurationError('The agent configuration file is not readable JSON. Delete it and connect an AI service again.', cause); }
     if (!Value.Check(AgentConfigSchema, parsed)) {
-      throw new ConfigurationError(`The agent configuration is invalid: ${describeFirstError(parsed)}. Correct it on the Settings page or delete the file to restore the defaults.`);
+      throw new ConfigurationError(`The agent configuration is invalid: ${describeFirstError(parsed)}. Correct it on the Settings page or delete the file and connect an AI service again.`);
     }
     return parsed;
   }
 
-  /** Validate and persist a selection atomically. @param config The complete selection to store. @returns The stored config with a fresh `updatedAt`. @throws ConfigurationError when the selection is invalid or cannot be written. @example store.save({ ...current, model: 'claude-opus-5' }) */
+  /** Read the saved selection where one is needed to go on. @returns The stored config. @throws AgentAuthUnavailableError when nobody has chosen a provider yet. @example store.require().model */
+  require(): AgentConfig {
+    const config = this.load();
+    if (config === null) throw new AgentAuthUnavailableError();
+    return config;
+  }
+
+  /** Validate and persist a selection atomically. @param config The complete selection to store. @returns The stored config with a fresh `updatedAt`. @throws ConfigurationError when the selection is invalid or cannot be written. @example store.save({ ...current, model: 'another-model' }) */
   save(config: AgentConfig): AgentConfig {
     const stamped: AgentConfig = { ...config, version: DEFAULT_AGENT_CONFIG.version, updatedAt: new Date().toISOString() };
     if (!Value.Check(AgentConfigSchema, stamped)) {
@@ -65,7 +64,6 @@ export class AgentConfigStore {
       mkdirSync(path.dirname(file), { recursive: true });
       writeFileSync(temporary, `${JSON.stringify(stamped, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
       renameSync(temporary, file);
-      this.reportedMissing = false;
     } catch (cause) {
       // A failed write must leave the previous valid file intact.
       rmSync(temporary, { force: true });
@@ -76,12 +74,7 @@ export class AgentConfigStore {
   }
 }
 
-/** Resolve the credential file a configuration points at. @param config The saved selection. @param paths Resolved application paths. @returns The managed store path, or the configured personal path. @throws ConfigurationError when a configured personal path does not exist. @example resolveAuthPath(store.load(), paths) */
-export function resolveAuthPath(config: AgentConfig, paths: AppPaths): string {
-  if (config.auth.mode === 'managed') return paths.piAuthFile;
-  const configured = path.resolve(config.auth.authPath);
-  if (!existsSync(configured)) {
-    throw new ConfigurationError('The personal Pi credential file you selected does not exist. Check the path on the Settings page, or switch back to the managed credential store.');
-  }
-  return configured;
+/** Resolve the credential file a selection points at. @param auth The credential selection. @param paths Resolved application paths. @returns Auto-Mate's own store, or the person's Pi sign-in, which may not exist. @example resolveAuthPath(config.auth, paths) */
+export function resolveAuthPath(auth: AgentAuthSelection, paths: AppPaths): string {
+  return auth.mode === 'managed' ? paths.piAuthFile : personalPiAuthPath(auth);
 }

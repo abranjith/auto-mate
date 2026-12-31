@@ -43,13 +43,15 @@ export AUTOMATE_HOME="/path/to/automate-data"
 pnpm dev
 ```
 
-## Configure a provider
+## Connect an AI service
 
-Open <http://127.0.0.1:5173/settings>, choose a provider and model, and select **Test connection**. The test opens one real agent session, invokes one `status` tool, and closes it.
+The first time you open <http://127.0.0.1:5173/>, Auto-Mate starts [a guided setup](features/guided-first-run.md) with three steps: connect an AI service, see what is sent, and finish a sample task. **Skip for now** leaves it, and **Settings → Open setup again** brings it back.
 
-Auto-Mate does not ask you to paste an API key into the page. Set the provider's environment variable before `pnpm dev`, use Auto-Mate's Pi CLI credential store at `~/.automate/pi/auth.json`, or select an existing Pi `auth.json`. The settings page names the required environment variable.
+You use your own account with the service, and it may charge you. Connect in one of three ways:
 
-For example:
+- **Use my Pi sign-in**, if you already use Pi on this computer. Auto-Mate does not change it.
+- **Sign in for Auto-Mate**, with a key you paste or with your account, whichever the service offers. It is saved in `~/.automate/pi/auth.json`, and a program Auto-Mate runs could read it. Use a key made only for Auto-Mate, with a spending limit.
+- **Set the service's environment variable** before `pnpm dev`. Auto-Mate then selects that service by itself:
 
 ```powershell
 # Windows PowerShell
@@ -63,7 +65,11 @@ export ANTHROPIC_API_KEY="your-key"
 pnpm dev
 ```
 
+Auto-Mate checks the connection with one very short message. [AI provider configuration](features/provider-configuration.md) explains each result and how to switch or remove a sign-in.
+
 ## Run your first task
+
+The quickest first task is the sample in setup. For a task of your own, continue here.
 
 For a text-only task:
 
@@ -75,7 +81,7 @@ For a text-only task:
 For a task with files:
 
 1. Attach up to five `.csv`, `.tsv`, or `.xlsx` files and wait for local analysis to finish.
-2. Enter the task description and select **Start task**.
+2. Enter the task description, or choose one of the **Ideas for this file**, and select **Continue**.
 3. On **Review what will leave this machine**, verify the provider and model, the exact text, byte count, truncation notices, and any required choices.
 4. Decide whether filtered repair diagnostics may be sent. This choice is on by default; uncheck it to withhold that separate scope. Without it, the run stops at its first test run instead of repairing the script.
 5. Answer every required pre-flight choice, then select **Approve and start**.
@@ -105,6 +111,15 @@ pnpm lint
 pnpm typecheck
 pnpm test
 ```
+
+`pnpm test:e2e` checks the first-run journey in a real browser, with a scripted AI service, so it needs no account and costs nothing. It builds the web app first and uses Playwright's Chromium, which you install once:
+
+```sh
+pnpm --filter @automate/web exec playwright install chromium
+pnpm test:e2e
+```
+
+To use Chrome or Edge from this computer instead, set `E2E_BROWSER_CHANNEL` to `chrome` or `msedge`. Run it when you change setup, sign-in, or the path from a new task to its result. CI does not run it.
 
 The **CI** workflow (`.github/workflows/ci.yml`) runs them on Windows, macOS, and Linux, and then fails if a test changed a tracked file. `uv` is not installed there, so a test that needs it belongs in the **Live Python runtime** workflow, which runs when the Python runtime or the code around it changes.
 

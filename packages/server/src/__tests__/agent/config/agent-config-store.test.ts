@@ -16,12 +16,14 @@ vi.mock('node:fs', async (importOriginal) => {
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ConfigurationError, DEFAULT_AGENT_CONFIG, ValidationError, type AgentConfig } from '@automate/core';
+import { AgentAuthUnavailableError, ConfigurationError, DEFAULT_AGENT_CONFIG, ValidationError, type AgentConfig } from '@automate/core';
 import pino from 'pino';
 import { ensureAppDirectories, getAppPaths, type AppPaths } from '../../../config/app-paths';
 import { AgentConfigStore, resolveAuthPath } from '../../../agent/config/agent-config-store';
 
 const logger = pino({ level: 'silent' });
+/** A complete selection. The product has no default provider or model, so the test names its own. */
+const CONFIG: AgentConfig = { ...DEFAULT_AGENT_CONFIG, provider: 'acme', model: 'acme-small' };
 const temporary: string[] = [];
 afterEach(() => { temporary.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })); vi.restoreAllMocks(); });
 
@@ -35,67 +37,72 @@ function freshRoot(): { paths: AppPaths; store: AgentConfigStore } {
 }
 
 describe('agent config store', () => {
-  it('returns the defaults and writes nothing when no file exists', () => {
+  it('has no selection, and writes nothing, when no file exists', () => {
     const { paths, store } = freshRoot();
-    expect(store.load()).toEqual(DEFAULT_AGENT_CONFIG);
+    expect(store.load()).toBeNull();
+    expect(() => store.require()).toThrow(AgentAuthUnavailableError);
     expect(existsSync(paths.agentConfigFile)).toBe(false);
   });
   it('round-trips a saved selection exactly', () => {
     const { store } = freshRoot();
-    const saved = store.save({ ...DEFAULT_AGENT_CONFIG, model: 'claude-opus-5', thinking: 'max' });
+    const saved = store.save({ ...CONFIG, model: 'acme-large', thinking: 'max' });
     expect(store.load()).toEqual(saved);
-    expect(saved.model).toBe('claude-opus-5');
+    expect(saved.model).toBe('acme-large');
   });
   it('stamps a fresh updatedAt on every save', () => {
     const { store } = freshRoot();
-    const saved = store.save({ ...DEFAULT_AGENT_CONFIG });
-    expect(saved.updatedAt).not.toBe(DEFAULT_AGENT_CONFIG.updatedAt);
+    const saved = store.save({ ...CONFIG });
+    expect(saved.updatedAt).not.toBe(CONFIG.updatedAt);
     expect(new Date(saved.updatedAt).toISOString()).toBe(saved.updatedAt);
   });
   it('round-trips the personal-pi opt-in with its path', () => {
     const { store } = freshRoot();
-    const saved = store.save({ ...DEFAULT_AGENT_CONFIG, auth: { mode: 'personal-pi', authPath: path.join(tmpdir(), 'auth.json') } });
-    expect(store.load().auth).toEqual(saved.auth);
+    const saved = store.save({ ...CONFIG, auth: { mode: 'personal-pi', authPath: path.join(tmpdir(), 'auth.json') } });
+    expect(store.require().auth).toEqual(saved.auth);
+  });
+  it("round-trips the person's own Pi sign-in without a path", () => {
+    const { store } = freshRoot();
+    store.save({ ...CONFIG, auth: { mode: 'personal-pi' } });
+    expect(store.load()?.auth).toEqual({ mode: 'personal-pi' });
   });
   it('leaves no temporary file behind on success', () => {
     const { paths, store } = freshRoot();
-    store.save({ ...DEFAULT_AGENT_CONFIG });
+    store.save({ ...CONFIG });
     expect(readdirSync(paths.configDir).filter((name) => name.endsWith('.tmp'))).toEqual([]);
   });
   it('never writes credential material into the document', () => {
     const { paths, store } = freshRoot();
-    store.save({ ...DEFAULT_AGENT_CONFIG });
+    store.save({ ...CONFIG });
     expect(readFileSync(paths.agentConfigFile, 'utf8')).not.toMatch(/sk-|api[_-]?key|bearer/i);
   });
 
   describe('validation', () => {
     it.each([
       ['an unknown auth mode', { auth: { mode: 'keychain' } }, 'auth'],
-      ['personal-pi without a path', { auth: { mode: 'personal-pi' } }, 'auth'],
       ['managed with a path', { auth: { mode: 'managed', authPath: '/x' } }, 'auth'],
       ['an empty model', { model: '' }, 'model'],
       ['an empty provider', { provider: '' }, 'provider'],
     ])('rejects %s on load, naming the field', (_label, patch, field) => {
       const { paths, store } = freshRoot();
-      writeFileSync(paths.agentConfigFile, JSON.stringify({ ...DEFAULT_AGENT_CONFIG, ...patch }));
+      writeFileSync(paths.agentConfigFile, JSON.stringify({ ...CONFIG, ...patch }));
       expect(() => store.load()).toThrow(ConfigurationError);
       expect(() => store.load()).toThrow(new RegExp(field));
     });
     it('raises rather than crashing on truncated JSON', () => {
       const { paths, store } = freshRoot();
-      writeFileSync(paths.agentConfigFile, '{"provider":"anthropic",');
+      writeFileSync(paths.agentConfigFile, '{"provider":"acme",');
       expect(() => store.load()).toThrow(ConfigurationError);
     });
     it('rejects an invalid selection on save', () => {
       const { store } = freshRoot();
-      expect(() => store.save({ ...DEFAULT_AGENT_CONFIG, model: '' } as AgentConfig)).toThrow(ConfigurationError);
+      expect(() => store.save({ ...CONFIG, model: '' } as AgentConfig)).toThrow(ConfigurationError);
     });
     it('leaves the previous valid file intact when a write fails', () => {
       const { paths, store } = freshRoot();
-      const good = store.save({ ...DEFAULT_AGENT_CONFIG, model: 'claude-sonnet-5' });
+      const good = store.save({ ...CONFIG, model: 'acme-small' });
       failure.renameSync = true;
       try {
-        expect(() => store.save({ ...DEFAULT_AGENT_CONFIG, model: 'claude-opus-5' })).toThrow(ConfigurationError);
+        expect(() => store.save({ ...CONFIG, model: 'acme-large' })).toThrow(ConfigurationError);
       } finally { failure.renameSync = false; }
       expect(store.load()).toEqual(good);
       expect(readdirSync(paths.configDir).filter((name) => name.endsWith('.tmp'))).toEqual([]);
@@ -103,21 +110,20 @@ describe('agent config store', () => {
   });
 
   describe('resolveAuthPath', () => {
-    it('returns the managed store path by default', () => {
+    it('returns the managed store path', () => {
       const { paths } = freshRoot();
-      expect(resolveAuthPath(DEFAULT_AGENT_CONFIG, paths)).toBe(paths.piAuthFile);
+      expect(resolveAuthPath({ mode: 'managed' }, paths)).toBe(paths.piAuthFile);
     });
-    it('returns the configured path for personal-pi', () => {
+    it('returns the file the person named, also when it is missing', () => {
       const { paths } = freshRoot();
-      const personal = path.join(paths.root, 'personal-auth.json');
-      writeFileSync(personal, '{}');
-      expect(resolveAuthPath({ ...DEFAULT_AGENT_CONFIG, auth: { mode: 'personal-pi', authPath: personal } }, paths)).toBe(personal);
+      const personal = path.join(paths.root, 'nope', 'auth.json');
+      expect(resolveAuthPath({ mode: 'personal-pi', authPath: personal }, paths)).toBe(personal);
     });
-    it('raises in plain English when the personal file is missing', () => {
+    it("falls back to Pi's own folder, wherever Pi says it is", () => {
       const { paths } = freshRoot();
-      const missing = path.join(paths.root, 'nope', 'auth.json');
-      expect(() => resolveAuthPath({ ...DEFAULT_AGENT_CONFIG, auth: { mode: 'personal-pi', authPath: missing } }, paths)).toThrow(ConfigurationError);
-      expect(() => resolveAuthPath({ ...DEFAULT_AGENT_CONFIG, auth: { mode: 'personal-pi', authPath: missing } }, paths)).toThrow(/does not exist/);
+      vi.stubEnv('PI_CODING_AGENT_DIR', paths.root);
+      try { expect(resolveAuthPath({ mode: 'personal-pi' }, paths)).toBe(path.join(paths.root, 'auth.json')); }
+      finally { vi.unstubAllEnvs(); }
     });
   });
 });

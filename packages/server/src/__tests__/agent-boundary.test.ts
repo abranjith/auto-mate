@@ -13,6 +13,8 @@ import { fileURLToPath } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const PI_SDK_PACKAGE = '@earendil-works/pi-coding-agent';
+/** The library the SDK is built on. The adapter uses it for sign-in and error rules, and nothing else may. */
+const PI_AI_PACKAGE = '@earendil-works/pi-ai';
 /** The one directory allowed to import the SDK, plus the deliberate-violation fixture's home. */
 const ALLOWED_PREFIXES = ['packages/server/src/agent/adapters/pi/'];
 const SKIPPED_DIRS = new Set(['node_modules', 'dist', 'coverage', '.tanstack']);
@@ -53,7 +55,7 @@ const SELF = 'packages/server/src/__tests__/agent-boundary.test.ts';
 /** Every file in the workspace that references the SDK at all, excluding this scanner. */
 function sdkImporters(): string[] {
   return collectSources(path.join(repoRoot, 'packages'))
-    .filter((file) => importsPackage(readFileSync(file, 'utf8'), PI_SDK_PACKAGE))
+    .filter((file) => { const source = readFileSync(file, 'utf8'); return importsPackage(source, PI_SDK_PACKAGE) || importsPackage(source, PI_AI_PACKAGE); })
     .map(normalize)
     .filter((file) => file !== SELF)
     .sort();
@@ -86,6 +88,11 @@ describe('agent SDK boundary', () => {
     ["import '@earendil-works/pi-coding-agent';", 'a bare side-effect import'],
   ])('detects %s (%s)', (source) => {
     expect(importsPackage(source, PI_SDK_PACKAGE)).toBe(true);
+  });
+
+  it('detects the library below the SDK too, including its subpaths', () => {
+    expect(importsPackage("import { ModelsError } from '@earendil-works/pi-ai';", PI_AI_PACKAGE)).toBe(true);
+    expect(importsPackage("import { fauxProvider } from '@earendil-works/pi-ai/providers/faux';", PI_AI_PACKAGE)).toBe(true);
   });
 
   it.each([

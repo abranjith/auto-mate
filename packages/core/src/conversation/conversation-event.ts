@@ -55,7 +55,7 @@ const variants: TSchema[] = [
   Type.Object({
     seq: Type.Integer({ minimum: 1 }),
     type: Type.Literal('failed'),
-    error: Type.Object({ code: Type.String(), message: Type.String() }),
+    error: Type.Object({ code: Type.String(), message: Type.String(), detail: Type.Optional(Type.String()) }),
     at: At,
   }),
   Type.Object({

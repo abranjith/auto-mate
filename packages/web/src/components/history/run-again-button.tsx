@@ -9,11 +9,13 @@ import { replayExecution } from '../../api/template-queries';
 import { REPLAY_LIMITS } from '@automate/core';
 import { DisclosureReviewPanel } from '../disclosure/disclosure-review-panel';
 import { ds } from '../../design-system/tokens';
+import { PROVIDER_NOTICE_ID, ProviderNotice, useProviderMissing } from '../setup/provider-notice';
+import { refreshConnection } from '../../api/connection-queries';
 
 const needsConsent = (code: string): boolean => [ERROR_CODES.DISCLOSURE_CONSENT_STALE, ERROR_CODES.DISCLOSURE_CONSENT_REQUIRED, ERROR_CODES.DISCLOSURE_SCOPE_NOT_GRANTED].includes(code as typeof ERROR_CODES.DISCLOSURE_CONSENT_STALE);
 
 /** Retry the latest terminal run and reopen the exact disclosure review when approval is stale. */
-export function RunAgainButton({ taskId, executionId, uploadIds, savedCode = false }: { taskId: number; executionId: number; uploadIds: readonly number[]; savedCode?: boolean }) {
+export function RunAgainButton({ taskId, executionId, uploadIds, savedCode = false, connectionExplained = false }: { taskId: number; executionId: number; uploadIds: readonly number[]; savedCode?: boolean; /** The panel around it already says what is wrong with the AI service. */ connectionExplained?: boolean }) {
   const [guidance, setGuidance] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<AutoMateError | null>(null);
@@ -23,6 +25,7 @@ export function RunAgainButton({ taskId, executionId, uploadIds, savedCode = fal
   const replaying = useRef(false);
   const retrying = useRef(false);
   const navigate = useNavigate(); const client = useQueryClient();
+  const missing = useProviderMissing();
   const replay = async () => { if (replaying.current) return; replaying.current = true; setPending(true); setError(null); try {
     const created = await replayExecution(executionId);
     await client.invalidateQueries({ queryKey: ['run-timeline', taskId] });
@@ -49,6 +52,7 @@ export function RunAgainButton({ taskId, executionId, uploadIds, savedCode = fal
       retrying.current = false;
       const failure = cause instanceof AutoMateError ? cause : new AutoMateError(ERROR_CODES.INTERNAL_ERROR, 'This run could not be started.');
       setError(failure);
+      if (failure.code === ERROR_CODES.AGENT_AUTH_UNAVAILABLE) void refreshConnection(client);
       if (needsConsent(failure.code) && uploadIds.length) await refreshPreview();
       if (failure.code === ERROR_CODES.TASK_HAS_OPEN_RUN) {
         try { setOpenRunId((await getTask(taskId)).counts.openRunId); } catch { /* Keep the server's message. */ }
@@ -72,6 +76,7 @@ export function RunAgainButton({ taskId, executionId, uploadIds, savedCode = fal
   return <form className={ds.stackTight} onSubmit={(event: FormEvent) => { event.preventDefault(); void start(); }}>
     <label className={ds.field}>Your guidance (optional)<textarea className={ds.textarea} value={guidance} maxLength={MAX_GUIDANCE_CHARS} onChange={(event) => setGuidance(event.target.value)} /></label>
     {error ? <p role="alert" className={ds.statusDanger}>{error.message}{openRunId ? <> <Link to="/tasks/$taskId/runs/$executionId" params={{ taskId: String(taskId), executionId: String(openRunId) }}>Open that run</Link>.</> : null}</p> : null}
-    <button className={ds.btnPrimary} disabled={pending || guidance.length > MAX_GUIDANCE_CHARS}>{pending ? 'Starting…' : 'Run again'}</button>
+    <ProviderNotice explained={connectionExplained} />
+    <button className={ds.btnPrimary} disabled={pending || missing || guidance.length > MAX_GUIDANCE_CHARS} {...(missing ? { 'aria-describedby': PROVIDER_NOTICE_ID } : {})}>{pending ? 'Starting…' : 'Run again'}</button>
   </form>;
 }

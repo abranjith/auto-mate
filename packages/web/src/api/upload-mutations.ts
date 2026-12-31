@@ -16,7 +16,7 @@ import {
   type UploadListResponse,
   type UploadResponse,
 } from '@automate/core';
-import { getJson, sendJson } from './api-client';
+import { SERVER_UNREACHABLE, getJson, sendJson } from './api-client';
 
 /** Where one file's upload is: bytes still moving (determinate), or the server analyzing them (indeterminate). */
 export type UploadProgress =
@@ -87,7 +87,7 @@ export function uploadFile(
       }
     };
     transport.onerror = () =>
-      reject(new AutoMateError(ERROR_CODES.CONNECTION_ERROR, 'Cannot reach the local server. Start it with pnpm dev.', undefined, correlationId));
+      reject(new AutoMateError(ERROR_CODES.CONNECTION_ERROR, SERVER_UNREACHABLE, undefined, correlationId));
     transport.onabort = () => reject(new AutoMateError(ERROR_CODES.CONNECTION_ERROR, 'The upload was cancelled.', undefined, correlationId));
     const form = new FormData();
     form.append('file', file, file.name);

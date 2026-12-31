@@ -3,7 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ConversationEvent, ExecutionSummary } from '@automate/core';
 import { ConversationView } from '../../../components/conversation/conversation-view';
-import { TechnicalDetailsContext } from '../../../components/history/use-technical-details';
+import { TechnicalDetailsContext } from '../../../components/shared/use-technical-details';
 import { elidedLabel } from '../../../components/conversation/tool-call-card';
 import { GenerationSection, isGenerationRun } from '../../../components/generation/generation-section';
 

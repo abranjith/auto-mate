@@ -11,6 +11,7 @@
     "dev": "concurrently -n server,web -c blue,green \"pnpm --filter @automate/server dev\" \"pnpm --filter @automate/web dev\"",
     "build": "pnpm -r build",
     "test": "pnpm --filter @automate/web generate:routes && vitest run && node --test scripts/check-line-endings.test.mjs scripts/check-exact-pins.test.mjs scripts/check-doc-error-codes.test.mjs packages/web/scripts/check-design-tokens.test.mjs",
+    "test:e2e": "pnpm --filter @automate/web build && pnpm --filter @automate/web test:e2e",
     "lint": "eslint . && node scripts/check-line-endings.mjs && node scripts/check-exact-pins.mjs && node packages/web/scripts/check-design-tokens.mjs && node scripts/check-readme-commands.mjs && node scripts/check-doc-error-codes.mjs",
     "typecheck": "pnpm -r typecheck",
     "format": "prettier --write .",

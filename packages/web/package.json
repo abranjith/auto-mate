@@ -8,7 +8,8 @@
     "build": "vite build",
     "typecheck": "tsr generate && tsc -p tsconfig.json --noEmit",
     "generate:routes": "tsr generate",
-    "test": "tsr generate && vitest run"
+    "test": "tsr generate && vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@automate/core": "workspace:*",
@@ -22,6 +23,7 @@
     "tailwindcss": "4.3.3"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@tailwindcss/vite": "4.3.3",
     "@tanstack/router-cli": "1.167.38",
     "@tanstack/router-plugin": "1.168.40",

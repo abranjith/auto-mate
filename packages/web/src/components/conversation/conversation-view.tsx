@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { describeRunState, isTerminal, type ConversationEvent } from '@automate/core';
+import { describeRunState, isTerminal, providerProblemForCode, type ConversationEvent } from '@automate/core';
 import { ds } from '../../design-system/tokens';
 import { ToolCallCard } from './tool-call-card';
 import { TurnSummary } from './turn-summary';
@@ -8,12 +8,22 @@ import { DisclosureReceipt } from '../disclosure/disclosure-receipt';
 import { CodeVersionCard } from '../generation/code-version-card';
 import { TestRunEvent } from '../generation/test-run-event';
 import { describeRunStatus } from '../execution/run-result';
-import { useShowTechnical } from '../history/use-technical-details';
+import { useShowTechnical } from '../shared/use-technical-details';
 const AssistantMessage = lazy(() =>
   import('./assistant-message').then((module) => ({
     default: module.AssistantMessage,
   })),
 );
+
+/** Say why a run stopped. A provider's own words appear only with technical details on, and not from runs that stored them as the message. */
+function FailureLine({ error, technical }: { readonly error: Extract<ConversationEvent, { type: 'failed' }>['error']; readonly technical: boolean }) {
+  const problem = providerProblemForCode(error.code);
+  return <div className={ds.statusDanger}>
+    <p>{problem ? `${problem.headline} ${problem.message}` : error.message}</p>
+    {technical && error.detail ? <pre className={ds.outputTail}>{error.detail}</pre> : null}
+  </div>;
+}
+
 type ToolFinished = Extract<ConversationEvent, { type: 'tool_finished' }>;
 type ArtifactsRegistered = Extract<ConversationEvent, { type: 'artifacts_registered' }>;
 
@@ -156,9 +166,7 @@ export function ConversationView({
               return <TurnSummary key={event.seq} event={event} />;
             case 'failed':
               return (
-                <p key={event.seq} className={ds.statusDanger}>
-                  {event.error.message}
-                </p>
+                <FailureLine key={event.seq} error={event.error} technical={technical} />
               );
             case 'state_changed':
               return (

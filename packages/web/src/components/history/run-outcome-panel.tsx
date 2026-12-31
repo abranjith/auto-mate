@@ -3,7 +3,7 @@ import { describeScriptError, type ArtifactListResponse, type RunFailure } from 
 import { ds } from '../../design-system/tokens';
 import { tail } from '../execution/run-result';
 import { NextStepControl } from '../artifacts/no-outputs-panel';
-import { useShowTechnical } from './use-technical-details';
+import { useShowTechnical } from '../shared/use-technical-details';
 
 /** One readable outcome and one place to start the next run. */
 export function RunOutcomePanel({ failure, retry, reviewing, executionId, artifacts, errorOutput = null }: { failure: RunFailure; retry: ReactNode; reviewing: boolean; executionId: number; artifacts?: ArtifactListResponse; errorOutput?: string | null }) {
