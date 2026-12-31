@@ -30,6 +30,7 @@ import { verificationRoute, type VerificationRouteDependencies } from './routes/
 import { runtimeRoute, type RuntimeRouteDependencies } from './routes/runtime-route';
 import { artifactRoute, type ArtifactRouteDependencies } from './routes/artifact-route';
 import { historyRoute, type HistoryRouteDependencies } from './routes/history-route';
+import { homeRoute, type HomeRouteDependencies } from './routes/home-route';
 import { templateRoute, type TemplateRouteDependencies } from './routes/template-route';
 import { apiHeaders } from './middleware/api-headers';
 
@@ -61,6 +62,8 @@ export interface AppDependencies {
   /** Run outputs: lists, previews, bytes, and archives (FEAT-109). Read-only GETs, mounted on their own. */
   artifacts?: Omit<ArtifactRouteDependencies, 'logger'>;
   history?: Omit<HistoryRouteDependencies, 'logger'>;
+  /** The home page's one read (FEAT-119). */
+  home?: Omit<HomeRouteDependencies, 'logger'>;
   templates?: Omit<TemplateRouteDependencies, 'config'>;
   configureRoutes?: (app: Express) => void;
 }
@@ -121,6 +124,7 @@ export function createApp(deps: AppDependencies): Express {
   }
   if (deps.artifacts) app.use(artifactRoute({ ...deps.artifacts, logger: deps.logger }));
   if (deps.history) app.use(historyRoute({ ...deps.history, logger: deps.logger }));
+  if (deps.home) app.use(homeRoute({ ...deps.home, logger: deps.logger }));
   deps.configureRoutes?.(app);
   app.use((_request, _response, next) =>
     next(

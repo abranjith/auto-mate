@@ -372,3 +372,5 @@ export * from './agent/provider-problem';
 export * from './contracts/credential-api';
 export * from './contracts/setup-api';
 export * from './setup/index';
+// FEAT-119: the home page.
+export * from './contracts/home-api';

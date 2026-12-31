@@ -29,7 +29,7 @@ describe('/api response hygiene', () => {
     const full = await startFullApp(); apps.push(full);
     const { app, h, base } = full;
     const routes = registeredRoutes(app).filter(({ path }) => path.startsWith('/api'));
-    for (const expected of ['GET /api/tasks', 'GET /api/tasks/:taskId/runs', 'GET /api/executions/:id/record', 'DELETE /api/tasks/:taskId', 'POST /api/tasks', 'GET /api/artifacts/:id/download']) {
+    for (const expected of ['GET /api/home', 'GET /api/tasks', 'GET /api/tasks/:taskId/runs', 'GET /api/executions/:id/record', 'DELETE /api/tasks/:taskId', 'POST /api/tasks', 'GET /api/artifacts/:id/download']) {
       expect(routes.map(({ method, path }) => `${method} ${path}`)).toContain(expected);
     }
     expect(routes.length).toBeGreaterThan(40);

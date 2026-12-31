@@ -66,6 +66,7 @@ export function useDeleteTask(taskId: number) {
       client.removeQueries({ queryKey: ['task', String(taskId)] });
       client.removeQueries({ queryKey: ['run-timeline', taskId] });
       client.removeQueries({ queryKey: ['task-uploads', taskId] });
+      client.removeQueries({ queryKey: ['home'] });
       void client.invalidateQueries({ queryKey: ['history'] });
     },
   });

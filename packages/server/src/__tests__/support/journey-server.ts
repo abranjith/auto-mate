@@ -102,7 +102,7 @@ async function start(options: JourneyOptions): Promise<FullApp> {
     // The harness leaves this empty so that a test can start the run itself. The app starts it.
     onApproved: (id) => { ref.current!.h.scriptRun.start(id); },
     logger: pino({ level: 'debug' }, process.stdout), connection, connected: options.result !== undefined, pythonReady: true, files: [],
-    scripts: () => [scriptFor(ref, scenario)], pythonRuns: [run, run, run], selection: (): AgentConfig => ref.current!.agent.configStore.require(), configureRoutes: serveWeb,
+    scripts: () => [scriptFor(ref, scenario)], pythonRuns: Array.from({ length: 12 }, () => run), selection: (): AgentConfig => ref.current!.agent.configStore.require(), configureRoutes: serveWeb,
   });
   ref.current = app;
   // The harness starts with a task of its own, which a new installation does not have.

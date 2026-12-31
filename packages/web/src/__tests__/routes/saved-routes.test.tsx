@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 import { REUSE_NOTHING_SENT, type CompatibilityResponse, type TemplateDetailResponse, type TemplateListResponse, type UploadResponse } from '@automate/core';
 
 const HOSTILE = '<img src=x onerror=alert(1)>';
-const mock = vi.hoisted(() => ({ params: {} as Record<string, string>, navigate: vi.fn(), templates: { pages: [] as TemplateListResponse[], hasNextPage: false, fetchNextPage: vi.fn() }, detail: undefined as TemplateDetailResponse | undefined, revision: vi.fn(), compatibility: vi.fn(), start: vi.fn(), repair: vi.fn(), slotUploads: [] as (UploadResponse | null)[] }));
+const mock = vi.hoisted(() => ({ params: {} as Record<string, string>, navigate: vi.fn(), templates: { pages: [] as TemplateListResponse[], hasNextPage: false, fetchNextPage: vi.fn() }, detail: undefined as TemplateDetailResponse | undefined, revision: vi.fn(), compatibility: vi.fn(), start: vi.fn(), repair: vi.fn(), remove: vi.fn(), slotUploads: [] as (UploadResponse | null)[] }));
 vi.mock('@tanstack/react-router', () => ({
   createFileRoute: () => (options: Record<string, unknown>) => ({ options, useParams: () => mock.params }),
   Link: ({ children }: { children: ReactNode }) => <a href="/x">{children}</a>,
@@ -19,7 +19,7 @@ vi.mock('../../api/template-queries', () => ({
   useTemplate: () => ({ isPending: false, isError: false, data: mock.detail }),
   useTemplateRuns: () => ({ isPending: false, data: { pages: [{ items: [] }] }, hasNextPage: false, fetchNextPage: vi.fn() }),
   getTemplateRevision: mock.revision,
-  deleteTemplate: vi.fn(),
+  deleteTemplate: mock.remove,
   getCompatibility: mock.compatibility,
   startTemplateRun: mock.start,
   startTemplateRepair: mock.repair,
@@ -32,14 +32,14 @@ const at = '2026-09-26T10:00:00.000Z';
 const component = async (path: string) => ((await import(path)) as { Route: { options: { component: () => ReactNode } } }).Route.options.component;
 const mount = (Component: () => ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Component /></QueryClientProvider>);
 const detail = (name = 'Monthly sales'): TemplateDetailResponse => ({
-  template: { id: 1, name, description: 'Sum sales by region.', createdAt: at, updatedAt: at },
+  template: { id: 1, name, description: 'Sum sales by region.', manualMinutes: null, createdAt: at, updatedAt: at },
   currentRevision: { id: 5, number: 2, createdAt: at, contentDigestShort: 'abc123', summary: HOSTILE, declaredOutputs: [{ filename: 'totals.csv', type: 'csv', title: HOSTILE, description: '' }], inputs: [{ position: 0, inputName: '12-sales.csv', label: 'sales_q1.xlsx', format: 'xlsx', sourceSha256: 'a'.repeat(64), declared: true, tables: [{ selector: { kind: 'sheet', name: 'Sheet1' }, columns: [{ name: HOSTILE, position: 0, sourceType: 'decimal', temporalFormat: null, required: true, declaredType: 'decimal' }, { name: 'When', position: 1, sourceType: 'date', temporalFormat: 'DD/MM/YYYY', required: true, declaredType: null }] }] }], rules: [{ inputPosition: 0, table: { kind: 'sheet', name: 'Sheet1' }, column: 'When', kind: 'ambiguous_date_format', answer: 'DD/MM/YYYY', question: HOSTILE }], notes: [{ question: '=HYPERLINK("x")', answer: 'yes' }], runtimeLine: 'Python 3.14.6 on linux · 9 packages', readsWallClock: [{ path: 'main.py', line: 4 }], note: null },
   revisions: [{ id: 5, number: 2, createdAt: at, sourceExecutionId: null, note: 'In the first file, use the column “Total”.' }, { id: 4, number: 1, createdAt: at, sourceExecutionId: 9, note: null }],
 });
 const compat = (status: CompatibilityResponse['report']['status']): CompatibilityResponse => ({ digest: 'd'.repeat(64), asOf: { at: 1, date: '2026-09-26', timeZone: 'UTC', source: 'now' }, report: { version: 1, templateId: 1, revisionNumber: 2, contractDigest: 'c'.repeat(64), status, inputs: [], findings: status === 'incompatible' ? [{ code: 'column_missing', severity: 'blocking', inputPosition: 0, sheet: 'Sheet1', column: 'Amount', expected: 'decimal', found: null, suggestion: null }] : [], rules: { applied: 0, notNeeded: 0, conflicts: 0, unrecorded: 0 }, runtime: { revision: 'a', current: 'a', changes: [] }, asOf: { at: 1, date: '2026-09-26', timeZone: 'UTC', source: 'now' } } });
 
 beforeEach(() => {
-  mock.navigate.mockReset().mockResolvedValue(undefined); mock.revision.mockReset(); mock.compatibility.mockReset(); mock.start.mockReset(); mock.repair.mockReset();
+  mock.navigate.mockReset().mockResolvedValue(undefined); mock.revision.mockReset(); mock.compatibility.mockReset(); mock.start.mockReset(); mock.repair.mockReset(); mock.remove.mockReset().mockResolvedValue({});
   mock.templates = { pages: [], hasNextPage: false, fetchNextPage: vi.fn() }; mock.detail = detail(); mock.params = { templateId: '1' };
   mock.slotUploads = [{ upload: { id: 30 }, profiles: [{ sheetName: 'Sheet1', sheetIndex: 0, columns: [{ name: 'Total', position: 0 }] }] } as unknown as UploadResponse];
 });
@@ -74,6 +74,30 @@ describe('/saved/$templateId', () => {
     for (const table of screen.getAllByRole('table')) expect(table.closest<HTMLElement>('[role="region"][aria-label^="Columns needed in "]')?.tabIndex).toBe(0);
     expect(screen.getByText(/main.py:4/)).toBeTruthy();
     expect(screen.getByText('From a task since deleted')).toBeTruthy();
+  });
+  it('shows the time by hand only when the person gave one', async () => {
+    const Detail = await component('../../routes/saved.$templateId.index');
+    mount(Detail);
+    expect(screen.queryByText(/By hand/)).toBeNull();
+    cleanup();
+    mock.detail = { ...detail(), template: { ...detail().template, manualMinutes: 150 } };
+    mount(Detail);
+    expect(screen.getByText('By hand: 2 hours 30 minutes (your estimate)')).toBeTruthy();
+  });
+  it('forgets what Home showed once the saved task is deleted, and keeps it when that fails', async () => {
+    const user = userEvent.setup();
+    const client = new QueryClient(); client.setQueryData(['home'], {});
+    const Detail = await component('../../routes/saved.$templateId.index');
+    render(<QueryClientProvider client={client}><Detail /></QueryClientProvider>);
+    await user.click(screen.getByRole('button', { name: 'Delete saved task' }));
+    const confirm = () => screen.getByRole('dialog').querySelector('button')!;
+    mock.remove.mockRejectedValueOnce(new Error('It is in use.'));
+    await user.click(confirm());
+    expect((await screen.findByRole('alert')).textContent).toBe('It is in use.');
+    expect(client.getQueryData(['home'])).toBeDefined();
+    await user.click(confirm());
+    await waitFor(() => expect(mock.navigate).toHaveBeenCalledWith({ to: '/saved' }));
+    expect(client.getQueryData(['home'])).toBeUndefined();
   });
   it('fetches revision code only when Show the code is opened, once', async () => {
     mock.revision.mockResolvedValue({ revision: {}, files: [] });

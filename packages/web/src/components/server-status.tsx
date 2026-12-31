@@ -1,11 +1,11 @@
+import { SERVER_UNREACHABLE } from '../api/api-client';
 import { useHealth } from '../api/health-query';
 import { ds } from '../design-system/tokens';
 
-/** Show server status. @returns Connected, degraded, or unreachable text with a recovery hint. */
+/** Say so under the bar when the server has a problem, and nothing otherwise (UX-007). @returns A message, or null. */
 export function ServerStatus() {
   const { data, isError, isPending } = useHealth();
-  if (isPending) return <span className={ds.statusMuted}>Checking server…</span>;
-  if (isError || !data) return <span className={ds.statusDanger}>Server unreachable. Start it with pnpm dev.</span>;
-  if (data.status === 'degraded') return <span className={ds.statusDanger}>Server degraded. Check the database and server log.</span>;
-  return <span className={ds.statusSuccess}>Server connected · schema {data.database.schemaVersion}</span>;
+  if (isPending || (!isError && data?.status === 'ok')) return null;
+  const message = isError || !data ? SERVER_UNREACHABLE : 'Auto-Mate cannot read its saved data. Close it and start it again.';
+  return <p role="alert" className={ds.serverProblem}>{message}</p>;
 }

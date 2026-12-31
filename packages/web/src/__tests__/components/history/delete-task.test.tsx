@@ -37,10 +37,12 @@ describe('delete task dialog', () => {
   it('treats a task another tab already deleted as gone: History, no error panel', async () => {
     const user = userEvent.setup();
     mock.delete.mockImplementation((_body, options) => options.onError(new AutoMateError(ERROR_CODES.TASK_NOT_FOUND, 'Task 3 was not found.')));
-    mount(); await user.click(screen.getByRole('button', { name: 'Delete task' }));
+    const client = new QueryClient(); client.setQueryData(['home'], {});
+    mount(counts, client); await user.click(screen.getByRole('button', { name: 'Delete task' }));
     await user.click(screen.getByRole('alertdialog').querySelector('button:last-child')!);
     expect(mock.navigate).toHaveBeenCalledWith({ to: '/history' });
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(client.getQueryData(['home'])).toBeUndefined();
   });
 
   it('removes the cached task queries and refreshes History after a delete', async () => {
@@ -48,13 +50,25 @@ describe('delete task dialog', () => {
     const client = new QueryClient();
     client.setQueryData(['task', '3'], { task, executions: [], counts });
     client.setQueryData(['history', 'all', ''], { pages: [] });
+    client.setQueryData(['home'], {});
     const invalidate = vi.spyOn(client, 'invalidateQueries');
     mock.delete.mockImplementation((_body, options) => options.onSuccess({ taskId: 3, removed: { runs: 3, inputs: 2, outputs: 5 }, filesPendingRemoval: 0 }));
     mount(counts, client); await user.click(screen.getByRole('button', { name: 'Delete task' }));
     await user.click(screen.getByRole('alertdialog').querySelector('button:last-child')!);
     expect(client.getQueryData(['task', '3'])).toBeUndefined();
+    expect(client.getQueryData(['home'])).toBeUndefined();
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['history'] });
     expect(sessionStorage.getItem('automate:history-announcement')).toBe('Task deleted.');
+  });
+
+  it('keeps what Home showed when the deletion fails', async () => {
+    const user = userEvent.setup();
+    const client = new QueryClient(); client.setQueryData(['home'], {});
+    mock.delete.mockImplementation((_body, options) => options.onError(new AutoMateError(ERROR_CODES.REPOSITORY_ERROR, 'No.')));
+    mount(counts, client); await user.click(screen.getByRole('button', { name: 'Delete task' }));
+    await user.click(screen.getByRole('alertdialog').querySelector('button:last-child')!);
+    expect(client.getQueryData(['home'])).toBeDefined();
+    expect(mock.navigate).not.toHaveBeenCalled();
   });
 
   it('re-reads the counts after Cancel that run', async () => {

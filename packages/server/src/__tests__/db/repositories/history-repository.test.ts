@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { HISTORY_STATUS_GROUPS, type ExecutionStatus } from '@automate/core';
 import { createTempStore, type TempStore } from '../../support/ingestion-fixtures';
+import { captureStatements, plan } from '../../support/captured-statements';
 import { TaskRepository } from '../../../db/repositories/task-repository';
 import { ExecutionRepository } from '../../../db/repositories/execution-repository';
 import { HistoryRepository } from '../../../db/repositories/history-repository';
@@ -16,32 +17,11 @@ function fixture() {
 type Fixture = ReturnType<typeof fixture>;
 const setStatus = (f: Fixture, id: number, status: ExecutionStatus) => f.store.connection.client.prepare('update execution set status = ? where id = ?').run(status, id);
 
-/** Capture every statement a call prepares, with the arguments it was executed with. */
-function captureStatements(f: Fixture, action: () => unknown): { sql: string; args: unknown[] }[] {
-  const client = f.store.connection.client;
-  const original = client.prepare.bind(client);
-  const seen: { sql: string; args: unknown[] }[] = [];
-  const spy = vi.spyOn(client, 'prepare').mockImplementation((sql: string) => {
-    const statement = original(sql);
-    const entry = { sql, args: [] as unknown[] }; seen.push(entry);
-    for (const method of ['all', 'get', 'run', 'iterate'] as const) {
-      const bound = statement[method].bind(statement) as (...args: unknown[]) => unknown;
-      (statement as unknown as Record<string, unknown>)[method] = (...args: unknown[]) => { entry.args = args; return bound(...args); };
-    }
-    return statement;
-  });
-  try { action(); } finally { spy.mockRestore(); }
-  return seen;
-}
-function plan(f: Fixture, statement: { sql: string; args: unknown[] }): string {
-  return (f.store.connection.client.prepare(`explain query plan ${statement.sql}`).all(...(statement.args as never[])) as { detail: string }[]).map(({ detail }) => detail).join(' | ');
-}
-
 describe('HistoryRepository', () => {
   it('uses five SQL queries for a page regardless of page size', () => {
     const f = fixture();
     for (let index = 0; index < 60; index++) f.tasks.createWithExecution(`Task ${index}`);
-    for (const limit of [1, 20, 50]) expect(captureStatements(f, () => f.history.listTasks({ limit })), `limit ${limit}`).toHaveLength(5);
+    for (const limit of [1, 20, 50]) expect(captureStatements(f.store.connection, () => f.history.listTasks({ limit })), `limit ${limit}`).toHaveLength(5);
   });
 
   it('pages tasks by the latest execution without duplicates, omissions, or ties', () => {
@@ -130,7 +110,7 @@ describe('HistoryRepository', () => {
     const f = fixture();
     const created = f.tasks.createWithExecution('Saved runs');
     for (let index = 0; index < 9; index++) f.store.connection.client.prepare("insert into execution (task_id, status, trigger, guidance) values (?, 'failed', 'rerun', ?)").run(created.task.id, `Try ${index}`);
-    const statements = captureStatements(f, () => f.history.listRuns(created.task.id, { limit: 10 }));
+    const statements = captureStatements(f.store.connection, () => f.history.listRuns(created.task.id, { limit: 10 }));
     expect(statements.filter((entry) => entry.sql.includes('from template_revision tr join task_template tt'))).toHaveLength(1);
     expect(f.history.listRuns(created.task.id, { limit: 10 }).items.every((item) => Array.isArray(item.savedAs))).toBe(true);
   });
@@ -198,14 +178,14 @@ describe('HistoryRepository', () => {
   it('serves each list from its index, as EXPLAIN QUERY PLAN reports', () => {
     const f = fixture();
     for (let index = 0; index < 20; index++) f.tasks.createWithExecution(`Task ${index}`);
-    const [needsYou] = captureStatements(f, () => f.history.listTasks({ limit: 20, group: 'needs_you' }));
-    expect(plan(f, needsYou!)).toMatch(/SEARCH e USING INDEX execution_parked/);
-    expect(plan(f, needsYou!)).toMatch(/SEARCH later USING COVERING INDEX execution_task_id/);
-    const [timeline] = captureStatements(f, () => f.history.listRuns(1, { limit: 20 }));
-    expect(plan(f, timeline!)).toMatch(/SEARCH e USING (COVERING )?INDEX execution_task_id/);
-    const [active] = captureStatements(f, () => f.executions.listActive());
-    expect(plan(f, active!)).toMatch(/USING INDEX execution_active/);
-    const [parked] = captureStatements(f, () => f.executions.listParked());
-    expect(plan(f, parked!)).toMatch(/USING INDEX execution_parked/);
+    const [needsYou] = captureStatements(f.store.connection, () => f.history.listTasks({ limit: 20, group: 'needs_you' }));
+    expect(plan(f.store.connection, needsYou!)).toMatch(/SEARCH e USING INDEX execution_parked/);
+    expect(plan(f.store.connection, needsYou!)).toMatch(/SEARCH later USING COVERING INDEX execution_task_id/);
+    const [timeline] = captureStatements(f.store.connection, () => f.history.listRuns(1, { limit: 20 }));
+    expect(plan(f.store.connection, timeline!)).toMatch(/SEARCH e USING (COVERING )?INDEX execution_task_id/);
+    const [active] = captureStatements(f.store.connection, () => f.executions.listActive());
+    expect(plan(f.store.connection, active!)).toMatch(/USING INDEX execution_active/);
+    const [parked] = captureStatements(f.store.connection, () => f.executions.listParked());
+    expect(plan(f.store.connection, parked!)).toMatch(/USING INDEX execution_parked/);
   });
 });

@@ -27,7 +27,7 @@ pnpm doctor
 pnpm dev
 ```
 
-Keep the terminal open, then visit <http://127.0.0.1:5173/>. The terminal should report that the API server is listening, and the page header should show **Server connected**. You can check the browser's API proxy at <http://127.0.0.1:5173/api/health>. Port 5173 must be free: the browser server reports an error instead of choosing another port. Stop the development servers with `Ctrl+C`.
+Keep the terminal open, then visit <http://127.0.0.1:5173/>. The terminal should report that the API server is listening, and Auto-Mate should open without a message that it is not responding. You can check the browser's API proxy at <http://127.0.0.1:5173/api/health>. Port 5173 must be free: the browser server reports an error instead of choosing another port. Stop the development servers with `Ctrl+C`.
 
 On first startup, Auto-Mate creates its SQLite database and local storage beneath `~/.automate/`. To use another writable location, set `AUTOMATE_HOME` before starting the app:
 
@@ -73,7 +73,7 @@ The quickest first task is the sample in setup. For a task of your own, continue
 
 For a text-only task, which can answer in words but cannot make a file:
 
-1. Open **New task** at <http://127.0.0.1:5173/>. On your first visit, read **Before your first task** and select **Got it**.
+1. Select **New task** on Home, or open <http://127.0.0.1:5173/new>. On your first visit, read **Before your first task** and select **Got it**.
 2. Enter up to 8,000 characters describing the result you want.
 3. Select **Start task**, or press Ctrl/Cmd+Enter.
 4. Follow the persisted conversation on the task page.

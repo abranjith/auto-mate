@@ -5,7 +5,7 @@ Save a result you accepted, then use its code with another monthly file. Auto-Ma
 
 ## What It Does
 
-A **saved task** owns a copy of the accepted run's code and tests, declared outputs, input shape, remembered decisions and answers, what the AI said it assumed, and the Python runtime on which that run was checked. It has numbered revisions. Saving an accepted repair adds the next revision; earlier revisions are kept unchanged, and the newest is used for new runs. **Saved tasks** lists the current revision, last run, and run count. The detail page shows expected files, required columns and types, outputs, remembered choices, runtime, revisions, code on request, and runs.
+A **saved task** owns a copy of the accepted run's code and tests, declared outputs, input shape, remembered decisions and answers, what the AI said it assumed, and the Python runtime on which that run was checked. It has numbered revisions. Saving an accepted repair adds the next revision; earlier revisions are kept unchanged, and the newest is used for new runs. **Saved tasks** lists the current revision, last run, and run count. The detail page shows expected files, required columns and types, outputs, remembered choices, runtime, revisions, code on request, runs, and your own estimate of the time by hand, if you gave one.
 
 On the source task's run page, the run that produced a saved revision has a **Saved as** marker in the run rail. The marker links to the saved task and names its revision when it is later than revision 1. A task started with **Run with another file** shows its saved-task name and revision before Run 1; a task started through **Repair with AI** shows that repair origin there. These origin labels describe the saved revision used to start the task. The rail shows the runs of the current task, with the reason for each later run; it does not merge runs from other tasks that used the same saved task. If the saved task has since been deleted, its origin remains as a label without a saved-task link.
 
@@ -19,11 +19,11 @@ For a fitting file, Auto-Mate checks the saved code again using synthetic rows s
 
 ## How to Use It
 
-1. Finish a run and accept its result. On its run page, choose **Save this task**, review **What will be kept** and any computer-clock warning, give it a name, then choose **Save task**.
-2. Open **Saved tasks**, select the task, and choose **Run with another file**. Fill every file slot with an analyzed CSV or Excel file. Choose an optional **as-of** date, or leave it at today. The fit check appears after all slots are filled.
+1. Finish a run and accept its result. On its run page, choose **Save this task**, review **What will be kept** and any computer-clock warning, and give it a name. If you like, answer **How long would this take by hand?** with a number of minutes or hours, such as `45` or `1.5`; [Home](home-page.md#what-the-numbers-count) adds it up for each rerun you accept. Then choose **Save task**.
+2. Choose **Run with another file** beside the task on **Home** or in **Saved tasks**. Fill every file slot with an analyzed CSV or Excel file. Choose an optional **as-of** date, or leave it at today. The fit check appears after all slots are filled.
 3. Read the fit check. If the file fits, choose **Start**. Review the code checks and intent, choose **Run it**, then review the outputs. Accepting the result completes the run. A warning deserves review even when starting is allowed.
 4. If a required column or worksheet is missing, choose the corresponding column or worksheet in the new file, or say that it is absent. Answer any new or conflicting decision and add a note if useful. Read **Instructions for the AI** and the new file's disclosure review before consenting to **Repair with AI**. The repair is a new generated run and passes through verification, approval, and result review.
-5. After accepting a repair, use **Save this task** on its run page to add the next revision. You may instead save that accepted run as a new saved task. The original revision remains available to inspect.
+5. After accepting a repair, use **Save this task** on its run page to add the next revision. You may instead save that accepted run as a new saved task. The question about time by hand appears only for a new saved task. The original revision remains available to inspect.
 
 For example, if a saved task used `Amount` and the new file has `Total`, choose `Total` for the missing column. Your choices are shown as fixed sentences, exactly as they will be sent, before you consent. Files are named by position, never by filename:
 

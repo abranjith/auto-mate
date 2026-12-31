@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SaveService } from '../../reuse/index';
 import type { VerificationHarness } from '../support/verification-harness';
 import { acceptedHarness, ambiguousDatesCsv, reuseServices, rows, stageSimilar } from '../support/reuse-harness';
+import { capturingLogger } from '../support/history-app';
 import { MAIN_PY } from '../support/generation-harness';
 
 const harnesses: VerificationHarness[] = [];
@@ -94,6 +95,30 @@ describe('SaveService.save: the saved revision', () => {
   });
 });
 
+describe('SaveService.save: the time by hand', () => {
+  it.each([[undefined, null], [1, 1], [6_000, 6_000]])('stores %s as %s', async (manualMinutes, stored) => {
+    const { h, s } = await setup();
+    const saved = s.save.save(h.execution.id, { name: 'Monthly', ...(manualMinutes === undefined ? {} : { manualMinutes }) });
+    expect(s.templates.getById(saved.template.id)!.manualMinutes).toBe(stored);
+  });
+
+  it.each([0, 6_001, 1.5, Number.NaN])('refuses %s in the repository too, and writes nothing', async (manualMinutes) => {
+    const { h, s } = await setup();
+    expect(() => s.save.save(h.execution.id, { manualMinutes })).toThrow(expect.objectContaining({ code: 'VALIDATION_ERROR' }));
+    expect(templateRows(h)).toEqual([0, 0, 0]);
+  });
+
+  it('logs whether there was an answer, never the answer', async () => {
+    const { h, s } = await setup();
+    const { logger, lines } = capturingLogger();
+    const save = new SaveService({ connection: s.connection, executions: h.repos.executions, tasks: h.repos.tasks, versions: h.repos.versions, approvals: h.repos.approvals, verifications: h.repos.verifications, profiles: h.repos.profiles, clarifications: h.repos.clarifications, events: h.repos.events, templates: s.templates, reuse: h.repos.reuse, inputs: h.inputs, logger });
+    save.save(h.execution.id, { manualMinutes: 5_417 });
+    const line = lines.find((text) => text.includes('task saved'))!;
+    expect(JSON.parse(line)).toMatchObject({ hasManualTime: true });
+    expect(lines.join('')).not.toContain('5417');
+  });
+});
+
 describe('SaveService.save: refusals write nothing', () => {
   it('refuses a run that was not accepted, naming its state in History words', async () => {
     const { h, s } = await setup();
@@ -146,7 +171,7 @@ describe('SaveService.save: refusals write nothing', () => {
 describe('a saved task is independent of its source task', () => {
   it('survives deleting the source task: provenance clears, everything else is unchanged', async () => {
     const { h, s } = await setup();
-    const saved = s.save.save(h.execution.id, { name: 'Monthly' });
+    const saved = s.save.save(h.execution.id, { name: 'Monthly', manualMinutes: 45 });
     expect(s.history.taskCounts(h.task.id).savedAs).toEqual(['Monthly']);
     const before = s.templates.getRevision(saved.revision.id)!;
     const files = s.templates.listFiles(saved.revision.id);
@@ -154,6 +179,7 @@ describe('a saved task is independent of its source task', () => {
     h.repos.tasks.deleteOwnedRows(h.task.id);
     expect(s.templates.getRevision(saved.revision.id)).toEqual({ ...before, sourceExecutionId: null });
     expect(s.templates.listFiles(saved.revision.id)).toEqual(files);
+    expect(s.templates.getById(saved.template.id)!.manualMinutes).toBe(45);
     const client = h.store.connection.client;
     const populated = (client.prepare("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name not in ('__drizzle_migrations', 'app_meta', 'conversation_event_kind', 'runtime_environment')").all() as { name: string }[])
       .map(({ name }) => name).filter((name) => rows(h, name) > 0);

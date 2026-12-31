@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — FEAT-119 Home page
+
+- **Auto-Mate opens on Home.** It lists what waits for you, saved tasks to run again, and recent results, at most three of each, and says when a task is running. See [Home](docs/features/home-page.md).
+- **New task moved to `/new`.** A bookmark of `/` now opens Home.
+- One sentence on Home counts the tasks you completed, the saved tasks you ran again, and the files made, from the tasks still on this computer.
+- Saving a task asks, optionally, how long it takes by hand. Home adds up your own estimates for the reruns you accepted, and says nothing about time without one.
+- New navigation: a bar at the top on a wide screen, and at the bottom on a phone.
+- The theme button is now **Settings → Appearance**, with **Match this computer**, **Light**, and **Dark**. The server is mentioned only when it has a problem, and the database version is under **Settings → Show technical details**.
+- One migration adds `manual_minutes` to saved tasks.
+
 ## Unreleased — FEAT-117 Results a person can judge
 
 - The approval screen asks **Run this on your file?** and answers three questions: what it will read, what it will make, and what was assumed. Each assumption says who made it: you, Auto-Mate, the AI, or an earlier run. Warnings are in plain words. Fingerprints and the runtime line are under **Show technical details**. An approval page left open during the update has to be reloaded.

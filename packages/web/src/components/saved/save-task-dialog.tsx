@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { SAVED_TASK_KEEPS } from '@automate/core';
+import { SAVED_TASK_KEEPS, toManualMinutes } from '@automate/core';
 import { getSavePreview, saveExecution } from '../../api/template-queries';
 import { ds } from '../../design-system/tokens';
+import { ManualTimeField, type ManualTimeAnswer } from './manual-time-field';
 
 /** Save a person-accepted run after showing its retained metadata. */
 export function SaveTaskDialog({ executionId }: { executionId: number }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [newTask, setNewTask] = useState(false);
+  const [byHand, setByHand] = useState<ManualTimeAnswer>({ text: '', unit: 'minutes' });
+  const [timeProblem, setTimeProblem] = useState<string>();
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -22,10 +25,13 @@ export function SaveTaskDialog({ executionId }: { executionId: number }) {
   const close = () => { setOpen(false); setError(undefined); trigger.current?.focus(); };
   const save = async () => {
     if (busy.current || !preview.data?.saveable) return;
+    const target = newTask ? null : preview.data.promoteTarget;
+    // The estimate belongs to a new saved task; a revision does not ask for it.
+    const time = target ? { ok: true as const, minutes: null } : toManualMinutes(byHand.text, byHand.unit);
+    if (!time.ok) { setTimeProblem(time.problem); document.getElementById('manual-time')?.focus(); return; }
     busy.current = true; setPending(true); setError(undefined);
     try {
-      const target = preview.data.promoteTarget;
-      const result = await saveExecution(executionId, { name: name.trim() || preview.data.defaultName, ...(target && !newTask ? { templateId: target.templateId } : {}) });
+      const result = await saveExecution(executionId, { name: name.trim() || preview.data.defaultName, ...(target ? { templateId: target.templateId } : {}), ...(time.minutes === null ? {} : { manualMinutes: time.minutes }) });
       await client.invalidateQueries({ queryKey: ['templates'] });
       await client.invalidateQueries({ queryKey: ['save-preview', executionId] });
       await navigate({ to: '/saved/$templateId', params: { templateId: String(result.template.id) } });
@@ -43,6 +49,7 @@ export function SaveTaskDialog({ executionId }: { executionId: number }) {
       <p className={ds.keepsNote}>{SAVED_TASK_KEEPS}</p>
       {preview.data.readsWallClock.length ? <p className={ds.statusDanger}>This code reads the computer clock at {preview.data.readsWallClock.map((item) => `${item.path}:${item.line}`).join(', ')}. Choosing an as-of date may not control that read.</p> : null}
       {preview.data.promoteTarget ? <label className={ds.checkboxRow}><input type="checkbox" checked={newTask} onChange={(event) => setNewTask(event.target.checked)} /> Save as a new saved task</label> : null}
+      {preview.data.promoteTarget && !newTask ? null : <ManualTimeField value={byHand} problem={timeProblem} onChange={(value) => { setByHand(value); setTimeProblem(undefined); }} />}
       {error ? <p role="alert" className={ds.statusDanger}>{error}</p> : null}
       <div className={ds.row}><button type="button" className={ds.btnMain} disabled={pending || !name.trim()} onClick={() => void save()}>{pending ? 'Saving…' : preview.data.promoteTarget && !newTask ? `Save as revision ${preview.data.promoteTarget.nextRevisionNumber} of '${preview.data.promoteTarget.name}'` : 'Save task'}</button><button type="button" className={ds.btnPlain} onClick={close}>Cancel</button></div>
     </div> : null}</div>;

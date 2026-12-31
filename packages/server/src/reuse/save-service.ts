@@ -58,7 +58,8 @@ export class SaveService {
     return { saveable: !!prepared, reason: execution.status !== 'completed' ? 'Only a run you accepted can be saved.' : already ? 'This run is already saved.' : isSavedCodeRun(reuse?.kind as 'run' | 'replay' | 'repair' | null) ? 'This run already used saved code.' : reason, alreadySaved: already ? { templateId: already.templateId, name: this.deps.templates.getById(already.templateId)?.name ?? '', revisionNumber: already.revisionNumber } : null, defaultName: task.name, promoteTarget: target ? { templateId: target.id, name: target.name, nextRevisionNumber: (this.deps.templates.getCurrentRevision(target.id)?.revisionNumber ?? 0) + 1 } : null, keeps: { inputs: contract?.inputs.map((input) => ({ label: input.label, format: input.format, sheets: input.tables.map((table) => table.selector.kind === 'only' ? '' : table.selector.name), requiredColumns: input.tables.flatMap((table) => table.columns.filter((column) => column.required).map((column) => column.name)) })) ?? [], ruleCount: contract?.rules.length ?? 0, noteCount: contract?.notes.length ?? 0 }, readsWallClock: prepared?.clock.map(({ path, line }) => ({ path, line })) ?? [] };
   }
 
-  save(executionId: number, request: { name?: string; templateId?: number }) {
+  save(executionId: number, request: { name?: string; templateId?: number; manualMinutes?: number }) {
+    if (request.templateId && request.manualMinutes !== undefined) throw new ValidationError('The time by hand belongs to the saved task, not to one of its revisions. Leave it out when you add a revision.');
     const execution = this.deps.executions.getById(executionId);
     if (!execution) throw new ExecutionNotFoundError(executionId);
     if (execution.status !== 'completed') throw ExecutionNotSaveableError.notAccepted(describeRunState({ status: execution.status as ExecutionStatus, errorCode: execution.errorCode }).label);
@@ -71,9 +72,9 @@ export class SaveService {
     if (!name || name.length > TEMPLATE_NAME_MAX_CHARS) throw new ValidationError(`The saved task name must have 1 to ${TEMPLATE_NAME_MAX_CHARS} characters.`);
     if (request.templateId && (reuse?.kind !== 'repair' || reuse.templateId !== request.templateId)) throw ExecutionNotSaveableError.notFromTemplate();
     const prepared = this.prepare(executionId);
-    const created = this.deps.connection.db.transaction((tx) => request.templateId ? { template: this.deps.templates.getById(request.templateId)!, revision: this.deps.templates.appendRevision(tx, request.templateId, { ...prepared.input, note: promotionNote(reuse?.mapping ?? null, execution.guidance, prepared.input.inputContract) }) } : this.deps.templates.createWithFirstRevision(tx, { name, description: task.description }, prepared.input));
+    const created = this.deps.connection.db.transaction((tx) => request.templateId ? { template: this.deps.templates.getById(request.templateId)!, revision: this.deps.templates.appendRevision(tx, request.templateId, { ...prepared.input, note: promotionNote(reuse?.mapping ?? null, execution.guidance, prepared.input.inputContract) }) } : this.deps.templates.createWithFirstRevision(tx, { name, description: task.description, manualMinutes: request.manualMinutes }, prepared.input));
     this.deps.events.append(executionId, { seq: this.deps.events.maxSeq(executionId) + 1, type: 'task_saved', templateId: created.template.id, name: created.template.name, revisionNumber: created.revision.revisionNumber, at: new Date().toISOString() });
-    this.deps.logger.info({ executionId, templateId: created.template.id, revisionNumber: created.revision.revisionNumber, fileCount: prepared.input.files.length, readsWallClock: prepared.input.readsWallClock }, 'task saved');
+    this.deps.logger.info({ executionId, templateId: created.template.id, revisionNumber: created.revision.revisionNumber, fileCount: prepared.input.files.length, readsWallClock: prepared.input.readsWallClock, hasManualTime: request.manualMinutes !== undefined }, 'task saved');
     return created;
   }
 

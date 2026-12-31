@@ -1,7 +1,7 @@
 // The whole app over a scripted server, for journeys across pages. Not a test file.
 import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
 import { vi } from 'vitest';
-import type { AgentConfig, PersonalSignInResponse, ProviderCatalogEntryResponse, ProviderReadiness, RuntimeStatusResponse, SetupEvent, SetupState } from '@automate/core';
+import type { AgentConfig, HomeSummary, PersonalSignInResponse, ProviderCatalogEntryResponse, ProviderReadiness, RuntimeStatusResponse, SetupEvent, SetupState } from '@automate/core';
 import { routeTree } from '../../routeTree.gen';
 import { ACME, BOLT, CONFIG, fakeApi, renderWithClient, setupState, signedIn, type Handler } from './fake-api';
 
@@ -13,11 +13,16 @@ export interface AppState {
   readiness: ProviderReadiness;
   setup: SetupState;
   runtime: RuntimeStatusResponse;
+  home: HomeSummary;
+}
+/** What Home shows. Without a patch, nothing was done yet. */
+export function homeSummary(patch: Partial<HomeSummary> = {}): HomeSummary {
+  return { needsYou: { items: [], hasMore: false }, runningCount: 0, recentResults: { items: [], hasMore: false }, savedTasks: { items: [], hasMore: false }, numbers: { tasksCompleted: 0, savedTaskReruns: 0, filesProduced: 0, handTime: null }, ...patch };
 }
 export const readyRuntime = (ready = true): RuntimeStatusResponse => ({ pinnedPythonVersion: '3.12.4', script: { ready, environment: null, reason: null }, verify: { ready, environment: null, reason: null }, capabilities: [] });
 /** A connected installation that has finished setup. */
 export function connectedState(patch: Partial<AppState> = {}): AppState {
-  return { config: CONFIG, providers: [signedIn(ACME), BOLT], personal: { found: false, providers: [] }, readiness: { status: 'ready', problem: null, checkedAt: null }, setup: setupState({ connect: true, what_is_sent: true, sample: true }, { finished: true, showOnOpen: false }), runtime: readyRuntime(), ...patch };
+  return { config: CONFIG, providers: [signedIn(ACME), BOLT], personal: { found: false, providers: [] }, readiness: { status: 'ready', problem: null, checkedAt: null }, setup: setupState({ connect: true, what_is_sent: true, sample: true }, { finished: true, showOnOpen: false }), runtime: readyRuntime(), home: homeSummary(), ...patch };
 }
 /** A new installation. */
 export function emptyState(patch: Partial<AppState> = {}): AppState {
@@ -38,7 +43,8 @@ export function renderApp(path: string, state: AppState, options: { readonly str
   const api = fakeApi({
     'GET /agent/config': () => state.config, 'GET /agent/providers': () => ({ providers: state.providers }),
     'GET /agent/personal-sign-in': () => state.personal, 'GET /agent/readiness': () => state.readiness,
-    'GET /agent/sign-ins/current': () => ({ signIn: null }), 'GET /setup': () => state.setup, 'GET /runtime': () => state.runtime,
+    'GET /agent/sign-ins/current': () => ({ signIn: null }), 'GET /setup': () => state.setup, 'GET /runtime': () => state.runtime, 'GET /home': () => state.home,
+    'GET /health': () => ({ status: 'ok', version: '1', uptimeSeconds: 1, dataRoot: 'data', database: { connected: true, schemaVersion: '7' } }),
     'POST /setup/events': (body) => { state.setup = apply(state.setup, (body as { event: SetupEvent }).event); return state.setup; },
     ...options.handlers,
   });

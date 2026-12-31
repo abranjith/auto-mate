@@ -2,7 +2,7 @@ import { findWallClockReads, shortDigest, type InputContract, type RuntimeDetail
 import type { TemplateRevisionRow, TemplateRow, TemplateRevisionFileRow } from '../db/repositories/template-repository';
 
 export function presentTemplate(row: TemplateRow) {
-  return { id: row.id, name: row.name, description: row.description, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
+  return { id: row.id, name: row.name, description: row.description, manualMinutes: row.manualMinutes, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
 }
 
 export function presentRevisionSummary(row: TemplateRevisionRow) {

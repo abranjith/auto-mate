@@ -145,7 +145,7 @@ Tests, following memory's mirrored `src/__tests__/` layout:
 
 ### TASK-001: Open the app on Home, with New task at its own address
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Move the current `NewTask` component from `routes/index.tsx` to `routes/new.tsx` (`createFileRoute('/new')`), unchanged.
   - `routes/index.tsx` renders `HomePage` from `components/home/home-page.tsx`: an `h1` **Home** and a prominent **New task** link to `/new`. It is a link styled as the primary action, not a button that navigates.
   - `app-nav.tsx`, following UX-003 and UX-004. It links only to pages that exist.
@@ -157,18 +157,18 @@ Tests, following memory's mirrored `src/__tests__/` layout:
   - Add the tokens `outline`, `accent-soft`, `danger-foreground`, and `warning` from `.spec-lite/DESIGN.md`, unless an earlier feature has. Give fields and buttons the `outline` border.
   - `history-list.tsx`: the empty state's **New task** link goes to `/new`. This and `app-nav.tsx` are the only links to `/` in `packages/web/src` today.
   - Regenerate routes with `pnpm --filter @automate/web generate:routes`. `routeTree.gen.ts` is git-ignored, so do not commit it.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Happy (`shell.test.tsx`): `/` shows the **Home** heading and no task box; `/new` shows **What would you like Auto-Mate to do?**; the top bar has all five links, and **More** opens the other two on a phone.
   - Edge: a healthy server shows no status and a failing one shows a message; the theme choice survives a reload, and **Match this computer** follows a change of the system setting.
   - Edge: at `/new` only **New task** is active in the navigation, and **Home** is not. Scope link queries to the navigation, because Home has a second **New task** link.
   - Edge (`history-list.test.tsx`): the empty History link points to `/new`. The router mock's `Link` drops `to` today, so make it render `to` as `href`.
   - Error: an unknown address still shows **Page not found**.
-- [ ] **Documentation Update**: Invoke **Document** update mode for application navigation and the home page (the page table in `docs/usage.md`, which also lacks a **Saved tasks** row, plus `docs/quickstart.md` and `docs/features/project-bootstrap.md`).
+- [x] **Documentation Update**: Invoke **Document** update mode for application navigation and the home page (the page table in `docs/usage.md`, which also lacks a **Saved tasks** row, plus `docs/quickstart.md` and `docs/features/project-bootstrap.md`).
 - **Verify**: run `pnpm dev`, open `http://127.0.0.1:5173/`, choose **New task**, and start a text-only task from `/new`. Reload `/new` directly and confirm it still loads.
 
 ### TASK-002: Show what needs the person, and what is running
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - `home-api.ts`: a closed `HomeSummarySchema` with `needsYou: { items: TaskHistoryItem[], hasMore }` (at most `HOME_SECTION_LIMIT`) and `runningCount`. Later tasks add their own fields. Reuse `TaskHistoryItemSchema`; do not copy it.
   - `HomeRepository.countRunning()` as described in §2. Wrap failures in `RepositoryError('Home could not be read.', cause)`, as `HistoryRepository.read` does.
   - `home-route.ts`: `GET /api/home` composes `history.listTasks({ group: 'needs_you', limit: HOME_SECTION_LIMIT })` with the repository reads. Reject any query parameter with `ValidationError`. All reads are synchronous in one turn, so the parts agree with each other. No origin guard, like every other GET.
@@ -176,7 +176,7 @@ Tests, following memory's mirrored `src/__tests__/` layout:
   - `useHomeSummary`: query key `['home']`, response checked against the schema, `refetchOnWindowFocus` and `refetchOnReconnect` on, and `refetchInterval` of `HISTORY_LIVE_REFRESH_MS` only while `runningCount > 0`.
   - `HomePage`: render the heading and **New task** at once, before and regardless of the summary. Reuse `NeedsYouStrip`, at most three rows. With `hasMore`, add **See all** to `/history` with `status: 'needs_you'`. With `runningCount > 0`, show "1 task is running now." or "N tasks are running now.", linked to `/history` with `status: 'running'`.
   - States: loading ("Loading…"); error ("Home could not be loaded.", the reference when there is one, and **Try again**); nothing waiting (the section is not shown, UX-045).
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Happy (server route): one task in each parked status is returned, newest first, and the body passes `HomeSummarySchema`; `runningCount` counts `pending`, `generating`, `verifying`, and `executing`, and not `waiting`.
   - Happy (web): each waiting item links to its own run, using `describeNeedsYou` wording.
   - Edge: four waiting tasks return three and `hasMore: true`; exactly three return `hasMore: false`; an empty database returns empty lists and zero.
@@ -184,64 +184,64 @@ Tests, following memory's mirrored `src/__tests__/` layout:
   - Edge (web): polling is on with one running task and off with none (test the interval function directly, with no real waiting); a hostile task name renders as text.
   - Error: `GET /api/home?x=1` returns 400 `VALIDATION_ERROR`; a closed database returns 500 `REPOSITORY_ERROR` with a correlation ID and no path or SQL; on failure the page still offers **New task**, and **Try again** refetches.
   - `api-hygiene.test.ts`: add `GET /api/home` to the expected routes.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the home page (new feature page and the `GET /api/home` reference).
+- [x] **Documentation Update**: Invoke **Document** update mode for the home page (new feature page and the `GET /api/home` reference).
 - **Verify**: `pnpm vitest run packages/server/src/__tests__/home-route.test.ts packages/web/src/__tests__/routes/home.test.tsx`. Then start a file task, return to Home, and watch the running line change to an **Approve the run** item within about five seconds, without a reload.
 - **Depends on**: TASK-001
 
 ### TASK-003: Show recent results
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - `HomeRepository.listRecentResults(limit)`: for each task, its `completed` execution with no later `completed` execution of the same task, ordered by `completed_at desc, id desc`, reading `limit + 1` rows. Runs of one task never overlap, so the highest ID is also the newest.
   - Add `recentResults: { items, hasMore }` to the summary. Each item has `taskId`, `taskName`, `executionId`, `completedAt`, `firstInputName` (nullable), and `inputCount`. The input name matters: every run of a saved task gets the saved task's name, so monthly reruns would otherwise look identical.
   - `recent-results.tsx`: the task name links to `/tasks/$taskId/runs/$executionId`; below it, the first input file ("and 2 more" when there are others) and `RelativeTime`.
   - **See all** links to `/history` with `status: 'done'`. Empty: the section is not shown (UX-045).
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Happy: three completed tasks come back newest completion first, with the right input names and counts.
   - Edge: an older run completed **after** a newer one is listed first (H4).
   - Edge: a task whose completed run was followed by a failed retry still appears, linked to the completed run; a task with two completed runs appears once, with the newer.
   - Edge: `awaiting_review`, `rejected`, `failed`, and `aborted` runs never appear; equal completion times are ordered by ID; four results give three and `hasMore: true`.
   - Edge (web): one and several inputs, no input, and a hostile filename rendered as text.
   - Error: a deleted task is absent from the next read.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the home page.
+- [x] **Documentation Update**: Invoke **Document** update mode for the home page.
 - **Verify**: `pnpm vitest run packages/server/src/__tests__/db/repositories/home-repository.test.ts packages/web/src/__tests__/components/home/home-sections.test.tsx`. Then accept a result and confirm it is first on Home and opens its outputs.
 - **Depends on**: TASK-002
 
 ### TASK-004: Offer saved tasks to run again
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - `HomeRepository.listSavedTasks(limit)`: `task_template` left-joined to `execution_reuse`, ordered by the latest reuse `created_at`, or the saved task's own `created_at` when never used, then ID descending. Read `limit + 1` rows.
   - Add `savedTasks: { items: [{ id, name, lastRunAt }], hasMore }` to the summary, with `lastRunAt` nullable. Never return code, contracts, or descriptions.
   - `saved-shortcuts.tsx`: the name links to `/saved/$templateId`, **Run with another file** links to `/saved/$templateId/run`, and the last run shows as `RelativeTime` or "never run". Give each run link an accessible name that includes the saved task's name, because the visible text repeats. **See all** links to `/saved`.
   - Empty: the section is not shown (UX-045). The save offer after an accepted run is where a person learns about saving (UX-041).
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Happy: an old saved task used today comes before one created yesterday and never used; both links go to the right addresses.
   - Edge: a never-used task has `lastRunAt: null`; four saved tasks give three and `hasMore: true`; a saved task with several runs appears once.
   - Edge: a saved task whose source task was deleted still appears.
   - Error: a deleted saved task is absent, although its runs remain.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the home page.
+- [x] **Documentation Update**: Invoke **Document** update mode for the home page.
 - **Verify**: the test files from TASK-003. Then, from Home, choose **Run with another file** and reach the file chooser for the right saved task.
 - **Depends on**: TASK-002
 
 ### TASK-005: Show the person's own numbers
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - `HomeRepository.getNumbers()` returns `tasksCompleted`, `savedTaskReruns`, and `filesProduced` exactly as defined in §2, in one read. Add `numbers` to the summary.
   - `home-numbers.tsx`: one small, muted sentence at the end of the page (UX-046): "12 tasks completed, 5 saved tasks run again, 21 files made. Counted from the tasks still on this computer." Use the singular for 1.
   - With no completed task, show nothing. Once there is one, a zero for another figure is shown as 0.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Happy: a database with known runs gives exact values for all three.
   - Edge: a saved-task run followed by a replay, both completed, counts as one rerun and one task.
   - Edge: a rejected repair followed by a completed feedback retry **without** a reuse row counts as one rerun.
   - Edge: a rerun still counts after its saved task is deleted; files of a rejected or `awaiting_review` run do not count; undeclared files of a completed run do.
   - Edge (web): zero completed tasks shows no numbers; one completed task with no files shows 0 files; 1 uses the singular.
   - Error: after deleting a task through `TaskDeletionService`, all three numbers fall accordingly.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the home page, including what each number counts.
+- [x] **Documentation Update**: Invoke **Document** update mode for the home page, including what each number counts.
 - **Verify**: the test files from TASK-003. Then compare the page with a hand count from History on a small data folder.
 - **Depends on**: TASK-002
 
 ### TASK-006: Ask once how long the task takes by hand
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Add `manualMinutes: integer('manual_minutes')` to `taskTemplate` and run `pnpm db:generate`. Check that the migration is the single `ALTER TABLE` in §2 and rebuilds nothing.
   - `manual-time.ts`, with JSDoc:
     - `toManualMinutes(text, unit: 'minutes' | 'hours')` returns `{ ok: true, minutes: number | null }` or `{ ok: false, problem }`. Blank gives `null`. Accept a decimal point or a decimal comma, round to whole minutes, and refuse anything outside 1 to `MANUAL_MINUTES_MAX` (100 hours), with one plain sentence.
@@ -250,7 +250,7 @@ Tests, following memory's mirrored `src/__tests__/` layout:
   - `SaveTaskDialog`: when the save creates a **new** saved task, show "How long would this take by hand?", marked optional, with an amount and a choice of minutes or hours, and the hint "Leave it blank to skip. Home uses it to show how much work you didn't do by hand." Hide it when saving a revision, and show it if **Save as a new saved task** is ticked. Use a text field with a decimal keyboard: a number field reports an unreadable entry as blank, which would look like a skip. A bad value shows the problem next to the field and sends nothing. Leave the existing `busy` ref guard in place.
   - Return `manualMinutes` (nullable) in `TemplateSchema` through `presentTemplate`. When set, the saved-task page shows "By hand: 2 hours 30 minutes (your estimate)", so the person can see where Home's figure comes from.
   - The `task saved` log line gains `hasManualTime` (true or false), never the value.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Happy: "1.5" hours becomes 90 and is stored; the detail route returns it; the saved-task page shows it.
   - Edge: a blank answer saves with NULL and omits the field from the request; "1,5" hours is 90; 1 minute and 100 hours are accepted; "0.2" minutes, 0, negatives, 101 hours, and "soon" are refused.
   - Edge: saving a revision shows no question; ticking **Save as a new saved task** shows it, and unticking it means a typed value is not sent; `user.dblClick` still sends one request.
@@ -258,36 +258,36 @@ Tests, following memory's mirrored `src/__tests__/` layout:
   - Error: `manualMinutes` of 0, 6,001, or 1.5 over HTTP returns 400 and stores nothing; `manualMinutes` together with `templateId` returns 400 and adds no revision.
   - Migration (`migration-manual-time.test.ts`): migrate to the state before this folder, add a saved task with a revision, a file, and a reuse row, then migrate fully. Every row survives, `manual_minutes` is NULL, `pragma foreign_key_check` is empty, and the SQL contains no `DROP TABLE`.
   - Logging: the captured log has `hasManualTime` and not the value.
-- [ ] **Documentation Update**: Invoke **Document** update mode for saved tasks (`docs/features/save-and-rerun.md` and the save steps in `docs/usage.md`).
+- [x] **Documentation Update**: Invoke **Document** update mode for saved tasks (`docs/features/save-and-rerun.md` and the save steps in `docs/usage.md`).
 - **Verify**: `pnpm vitest run packages/core/src/__tests__/reuse/manual-time.test.ts packages/server/src/__tests__/migration-manual-time.test.ts packages/server/src/__tests__/reuse/save-service.test.ts packages/server/src/__tests__/template-route.test.ts packages/web/src/__tests__/components/saved/save-task.test.tsx`. Then save one accepted run with an answer and another without.
 
 ### TASK-007: Show time saved, from the person's own estimates only
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - `getNumbers()` also returns `handTime`, as defined in §2.
   - `home-numbers.tsx`: when `handTime` is not null, add to the sentence, before "Counted from": "About 6 hours saved, from your own estimates." When `handTime.reruns` is lower than `savedTaskReruns`, end it with "from your own estimates for 4 of the 5." When it is null, show nothing about time: no zero, no guess, and no prompt to fill it in.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Happy: two completed reruns of a 90-minute saved task give 180 minutes over 2 reruns, shown as "3 hours".
   - Edge: a rerun plus its replay counts the estimate once; one saved task with an estimate and one without sums only the first and says how many runs it covers; the accepted source run adds nothing.
   - Edge: failed, rejected, and unreviewed reruns add nothing; `handTime` is null when no rerun has an estimate, and the page then contains no time wording.
   - Error: deleting the saved task removes its time but keeps the rerun count.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the home page: how the time is calculated, that Auto-Mate's own time is not subtracted, and that deleting tasks lowers it.
+- [x] **Documentation Update**: Invoke **Document** update mode for the home page: how the time is calculated, that Auto-Mate's own time is not subtracted, and that deleting tasks lowers it.
 - **Verify**: `pnpm vitest run packages/server/src/__tests__/db/repositories/home-repository.test.ts packages/web/src/__tests__/components/home/home-sections.test.tsx`. Then rerun a saved task that has an estimate, accept it, and confirm the figure grows by exactly that estimate.
 - **Depends on**: TASK-005, TASK-006
 
 ### TASK-008: Make the whole page right for first use, after deletions, and on a phone
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - First use: when nothing is waiting or running and there are no results or saved tasks, replace everything below the title with one panel (UX-047), headed "What can Auto-Mate do for you?": "Describe what you want done with a spreadsheet, and Auto-Mate will do it with you. Your results will show up here." Its **New task** is the page's only filled button; the one beside the title is not shown.
   - After a deletion: `useDeleteTask` and `DeleteSavedTask` remove the `['home']` query from the cache, so a deleted name never flashes up from an old copy. Other changes need nothing, because the query refetches whenever Home opens.
   - Phone width: sections stack in one column, long names wrap, and nothing scrolls sideways at 320 px. Add any new styles as tokens in `tokens.ts`.
   - Accessibility: one `h1`, an `h2` for each section, lists as lists, and visible focus on every link.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Happy (`home-e2e.test.ts`): using `acceptedHarness`, `reuseServices`, and `runSavedToCompletion` with the home route mounted, save with an estimate, rerun on a second file, and accept it. `GET /api/home` returns the exact results, saved task, three numbers, and hand time, and the fake provider opened no session for the rerun or the read.
   - Edge: an all-empty summary shows only the welcome and **New task**; a single waiting item shows **Needs you** instead, and no empty section.
   - Edge: a 120-character name with no spaces has the wrapping token.
   - Error: after a task or saved-task deletion, the `['home']` cache entry is gone; if the deletion fails, it stays.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the home page and `packages/web/README.md`; add the changelog entry.
+- [x] **Documentation Update**: Invoke **Document** update mode for the home page and `packages/web/README.md`; add the changelog entry.
 - **Verify**: `pnpm lint`, `pnpm typecheck`, and `pnpm vitest run packages/server/src/__tests__/home-e2e.test.ts packages/web`. Then click through in a real browser, in both themes and at 360 px and desktop widths: empty data folder → welcome → **New task** → approve → Home shows it under **Needs you** → accept → Home lists the result → save it with a by-hand time → Home → **Run with another file** → accept → the numbers and time change → delete the task → it is gone and the numbers fall. No E2E browser test is added, because this feature completes none of the plan's Key Journeys.
 - **Depends on**: TASK-002 to TASK-007
 
@@ -307,13 +307,13 @@ Tests, following memory's mirrored `src/__tests__/` layout:
 
 ## 8. State Tracking
 
-- [ ] TASK-001: Open the app on Home, with New task at its own address
-- [ ] TASK-002: Show what needs the person, and what is running
-- [ ] TASK-003: Show recent results
-- [ ] TASK-004: Offer saved tasks to run again
-- [ ] TASK-005: Show the person's own numbers
-- [ ] TASK-006: Ask once how long the task takes by hand
-- [ ] TASK-007: Show time saved, from the person's own estimates only
-- [ ] TASK-008: Make the whole page right for first use, after deletions, and on a phone
+- [x] TASK-001: Open the app on Home, with New task at its own address
+- [x] TASK-002: Show what needs the person, and what is running
+- [x] TASK-003: Show recent results
+- [x] TASK-004: Offer saved tasks to run again
+- [x] TASK-005: Show the person's own numbers
+- [x] TASK-006: Ask once how long the task takes by hand
+- [x] TASK-007: Show time saved, from the person's own estimates only
+- [x] TASK-008: Make the whole page right for first use, after deletions, and on a phone
 
 Legend: [ ] Not started | [/] In progress | [x] Completed

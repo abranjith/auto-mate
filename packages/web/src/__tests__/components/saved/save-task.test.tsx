@@ -36,6 +36,44 @@ describe('SaveTaskDialog', () => {
     expect(screen.getByRole('button', { name: 'Save task' })).toBeTruthy();
   });
 
+  const question = () => screen.queryByLabelText<HTMLInputElement>(/How long would this take by hand/);
+  const open = async (user: ReturnType<typeof userEvent.setup>) => { mount(); await user.click(await screen.findByRole('button', { name: 'Save this task' })); };
+
+  it('sends the time by hand in whole minutes, once on a double click', async () => {
+    const user = userEvent.setup(); await open(user);
+    await user.type(question()!, '1,5');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Minutes or hours' }), 'hours');
+    await user.dblClick(screen.getByRole('button', { name: 'Save task' }));
+    await waitFor(() => expect(mock.save).toHaveBeenCalledWith(4, { name: 'Sales totals', manualMinutes: 90 }));
+    expect(mock.save).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['soon', '0', '6001', '-5'])('explains %s beside the field, sends nothing, and goes on once it is corrected', async (text) => {
+    const user = userEvent.setup(); await open(user);
+    await user.type(question()!, text);
+    await user.click(screen.getByRole('button', { name: 'Save task' }));
+    const problem = screen.getByRole('alert');
+    expect(question()!.getAttribute('aria-describedby')).toContain(problem.id);
+    expect(document.activeElement).toBe(question());
+    expect(mock.save).not.toHaveBeenCalled();
+    await user.clear(question()!);
+    expect(screen.queryByRole('alert')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Save task' }));
+    await waitFor(() => expect(mock.save).toHaveBeenCalledWith(4, { name: 'Sales totals' }));
+  });
+
+  it('asks only for a new saved task, and drops a typed value when a revision is saved after all', async () => {
+    mock.preview.mockResolvedValue({ ...preview, promoteTarget: { templateId: 3, name: 'Quarterly totals', nextRevisionNumber: 2 } });
+    const user = userEvent.setup(); await open(user);
+    expect(question()).toBeNull();
+    await user.click(screen.getByLabelText('Save as a new saved task'));
+    await user.type(question()!, 'soon');
+    await user.click(screen.getByLabelText('Save as a new saved task'));
+    expect(question()).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Save as revision 2/ }));
+    await waitFor(() => expect(mock.save).toHaveBeenCalledWith(4, { name: 'Sales totals', templateId: 3 }));
+  });
+
   it('links an already saved run without offering another save', async () => {
     mock.preview.mockResolvedValue({ ...preview, saveable: false, alreadySaved: { templateId: 3, name: 'Quarterly totals', revisionNumber: 2 } });
     mount();

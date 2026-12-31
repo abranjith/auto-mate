@@ -1,5 +1,5 @@
 import { count, desc, eq, inArray, lt, max, sql } from 'drizzle-orm';
-import { AutoMateError, RepositoryError, TemplateNotFoundError, canonicalStringify, contractDigest, sha256Hex, computeVersionDigest, validateCodePath, type InputContract, type CodeFileRole, type DeclaredInput, type DeclaredOutput, RevisionIntegrityError } from '@automate/core';
+import { AutoMateError, RepositoryError, TemplateNotFoundError, canonicalStringify, contractDigest, sha256Hex, computeVersionDigest, validateCodePath, type InputContract, type CodeFileRole, type DeclaredInput, type DeclaredOutput, RevisionIntegrityError, ValidationError, MANUAL_MINUTES_MAX, isManualMinutes } from '@automate/core';
 import type { DatabaseConnection } from '../client';
 import { execution, executionReuse, taskTemplate, templateRevision, templateRevisionFile } from '../schema';
 
@@ -26,9 +26,12 @@ function written<T>(message: string, action: () => T): T {
 export class TemplateRepository {
   constructor(private readonly connection: DatabaseConnection) {}
 
-  createWithFirstRevision(tx: Tx, template: { name: string; description: string }, input: RevisionInput): { template: TemplateRow; revision: TemplateRevisionRow } {
+  /** Create a saved task and its first revision. `manualMinutes` is the person's own by-hand time, omitted when they skipped it. */
+  createWithFirstRevision(tx: Tx, template: { name: string; description: string; manualMinutes?: number | undefined }, input: RevisionInput): { template: TemplateRow; revision: TemplateRevisionRow } {
+    const manualMinutes = template.manualMinutes ?? null;
+    if (manualMinutes !== null && !isManualMinutes(manualMinutes)) throw new ValidationError(`The time by hand must be a whole number of minutes from 1 to ${MANUAL_MINUTES_MAX}.`);
     return written('The saved task could not be created.', () => {
-      const created = tx.insert(taskTemplate).values({ name: template.name, description: template.description }).returning().get();
+      const created = tx.insert(taskTemplate).values({ name: template.name, description: template.description, manualMinutes }).returning().get();
       return { template: created, revision: this.insertRevision(tx, created.id, 1, input) };
     });
   }

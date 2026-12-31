@@ -1,0 +1,1 @@
+ALTER TABLE `task_template` ADD `manual_minutes` integer;

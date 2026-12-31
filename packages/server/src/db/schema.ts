@@ -111,6 +111,8 @@ export const taskTemplate = sqliteTable('task_template', {
   description: text('description').notNull(),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
   updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
+  /** The person's own by-hand time (FEAT-119); NULL when skipped. No CHECK: adding one rebuilds this parent table, so the request schema and the repository enforce the range. */
+  manualMinutes: integer('manual_minutes'),
 }, (table) => [
   check('task_template_name_check', sql`length(trim(${table.name})) between 1 and 120`),
   check('task_template_description_check', sql`length(trim(${table.description})) > 0`),

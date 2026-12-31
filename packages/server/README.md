@@ -16,6 +16,8 @@ Use `pnpm --filter @automate/server test` and `pnpm --filter @automate/server ty
 
 ## Execution history and retention
 
+`HomeRepository` counts and lists what Home shows, from existing rows on every read, and `GET /api/home` returns it with the `needs_you` page of `HistoryRepository` (FEAT-119). It logs counts, never a name or an estimate.
+
 `HistoryRepository` reads one latest run per task, pages task lists and run timelines by execution id, and builds small run-record summaries without selecting raw provider logs, transcript payloads, code, or script output. `GET /api/tasks`, `GET /api/tasks/:taskId/runs`, and `GET /api/executions/:id/record` expose these read models; `GET /api/tasks/:taskId` adds `counts` and retains its older unpaginated `executions` array. `DELETE /api/tasks/:taskId` is Origin/Host-guarded. All `/api` responses have `X-Content-Type-Options: nosniff`, and no CORS allow header is set.
 
 `TaskDeletionService` refuses an open run, removes task-owned rows in a transaction, then removes the upload, artifact, run, script, and raw agent-session trees. A directory blocked by an open file is counted in `filesPendingRemoval`; the startup retention sweep retries orphan directories and expires unattached disclosure consents alongside staged uploads. Nothing attached to a task is purged by age. Browser same-origin policy protects reads from other web pages, not from programs or accounts on the computer. See [Execution History](../../docs/features/execution-history.md).

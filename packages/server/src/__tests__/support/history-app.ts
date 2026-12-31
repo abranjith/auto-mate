@@ -1,6 +1,6 @@
 // Shared FEAT-110 test support: the whole route surface — conversation,
-// ingestion, disclosure, generation, verification, runtime, artifacts, and
-// history — over a verification harness on a loopback port. Not a test file.
+// ingestion, disclosure, generation, verification, runtime, artifacts,
+// history, home, and saved tasks — over a verification harness on a loopback port. Not a test file.
 import type { Server } from 'node:http';
 import type { Express } from 'express';
 import pino, { type Logger } from 'pino';
@@ -14,10 +14,12 @@ import { getArtifactConfig, type ServerConfig } from '../../config/env';
 import { ArtifactService } from '../../artifacts/artifact-service';
 import type { RuntimeProvisioner } from '../../execution/runtime-provisioner';
 import { HistoryRepository } from '../../db/repositories/history-repository';
+import { HomeRepository } from '../../db/repositories/home-repository';
 import { TaskDeletionService } from '../../history/task-deletion-service';
 import { UploadFileStore } from '../../ingestion/upload-file-store';
 import { ProfileService } from '../../ingestion/profile-service';
 import { UploadService } from '../../ingestion/upload-service';
+import { reuseServices } from './reuse-harness';
 import { createVerificationHarness, type VerificationHarness, type VerificationHarnessOptions } from './verification-harness';
 
 /** A debug-level logger whose every line is kept, for "never logged" assertions. */
@@ -60,6 +62,7 @@ export async function startFullApp(options: FullAppOptions = {}) {
     connection.saved.add('acme');
     agent.configStore.save({ ...DEFAULT_AGENT_CONFIG, provider: 'acme', model: 'acme-small' });
   }
+  const { templates, save, compatibility, runs, repairs } = reuseServices(h);
   const setup = new SetupService({ meta: new AppMetaRepository(h.store.connection), configStore: agent.configStore, connection, tasks: h.repos.tasks, executions: h.repos.executions, logger });
   setupRef.current = setup;
   const app = createApp({
@@ -74,6 +77,8 @@ export async function startFullApp(options: FullAppOptions = {}) {
     runtime: { provisioner, platform: 'linux' },
     artifacts: { artifacts, root: h.store.root, maxTablePageRows: artifactConfig.maxTablePageRows },
     history: { history, tasks: h.repos.tasks, deletion, config },
+    home: { history, home: new HomeRepository(h.store.connection) },
+    templates: { templates, reuse: h.repos.reuse, history, executions: h.repos.executions, save, compatibility, runs, repairs },
     ...(options.configureRoutes ? { configureRoutes: options.configureRoutes } : {}),
   });
   const server: Server = app.listen(0, '127.0.0.1');

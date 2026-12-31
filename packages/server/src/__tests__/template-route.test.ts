@@ -58,6 +58,20 @@ describe('saved-task routes', () => {
     expect(await again.json()).toMatchObject({ error: { code: 'EXECUTION_ALREADY_SAVED' } });
   });
 
+  it('stores and returns the time by hand, and refuses one that is out of range or sent with a revision', async () => {
+    const { h, http } = await setup();
+    const url = `/executions/${h.execution.id}/save`;
+    for (const manualMinutes of [0, 6_001, 1.5, -5, '90']) expect((await http.send('POST', url, { manualMinutes })).status, String(manualMinutes)).toBe(400);
+    const combined = await http.send('POST', url, { templateId: 1, manualMinutes: 90 });
+    expect(combined.status).toBe(400);
+    expect(await combined.json()).toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
+    expect([rows(h, 'task_template'), rows(h, 'template_revision')]).toEqual([0, 0]);
+    const saved = await (await http.send('POST', url, { name: 'Monthly', manualMinutes: 90 })).json() as { template: { id: number } };
+    const detail = await http.get(`/templates/${saved.template.id}`);
+    expect(Value.Check(TemplateDetailResponseSchema, detail.body)).toBe(true);
+    expect(detail.body).toMatchObject({ template: { manualMinutes: 90 } });
+  });
+
   it('answers an incompatible file with a 200 report, and refuses to start it with 409', async () => {
     const { h, s, http } = await setup();
     const template = s.save.save(h.execution.id, { name: 'Monthly' });

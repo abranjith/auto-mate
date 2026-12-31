@@ -8,3 +8,4 @@ export * from './rules';
 export * from './compatibility';
 export * from './mapping';
 export * from './wording';
+export * from './manual-time';

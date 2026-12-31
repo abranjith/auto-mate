@@ -668,7 +668,7 @@ A saved task. It outlives the task it came from.
 | `description` | TEXT | NOT NULL | — | The original request. Never edited, because repairs send it to the AI |
 | `created_at` | INTEGER | NOT NULL | `unixepoch()` | Record creation time |
 | `updated_at` | INTEGER | NOT NULL | `unixepoch()` | Last change |
-| `manual_minutes` | INTEGER | — | — | *(planned: FEAT-119)* The person's own answer for how long it takes by hand, 1 to 6,000. NULL means skipped |
+| `manual_minutes` | INTEGER | — | — | The person's own answer (FEAT-119) for how long it takes by hand, 1 to 6,000. NULL means skipped |
 | `edited_description` | TEXT | — | — | *(planned: FEAT-121)* The person's own wording for display; NULL shows the original |
 
 Checks:
@@ -1054,7 +1054,7 @@ The application is not public, so **existing data does not have to be preserved*
 |---|---|---|
 | FEAT-118 (built) | `blocked` and `safeguard` | `20261231023051_safeguards` rebuilds `generation_attempt` and `verification_check` |
 | FEAT-117 | `result_evidence`; `assumptions` on two tables | Adds only, plus trigger `template_revision_assumptions_immutable` |
-| FEAT-119 | `manual_minutes` | Adds only |
+| FEAT-119 (built) | `manual_minutes` | `20261231195714_manual_time` adds only |
 | FEAT-120 | `favorite` | Adds only |
 | FEAT-121 | Five columns on four tables | Adds only, plus trigger `template_revision_settings_immutable` |
 | FEAT-125 | Five tables, two event kinds | Adds only, plus two triggers on `mini_app_version` |

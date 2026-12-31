@@ -1,13 +1,15 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Link, createFileRoute } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import type { AgentConfig, AgentConfigResponse, AgentConfigUpdate, ProviderCatalogEntryResponse } from '@automate/core';
+import type { AgentConfigResponse, AgentConfigUpdate, ProviderCatalogEntryResponse } from '@automate/core';
 import { messageFor, useAgentConfig, useProviderCatalog, useTestConnection, useUpdateAgentConfig } from '../api/agent-queries';
+import { useHealth } from '../api/health-query';
 import { refreshConnection, useReadiness } from '../api/connection-queries';
 import { ConnectionState, ConnectionTestResult } from '../components/settings/connection-test';
 import { ModelSelector } from '../components/settings/model-selector';
 import { SignInSource } from '../components/settings/sign-in-source';
 import { SignInForm } from '../components/setup/sign-in-form';
+import { ThemeChoice } from '../components/theme-choice';
 import { TechnicalDetails } from '../components/shared/technical-details';
 import { selectionNames } from '../components/shared/service-names';
 import { ds } from '../design-system/tokens';
@@ -33,10 +35,10 @@ function ChangePanel({ open, config, providers, saving, errorMessage, onSave, on
 }
 
 /** The exact names behind the words on this page. Never a key. */
-function technicalText(config: AgentConfig, providers: readonly ProviderCatalogEntryResponse[]): string {
-  const lines = [`Service: ${config.provider}`, `Model: ${config.model}`, `Sign-in: ${config.auth.mode}`];
+function technicalText(config: AgentConfigResponse, providers: readonly ProviderCatalogEntryResponse[], schemaVersion: string | undefined): string {
+  const connection = config === null ? [] : [`Service: ${config.provider}`, `Model: ${config.model}`, `Sign-in: ${config.auth.mode}`];
   const variables = providers.flatMap(({ label, credentialSource, credentialLabel }) => (credentialSource === 'environment' && credentialLabel ? [`${label}: ${credentialLabel}`] : []));
-  return [...lines, ...(variables.length > 0 ? ['Set up on this computer:', ...variables] : [])].join('\n');
+  return [...connection, ...(config && variables.length > 0 ? ['Set up on this computer:', ...variables] : []), `Database version: ${schemaVersion ?? 'not known'}`].join('\n');
 }
 
 /** The connection: its state, a test, and what can be changed about it. */
@@ -69,6 +71,7 @@ function AiService({ config, providers, listFailed }: { readonly config: AgentCo
 function Settings() {
   const config = useAgentConfig();
   const catalog = useProviderCatalog();
+  const health = useHealth();
   if (config.isPending || catalog.isPending) return <section className={ds.narrowPage}><h1 className={ds.pageTitle}>Settings</h1><p className={ds.smallMuted}>Loading your settings…</p></section>;
   if (config.isError) return <section className={ds.narrowPage}><h1 className={ds.pageTitle}>Settings</h1><p className={ds.dangerText} role="alert">{messageFor(config.error)}</p></section>;
   const providers = catalog.data?.providers ?? [];
@@ -78,13 +81,17 @@ function Settings() {
   return <div className={ds.narrowPage}>
     <h1 className={ds.pageTitle}>Settings</h1>
     <AiService config={config.data} providers={providers} listFailed={listFailed} />
+    <section className={ds.section} aria-labelledby="appearance">
+      <h2 id="appearance" className={ds.panelTitle}>Appearance</h2>
+      <ThemeChoice />
+    </section>
     <div className={ds.section}>
       <details>
         <summary className={ds.foldSummary}>What runs on your computer</summary>
         <div className={ds.foldBody}><UnrestrictedRunNotice /><RuntimePanel /></div>
       </details>
       <p><Link className={ds.linkButton} to="/setup">Open setup again</Link></p>
-      {config.data ? <TechnicalDetails text={technicalText(config.data, providers)} /> : null}
+      <TechnicalDetails text={technicalText(config.data, providers, health.data?.database.schemaVersion)} />
     </div>
   </div>;
 }

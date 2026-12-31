@@ -16,6 +16,7 @@ import { ConversationEventRepository } from './db/repositories/conversation-even
 import { ExecutionRepository } from './db/repositories/execution-repository';
 import { TaskRepository } from './db/repositories/task-repository';
 import { HistoryRepository } from './db/repositories/history-repository';
+import { HomeRepository } from './db/repositories/home-repository';
 import { RetentionSweeper, TaskDeletionService } from './history/index';
 import { TaskSessionRegistry } from './conversation/index';
 import { attachExecutionSocket } from './ws/index';
@@ -208,6 +209,7 @@ async function start(): Promise<void> {
       runtime: { provisioner },
       artifacts: { artifacts: artifactService, root: paths.root, maxTablePageRows: artifactConfig.maxTablePageRows },
       history: { history, tasks, deletion, config },
+      home: { history, home: new HomeRepository(connection) },
       templates: { templates, reuse, history, executions, save, compatibility, runs, repairs },
     });
     const server = app.listen(config.port, config.host, () =>

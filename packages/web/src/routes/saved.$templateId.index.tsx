@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { describeColumnType, selectorLabel } from '@automate/core';
+import { describeColumnType, describeManualTime, selectorLabel } from '@automate/core';
 import { deleteTemplate, getTemplateRevision, useTemplate, useTemplateRuns } from '../api/template-queries';
 import { HistoryItem } from '../components/history/history-item';
 import { CodeFileView } from '../components/generation/code-file-view';
@@ -34,6 +34,7 @@ function DeleteSavedTask({ id, name, revisions }: { id: number; name: string; re
   const remove = async () => { setPending(true); setError(undefined); try {
     await deleteTemplate(id); await client.invalidateQueries({ queryKey: ['templates'] });
     client.removeQueries({ queryKey: ['template', id] });
+    client.removeQueries({ queryKey: ['home'] });
     await navigate({ to: '/saved' });
   } catch (cause) { setError(cause instanceof Error ? cause.message : 'The saved task could not be deleted.'); } finally { setPending(false); } };
   return <><button ref={trigger} type="button" className={ds.btnDanger} onClick={() => { setOpen(true); queueMicrotask(() => confirm.current?.focus()); }}>Delete saved task</button>
@@ -47,7 +48,7 @@ function SavedTaskDetail() {
   if (query.isPending) return <p className={ds.statusMuted}>Loading saved task…</p>;
   if (query.isError || !query.data) return <p className={ds.statusDanger}>This saved task is no longer here.</p>;
   const { template, currentRevision: revision, revisions } = query.data;
-  return <main className={ds.cardStack}><section className={ds.card}><h1 className={ds.title}>{template.name}</h1><p className={ds.historyPrompt}>{template.description}</p><p className={ds.hint}>Revision {revision.number} · {revision.contentDigestShort}</p><Link to="/saved/$templateId/run" params={{ templateId }} className={ds.historyLink}>Run with another file</Link></section>
+  return <main className={ds.cardStack}><section className={ds.card}><h1 className={ds.title}>{template.name}</h1><p className={ds.historyPrompt}>{template.description}</p><p className={ds.hint}>Revision {revision.number} · {revision.contentDigestShort}</p>{template.manualMinutes === null ? null : <p className={ds.hint}>By hand: {describeManualTime(template.manualMinutes)} (your estimate)</p>}<Link to="/saved/$templateId/run" params={{ templateId }} className={ds.historyLink}>Run with another file</Link></section>
     <section className={ds.card}><h2 className={ds.sectionTitle}>What it expects</h2>{revision.inputs.map((input) => <div key={input.position}><h3>File {input.position + 1}: {input.label} ({input.format === 'xlsx' ? 'Excel workbook' : 'CSV'})</h3>{input.tables.map((table, index) => <div key={index}><p>{selectorLabel(table.selector)}</p><div className={ds.tableScroll} role="region" aria-label={`Columns needed in ${input.label}${input.tables.length > 1 ? `, table ${index + 1}` : ''}`} tabIndex={0}><table className={ds.contractTable}><thead><tr><th>Required column</th><th>Type</th></tr></thead><tbody>{table.columns.filter((column) => column.required).map((column) => <tr key={column.position}><td>{column.name}</td><td>{describeColumnType(column.declaredType ?? column.sourceType)}</td></tr>)}</tbody></table></div></div>)}</div>)}</section>
     <section className={ds.card}><h2 className={ds.sectionTitle}>What it produces</h2><ul className={ds.noteList}>{revision.declaredOutputs.map((output) => <li key={output.filename}>{output.title} — {output.filename} ({output.type})</li>)}</ul></section>
     <section className={ds.card}><h2 className={ds.sectionTitle}>Choices it remembers</h2><ul className={ds.ruleList}>{revision.rules.map((rule, index) => <li key={index}>{rule.question}: {rule.answer}</li>)}{revision.notes.map((note, index) => <li key={`note-${index}`}>{note.question}: {note.answer}</li>)}</ul>{!revision.rules.length && !revision.notes.length ? <p>No remembered choices.</p> : null}</section>

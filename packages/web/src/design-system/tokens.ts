@@ -5,8 +5,8 @@ export const ds = {
   btnPrimary:
     'min-h-11 rounded-lg bg-[var(--accent)] px-4 py-2 font-medium text-[var(--accent-foreground)] hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-50 disabled:cursor-not-allowed',
   btnGhost:
-    'inline-block rounded-lg border border-[var(--border)] px-4 py-2 text-[var(--text)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-50 disabled:cursor-not-allowed',
-  btnDanger: 'rounded-lg bg-[var(--danger)] px-4 py-2 font-medium text-white hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--danger)] disabled:opacity-50',
+    'inline-block rounded-lg border border-[var(--outline)] px-4 py-2 text-[var(--text)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-50 disabled:cursor-not-allowed',
+  btnDanger: 'rounded-lg bg-[var(--danger)] px-4 py-2 font-medium text-[var(--danger-foreground)] hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--danger)] disabled:opacity-50',
   historyLink: 'font-semibold text-[var(--accent)] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--accent)]',
   historyFilterActive: 'rounded-lg border border-[var(--accent)] bg-[var(--surface)] px-4 py-2 font-semibold text-[var(--accent)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]',
   historyPrompt: 'whitespace-pre-wrap break-words',
@@ -27,19 +27,26 @@ export const ds = {
   historyList: 'm-0 flex list-none flex-col gap-3 p-0',
   historyItem: 'rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3',
   historyMeta: 'mt-2 text-sm text-[var(--text-muted)]',
-  needsYouStrip: 'rounded-xl border border-[var(--accent)] bg-[var(--surface-raised)] p-4 sm:p-6',
   filterGroup: 'flex flex-wrap gap-2',
-  filterChip: 'rounded-lg border border-[var(--border)] px-4 py-2 text-[var(--text)]',
+  filterChip: 'rounded-lg border border-[var(--outline)] px-4 py-2 text-[var(--text)]',
   filterChipActive: 'rounded-lg border border-[var(--accent)] px-4 py-2 font-semibold text-[var(--accent)]',
-  navLink:
-    'rounded-lg px-4 py-2 text-[var(--text-muted)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]',
-  navLinkActive:
-    'bg-[var(--surface-raised)] text-[var(--accent)] font-semibold',
+  navLink: 'inline-flex min-h-11 items-center whitespace-nowrap border-b-2 border-transparent px-2.5 text-[var(--text-muted)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] aria-[current=page]:border-[var(--accent)] aria-[current=page]:font-semibold aria-[current=page]:text-[var(--text)]',
+  navNew: 'ml-auto mr-1 inline-flex min-h-11 items-center whitespace-nowrap rounded-lg border border-[var(--outline)] px-3 hover:border-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] aria-[current=page]:border-[var(--accent)] aria-[current=page]:font-semibold',
+  // The bar at the bottom of a phone, and the sheet that More opens (FEAT-119).
+  tabBar: 'fixed inset-x-0 bottom-0 z-10 grid auto-cols-fr grid-flow-col border-t border-[var(--border)] bg-[var(--surface-raised)] pb-[env(safe-area-inset-bottom)]',
+  tabLink: 'flex min-h-14 cursor-pointer flex-col items-center justify-center gap-0.5 border-t-2 border-transparent px-1 py-1 text-xs font-medium leading-tight text-[var(--text-muted)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)] aria-[current]:border-[var(--accent)] aria-[current]:font-bold aria-[current]:text-[var(--accent)]',
+  tabIcon: 'size-[22px] fill-none stroke-current stroke-[1.75] [stroke-linecap:round] [stroke-linejoin:round]',
+  sheetBackdrop: 'fixed inset-0 z-50 flex items-end bg-black/60',
+  sheet: 'flex w-full flex-col gap-3 rounded-t-xl border border-[var(--border)] bg-[var(--surface-raised)] p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]',
+  sheetLink: 'flex min-h-11 items-center text-[var(--accent)] underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] aria-[current=page]:font-semibold',
+  serverProblem: 'mx-auto max-w-5xl px-4 pt-4 font-semibold text-[var(--danger)] sm:px-6',
   surface: 'border-b border-[var(--border)] bg-[var(--surface-raised)]',
   textMuted: 'text-[var(--text-muted)]',
   layout: 'mx-auto max-w-5xl px-4 py-4 sm:px-6 sm:py-6',
-  header: 'flex flex-wrap items-center justify-between gap-4',
-  nav: 'flex flex-wrap gap-2',
+  layoutAboveTabs: 'mx-auto max-w-5xl px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-6',
+  header: 'mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-1 sm:px-6 md:py-2',
+  brand: 'inline-flex min-h-11 items-center text-xl font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]',
+  nav: 'flex min-w-0 flex-1 flex-wrap items-center gap-x-0.5',
   title: 'text-2xl font-bold',
   sectionTitle: 'mb-3 text-xl font-semibold',
   statusSuccess: 'text-sm text-[var(--success)]',
@@ -51,9 +58,9 @@ export const ds = {
   field: 'flex flex-col gap-1',
   label: 'text-sm font-medium text-[var(--text-muted)]',
   select:
-    'rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-50',
+    'rounded-lg border border-[var(--outline)] bg-[var(--surface)] px-3 py-2 text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-50',
   input:
-    'w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-50',
+    'w-full rounded-lg border border-[var(--outline)] bg-[var(--surface)] px-3 py-2 text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-50',
   listPlain: 'flex flex-col gap-3 list-none p-0 m-0',
   listItem: 'rounded-lg border border-[var(--border)] p-3',
   hint: 'text-sm text-[var(--text-muted)] leading-relaxed',
@@ -66,7 +73,7 @@ export const ds = {
   runtimeLimits: 'mt-4 rounded-lg border border-[var(--border)] p-4',
   composer: 'mt-4 flex flex-col gap-3',
   textarea:
-    'min-h-36 w-full resize-y rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-50',
+    'min-h-36 w-full resize-y rounded-lg border border-[var(--outline)] bg-[var(--surface)] px-4 py-3 text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-50',
   counter: 'self-end text-xs text-[var(--text-muted)]',
   conversation:
     'flex max-h-[65vh] flex-col gap-3 overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-4',
@@ -85,7 +92,7 @@ export const ds = {
   // File attachment (FEAT-104).
   srOnly: 'sr-only',
   dropZone:
-    'flex flex-col gap-2 rounded-lg border-2 border-dashed border-[var(--border)] bg-[var(--surface)] p-4 focus-within:outline-2 focus-within:outline-[var(--accent)]',
+    'flex flex-col gap-2 rounded-lg border-2 border-dashed border-[var(--outline)] bg-[var(--surface)] p-4 focus-within:outline-2 focus-within:outline-[var(--accent)]',
   dropZoneActive:
     'flex flex-col gap-2 rounded-lg border-2 border-dashed border-[var(--accent)] bg-[var(--surface-raised)] p-4 focus-within:outline-2 focus-within:outline-[var(--accent)]',
   fileInput:
@@ -97,7 +104,7 @@ export const ds = {
   fileName: 'break-all font-medium',
   progress: 'h-2 w-full accent-[var(--accent)]',
   btnSmall:
-    'rounded-md border border-[var(--border)] px-2 py-1 text-sm text-[var(--text)] hover:bg-[var(--surface-raised)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-50',
+    'rounded-md border border-[var(--outline)] px-2 py-1 text-sm text-[var(--text)] hover:bg-[var(--surface-raised)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-50',
   // Data preview (FEAT-104): every cell is text, never markup.
   profilePanel:
     'flex flex-col gap-4 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] p-4',
@@ -251,6 +258,17 @@ export const ds = {
   wrapText: '[overflow-wrap:anywhere]',
   moreBody: 'flex min-w-0 flex-col gap-4 pt-2 min-[480px]:pl-6',
   linkDanger: 'inline-flex min-h-9 pointer-coarse:min-h-11 items-center text-left text-[var(--danger)] underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]',
+  // Home (FEAT-119): rows under hairlines, text first and the action after it.
+  homePage: 'mx-auto flex w-full max-w-[47rem] flex-col gap-8 leading-normal [overflow-wrap:anywhere]',
+  homeSectionHead: 'mb-1 flex min-h-11 items-center justify-between gap-4',
+  rowList: 'm-0 flex list-none flex-col divide-y divide-[var(--border)] p-0 [overflow-wrap:anywhere]',
+  homeRow: 'flex flex-wrap items-center gap-x-4 gap-y-1 py-3 [&>:first-child]:min-w-0 [&>:first-child]:flex-[1_1_16rem]',
+  rowTitle: 'font-semibold [overflow-wrap:anywhere]',
+  rowLink: 'inline-flex min-h-9 pointer-coarse:min-h-11 items-center font-semibold text-[var(--accent)] underline-offset-[3px] [overflow-wrap:anywhere] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]',
+  numbers: 'text-sm tabular-nums text-[var(--text-muted)]',
+  amountRow: 'flex flex-wrap items-center gap-2',
+  amountInput: 'min-h-11 w-28 min-w-0 rounded-lg border border-[var(--outline)] bg-[var(--surface-raised)] px-3 py-2 text-base text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-55',
+  amountUnit: 'min-h-11 rounded-lg border border-[var(--outline)] bg-[var(--surface-raised)] px-3 py-2 text-base text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-55',
   exampleList: 'm-0 flex list-none flex-col gap-2 p-0',
   btnExample: 'flex min-h-11 w-full items-center rounded-lg border border-[var(--outline)] bg-[var(--surface-raised)] px-4 py-2 text-left [overflow-wrap:anywhere] hover:border-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]',
 } as const;

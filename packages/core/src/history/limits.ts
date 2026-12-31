@@ -6,3 +6,5 @@ export const HISTORY_PAGE_MAX = 50;
 export const HISTORY_SEARCH_MAX_CHARS = 200;
 /** Active lists refresh every five seconds. */
 export const HISTORY_LIVE_REFRESH_MS = 5_000;
+/** The most rows in one section of the home page. */
+export const HOME_SECTION_LIMIT = 3;

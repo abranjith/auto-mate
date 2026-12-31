@@ -32,7 +32,7 @@ function SkipLink() {
   const record = useSetupEvent();
   const navigate = useNavigate();
   const action = useOnce();
-  const skip = (): void => void action.run(async () => { await record('dismissed'); await navigate({ to: '/' }); });
+  const skip = (): void => void action.run(async () => { await record('dismissed'); await navigate({ to: '/new' }); });
   return <div>
     <button type="button" className={ds.linkButton} disabled={action.pending} onClick={skip}>Skip for now</button>
     <p className={ds.smallMuted}>You can open setup again from Settings.</p>
@@ -53,7 +53,7 @@ function LoadedConnectStep({ changing, onDone }: { readonly changing: boolean; r
 
 /** Nothing is left to do. */
 function Finished() {
-  return <><h2 className={ds.panelTitle} tabIndex={-1}>You&apos;re ready</h2><p>Auto-Mate is set up. Give it a file and say what you want.</p><div><Link className={ds.btnMain} to="/">Start a task</Link></div></>;
+  return <><h2 className={ds.panelTitle} tabIndex={-1}>You&apos;re ready</h2><p>Auto-Mate is set up. Give it a file and say what you want.</p><div><Link className={ds.btnMain} to="/new">Start a task</Link></div></>;
 }
 
 /** Tell the server setup was opened, once for each visit. A failure changes nothing on the page. */
@@ -83,7 +83,7 @@ export function SetupPage({ first = null }: { readonly first?: SetupStepId | nul
     shown.current = step;
   }, [open, state]);
   if (setup.isPending) return <section className={ds.setupPage}><h1 className={ds.pageTitle}>Set up Auto-Mate</h1><p role="status" className={ds.smallMuted}>Loading…</p></section>;
-  if (!state) return <section className={ds.setupPage}><h1 className={ds.pageTitle}>Set up Auto-Mate</h1><p role="alert" className={ds.dangerText}>{messageFor(setup.error)}</p><div className={ds.row}><button type="button" className={ds.btnMain} onClick={() => void setup.refetch()}>Try again</button><Link className={ds.linkButton} to="/">Go to New task</Link></div></section>;
+  if (!state) return <section className={ds.setupPage}><h1 className={ds.pageTitle}>Set up Auto-Mate</h1><p role="alert" className={ds.dangerText}>{messageFor(setup.error)}</p><div className={ds.row}><button type="button" className={ds.btnMain} onClick={() => void setup.refetch()}>Try again</button><Link className={ds.linkButton} to="/new">Go to New task</Link></div></section>;
   const names = selectionNames(config.data, catalog.data);
   const next = (): void => setChosen(null);
   return <div className={ds.setupPage}>
@@ -95,6 +95,6 @@ export function SetupPage({ first = null }: { readonly first?: SetupStepId | nul
       {open === 'sample' ? <SampleStep state={state} /> : null}
       {open === null ? <Finished /> : null}
     </section>
-    {state.finished ? <p><Link className={ds.linkButton} to="/">Go to New task</Link></p> : <SkipLink />}
+    {state.finished ? <p><Link className={ds.linkButton} to="/new">Go to New task</Link></p> : <SkipLink />}
   </div>;
 }

@@ -9,7 +9,7 @@ import { ds } from '../../../design-system/tokens';
 const mock = vi.hoisted(() => ({ history: vi.fn(), navigate: vi.fn(), more: vi.fn() }));
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => mock.navigate,
-  Link: ({ children }: { children: ReactNode }) => <a href="/task">{children}</a>,
+  Link: ({ children, to, 'aria-label': label }: { children: ReactNode; to: string; 'aria-label'?: string }) => <a href={to} aria-label={label}>{children}</a>,
 }));
 vi.mock('../../../api/history-queries', () => ({ useTaskHistory: mock.history }));
 
@@ -35,8 +35,8 @@ describe('History list', () => {
   it('shows parked work above task rows, with latest state and counts', async () => {
     render(<HistoryList />);
     expect(screen.getByRole('heading', { name: 'Needs you' })).toBeTruthy();
-    expect(screen.getByText(/Task 1.*Approve the run/)).toBeTruthy();
-    expect(screen.getAllByText('Task 1')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'Approve the run: Task 1' }).getAttribute('href')).toBe('/tasks/$taskId/runs/$executionId');
+    expect(screen.getAllByText('Task 1')).toHaveLength(2);
     expect(screen.getByText('Waiting for your go-ahead')).toBeTruthy();
     expect(screen.getAllByText(/2 runs.*1 input.*3 outputs/)).toHaveLength(2);
   });
@@ -96,6 +96,7 @@ describe('History list', () => {
     mock.history.mockImplementation(() => query([]));
     render(<HistoryList />);
     expect(screen.getByText('Nothing here yet.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'New task' }).getAttribute('href')).toBe('/new');
     await user.click(screen.getByRole('button', { name: 'Needs you' }));
     expect(mock.navigate).toHaveBeenCalledWith({ to: '/history', search: { status: 'needs_you', q: '' }, replace: true });
     await user.click(screen.getByRole('button', { name: 'Done' }));

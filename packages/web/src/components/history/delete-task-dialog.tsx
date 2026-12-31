@@ -17,7 +17,7 @@ export function DeleteTaskDialog({ task, counts, onClose }: { task: Task; counts
     keep.current?.focus();
     return () => { if (root) root.inert = false; };
   }, []);
-  const finish = (pending = 0) => { const notice = pending ? "Task deleted. Some files are open in another program. They'll be removed the next time the app starts." : 'Task deleted.'; setMessage(notice); sessionStorage.setItem('automate:history-announcement', notice); client.removeQueries({ queryKey: ['task', String(task.id)] }); void client.invalidateQueries({ queryKey: ['history'] }); void navigate({ to: '/history' }); };
+  const finish = (pending = 0) => { const notice = pending ? "Task deleted. Some files are open in another program. They'll be removed the next time the app starts." : 'Task deleted.'; setMessage(notice); sessionStorage.setItem('automate:history-announcement', notice); client.removeQueries({ queryKey: ['task', String(task.id)] }); client.removeQueries({ queryKey: ['home'] }); void client.invalidateQueries({ queryKey: ['history'] }); void navigate({ to: '/history' }); };
   const remove = () => {
     if (submitted.current) return;
     submitted.current = true;

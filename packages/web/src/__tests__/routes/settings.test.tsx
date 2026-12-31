@@ -192,6 +192,22 @@ describe('the rest of the page', () => {
     await userEvent.click(screen.getByRole('switch', { name: 'Show technical details' }));
     expect(screen.getByText(/ACME_API_KEY/).textContent).toContain('Model: acme-new');
   });
+  it('shows the database version only with technical details on, also before a service is connected', async () => {
+    renderApp('/settings', emptyState());
+    await screen.findByText('Open setup again');
+    expect(document.body.textContent).not.toContain('Database version');
+    await userEvent.click(screen.getByRole('switch', { name: 'Show technical details' }));
+    expect(await screen.findByText(/Database version: 7/)).toBeTruthy();
+  });
+  it('offers three appearances and applies a choice at once', async () => {
+    renderApp('/settings', connectedState());
+    const choice = (name: string) => screen.findByRole<HTMLInputElement>('radio', { name });
+    expect((await choice('Match this computer')).checked).toBe(true);
+    await userEvent.click(await choice('Dark'));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    await userEvent.click(await choice('Match this computer'));
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+  });
   it('explains a server that cannot be reached instead of a blank page', async () => {
     const { api, client } = renderApp('/settings', connectedState());
     await screen.findByText('Open setup again');

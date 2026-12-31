@@ -24,9 +24,9 @@ describe('opening the app', () => {
   it.each([
     ['setup is finished', connectedState(), undefined],
     ['the answer cannot be read', emptyState(), new Failure(500, 'INTERNAL_ERROR', 'no')],
-  ])('opens New task when %s', async (_name, state, failure) => {
+  ])('opens Home when %s', async (_name, state, failure) => {
     const { router } = renderApp('/', state, failure ? { handlers: { 'GET /setup': () => failure } } : {});
-    await heading('New task');
+    await heading('Home');
     expect(router.state.location.pathname).toBe('/');
   });
   it('never redirects another page', async () => {
@@ -34,16 +34,16 @@ describe('opening the app', () => {
     await heading('Settings');
     expect(router.state.location.pathname).toBe('/settings');
   });
-  it('skips, says how to come back, and stays on New task afterwards', async () => {
+  it('skips to New task, says how to come back, and opens Home afterwards', async () => {
     const { api, router, events } = renderApp('/', emptyState());
     await screen.findByText('You can open setup again from Settings.');
     await api.whileUnanswered(async () => userEvent.dblClick(await button('Skip for now')));
     await heading('New task');
+    expect(await screen.findByText('No AI service is connected.')).toBeTruthy();
     expect(events()).toEqual(['started', 'dismissed']);
     await router.navigate({ to: '/history' });
     await router.navigate({ to: '/' });
-    await heading('New task');
-    expect(await screen.findByText('No AI service is connected.')).toBeTruthy();
+    await heading('Home');
   });
   it('stays in setup and says so when skipping could not be saved', async () => {
     const { api, router } = renderApp('/setup', emptyState());
@@ -199,14 +199,14 @@ describe('step 3, a sample', () => {
     expect(screen.getByText(/The waiting list should have 9 reports/)).toBeTruthy();
     await api.whileUnanswered(async () => userEvent.dblClick(await button('Try this sample')));
     await heading('New task');
-    expect(router.state.location.pathname).toBe('/');
+    expect(router.state.location.pathname).toBe('/new');
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe(SAMPLES[0]!.request);
     expect(screen.getAllByText('potholes.csv')).toHaveLength(1);
     expect(api.calls.some(({ method, path }) => method === 'POST' && path.startsWith('/tasks'))).toBe(false);
     // Setup is not finished yet, but emptying the draft here must not send the person back to it.
     await userEvent.clear(screen.getByRole('textbox'));
     await userEvent.click(screen.getByRole('button', { name: 'Remove potholes.csv' }));
-    expect(router.state.location.pathname).toBe('/');
+    expect(router.state.location.pathname).toBe('/new');
   });
   it('says so when the sample cannot be loaded', async () => {
     renderApp('/setup', atStep3());
@@ -215,13 +215,13 @@ describe('step 3, a sample', () => {
     expect((await screen.findByText('The sample could not be loaded. Try again.')).getAttribute('role')).toBe('alert');
   });
   it("asks before it replaces the person's own draft", async () => {
-    const { router } = renderApp('/', atStep3({ setup: setupState({ connect: true, what_is_sent: true }, { showOnOpen: false }) }));
+    const { router } = renderApp('/new', atStep3({ setup: setupState({ connect: true, what_is_sent: true }, { showOnOpen: false }) }));
     await userEvent.type(await screen.findByRole('textbox'), 'mine');
     await userEvent.click(screen.getByRole('link', { name: 'No file handy? Try a sample' }));
     await screen.findByText('Python is ready.');
     await userEvent.click(await button('Try this sample'));
     await userEvent.click(await button('Keep mine'));
-    await router.navigate({ to: '/' });
+    await router.navigate({ to: '/new' });
     expect((await screen.findByRole<HTMLTextAreaElement>('textbox')).value).toBe('mine');
   });
   it('holds the button back while Python is prepared, and prepares it again after a failure', async () => {

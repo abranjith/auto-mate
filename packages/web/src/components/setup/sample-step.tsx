@@ -78,9 +78,9 @@ export function SampleStep({ state }: { readonly state: SetupState }) {
   const load = (): void => void loading.run(async () => {
     const sample = SAMPLES.find(({ id }) => id === chosen)!;
     draft.loadSample(sample, await fetchSample(sample));
-    await navigate({ to: '/' });
+    await navigate({ to: '/new' });
   });
-  const finish = (): void => void finishing.run(async () => { await record('finished'); await navigate({ to: '/' }); });
+  const finish = (): void => void finishing.run(async () => { await record('finished'); await navigate({ to: '/new' }); });
   const error = loading.error ?? finishing.error;
   return <>
     <h2 className={ds.panelTitle} tabIndex={-1}>Try a sample</h2>

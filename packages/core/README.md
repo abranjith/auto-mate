@@ -94,6 +94,12 @@ Shared TypeBox contracts cover previews, consents, receipts, clarification batch
 
 See [Results, Outputs, and Downloads](../../docs/features/results-outputs-downloads.md).
 
+## Home
+
+`contracts/home-api.ts` is the closed schema of `GET /api/home`; `HOME_SECTION_LIMIT` is the most rows in one section (FEAT-119). `reuse/manual-time.ts` reads and words the time a person says a task takes by hand: `toManualMinutes` accepts a decimal point or comma, refuses a thousands separator, and returns whole minutes, null for a blank answer, or one sentence on what to enter.
+
+See [Home](../../docs/features/home-page.md).
+
 ## Execution history
 
 `packages/core/src/history/` defines the four History groups, page limits, plain-English trigger and run wording, and the restart partition. `describeRunState` is the single source for labels used by the list and run record. `INTERRUPTED_ON_RESTART` includes `waiting`; `SURVIVES_RESTART` contains the approval and review gates. `contracts/history-api.ts` validates list, timeline, record, counts, and deletion responses, while `TaskHasOpenRunError` names an existing open run. These contracts use no Node built-ins. See [Execution History](../../docs/features/execution-history.md).

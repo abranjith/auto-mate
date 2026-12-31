@@ -4,9 +4,22 @@
 
 > Current implemented behavior only. Change history lives in source control.
 
+## Home and navigation
+
+**FEAT-119 — Home Page** _(updated: 2026-12-31 by implement)_
+Source spec: [spec.md](features/FEAT-119-home_page/spec.md)
+
+`/` is Home (setup on a new installation) and `/new` is New task. Home shows, from one read (`GET /api/home`, closed `HomeSummarySchema`, no query parameters): a line for running tasks, **Needs you** (the `needs_you` group), **Run again** (saved tasks by last use), **Recent results** (each task's newest `completed` run by acceptance time, with its first input file), and one sentence of numbers. Each section has at most `HOME_SECTION_LIMIT` (3) rows, **See all** only when there are more, and is absent when empty. With nothing at all, one welcome panel holds the only **New task**. **New task** never waits for the summary. The page polls only while a task runs, and deleting a task or saved task drops its cached copy.
+
+Numbers are counted on every read from rows that still exist, once per task: completed tasks, those that ran a saved task (also a deleted one), and files of `completed` runs. Time saved is the sum of `task_template.manual_minutes`, the person's own optional answer in the save dialog (1 to 6,000 minutes, new saved tasks only), over completed reruns; without an estimate nothing is said about time.
+
+From 768 px a top bar links to Home, Saved tasks, History, New task, and Settings; below it a bottom bar has Home, New task, Saved, and **More** (History, Settings). Setup shows neither. The theme (**Match this computer**, **Light**, **Dark**) is in Settings → Appearance. Server health shows only when there is a problem; the database version is under Settings → **Show technical details**.
+
+---
+
 ## Saved tasks
 
-**FEAT-111 — Save and rerun** _(updated: 2026-09-26 by implement)_  
+**FEAT-111 — Save and rerun** _(updated: 2026-12-31 by implement)_  
 Source spec: [spec.md](features/FEAT-111-save_and_rerun/spec.md)
 
 Only an accepted (`completed`) run can be saved (**Save this task**, `POST /api/executions/:id/save`). Saving copies its code under the same digest, its input contract (formats, sheets, column names and types, required flags, and no rows or values), its pre-flight and clarification answers as semantic rules, and the approved runtime into revision 1 of a saved task. Revisions are immutable by database trigger and only append; a saved task survives deleting its source task, and the delete-task dialog says so. **Saved tasks** lists them with revision, last run, and run count, and each detail page shows what it expects and produces, remembered choices, runtime, clock-read warnings, revisions, runs, and code on request.
