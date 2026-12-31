@@ -6,26 +6,25 @@
 
 **ID**: FEAT-119
 **Source Plan**: `.spec-lite/plan_next.md`
-**UX Design**: none
+**UX Design**: `.spec-lite/ux_design_next.md` (approved 2026-12-30), with `.spec-lite/DESIGN.md`
 
 A person who opens Auto-Mate sees what is waiting for them, what they finished recently, and which saved tasks they can run again, with **New task** always one click away. They also see a few honest numbers about their own use. Today `/` is the New task form, so a returning person has to open History or Saved tasks to find anything. The home page is the "come back next month" half of the pilot.
 
-> **A UX Design pass is recommended before implementation.** The plan asks for one (§5), and the user chose to write this spec first. This spec fixes behavior, content, and states; it does not fix the visual layout. The pass should settle:
->
-> | Screen decision | Affects |
-> | --- | --- |
-> | Section order and arrangement on wide and phone-width screens, and how prominent **New task** is | TASK-001, TASK-002 to TASK-005, TASK-008 |
-> | How a waiting item, a result, and a saved task look as rows or cards, and whether 5 per section is right | TASK-002, TASK-003, TASK-004 |
-> | Whether an empty section shows a short sentence (this spec's default) or is hidden | TASK-002 to TASK-005, TASK-008 |
-> | How the numbers are presented and the final label for the by-hand time | TASK-005, TASK-007 |
-> | The control for "How long would this take by hand?" and its place in the save dialog | TASK-006 |
-> | What a first-time person sees | TASK-008 |
->
-> If a design record is written, name it in **UX Design** above and carry its `UX-###` checks into these tasks.
+### Design decisions to follow
+
+The design record settles layout, order, emphasis, and wording. Its page rules (UX-001, UX-002, UX-009 to UX-012) apply to every screen here. The **Check** of each decision below is part of that task's **Verify**.
+
+| Task | Follow | In short |
+| --- | --- | --- |
+| TASK-001 | UX-003 to UX-007 | New navigation: top bar from 768 px, bottom bar below it; theme choice moves to Settings; server status only when there is a problem |
+| TASK-002 to TASK-005 | UX-043 to UX-045 | One column: Needs you, Run again, Recent results, numbers. At most **three** rows each. **Empty sections are not shown.** |
+| TASK-005, TASK-007 | UX-046 | The numbers are one small sentence at the end of the page |
+| TASK-006 | UX-048 | Optional amount with minutes or hours in the save dialog; corrected later with **Edit** (FEAT-121 TASK-006) |
+| TASK-008 | UX-010, UX-047 | One welcome panel on first use; 320 px to 1440 px |
 
 ### Scope
 
-In: the landing page, moving New task to `/new`, one summary read, four sections, and the manual-time question.
+In: the landing page, moving New task to `/new`, one summary read, three sections and a line of numbers, the new navigation, and the manual-time question.
 
 Out:
 
@@ -39,7 +38,7 @@ Out:
 | --- | --- | --- |
 | H1 | New task moves to `/new`. `/` does not redirect. | It is the shortest clear address. Nothing outside the app links to `/` as the form. |
 | H2 | "Needs your attention" means exactly the existing `needs_you` group (`waiting`, `awaiting_approval`, `awaiting_review`) and keeps History's heading, **Needs you**. | One meaning and one name across both pages. Failed runs do not wait for anybody, and stay in History. |
-| H3 | A single line says how many tasks are running now. It is not a fifth section. | The page has to know this anyway, to refresh when a running task starts waiting for the person. |
+| H3 | A single line says how many tasks are running now. It is not a section of its own. | The page has to know this anyway, to refresh when a running task starts waiting for the person. |
 | H4 | A recent result is the newest `completed` run of a task, ordered by when it was **completed**, not started. | `HistoryRepository.listTasks({ group: 'done' })` orders by run ID and looks only at a task's latest run. It would miss a result accepted today for an older run, and a good result whose task was later retried and failed. |
 | H5 | Saved tasks are ordered by last use, or by creation when never used. | `GET /api/templates` orders by newest saved, which hides a task used every month behind newer ones. |
 | H6 | Numbers are counted from rows that still exist. There is no separate counter. | The plan requires stored records. Deleting a task lowers the numbers, and the page says so. |
@@ -50,7 +49,7 @@ Out:
 
 ### Open items
 
-- **OPEN-1, needs a user decision:** an estimate cannot be corrected, or added to a saved task that already exists, after the save dialog closes. A typing mistake would stay in the total until the saved task is deleted. **Recommendation:** let FEAT-121 edit it with the name and description. It is recorded in `TODO.md` and is not built here.
+- **OPEN-1, resolved (user, 2026-12-30):** an estimate can be added, corrected, or cleared on the saved task's **Edit** form. FEAT-121 TASK-006 builds it, not this feature.
 - **OPEN-2:** a text-only conversation settles as `completed` without a review, so it counts as a completed task, as it already does under History's **Done**. If FEAT-117 or FEAT-125 changes how those runs settle, this number follows without a code change.
 
 No plan statement was found to conflict with the code or with memory.
@@ -100,7 +99,7 @@ The 1 to 6,000 range is therefore enforced by the TypeBox request schema and aga
 Core:
 
 - `packages/core/src/contracts/home-api.ts` — new: `HomeSummarySchema` and types
-- `packages/core/src/history/limits.ts` — add `HOME_SECTION_LIMIT = 5`
+- `packages/core/src/history/limits.ts` — add `HOME_SECTION_LIMIT = 3`
 - `packages/core/src/reuse/limits.ts` — add `MANUAL_MINUTES_MAX = 6_000`
 - `packages/core/src/reuse/manual-time.ts` — new: `toManualMinutes`, `describeManualTime`
 - `packages/core/src/contracts/template-api.ts` — `manualMinutes` in `SaveExecutionRequestSchema` and `TemplateSchema`
@@ -120,6 +119,7 @@ Web:
 - `packages/web/src/routes/new.tsx` — new: the current New task page
 - `packages/web/src/api/home-queries.ts` — new: `getHomeSummary`, `useHomeSummary`
 - `packages/web/src/components/home/` — new: `home-page.tsx`, `recent-results.tsx`, `saved-shortcuts.tsx`, `home-numbers.tsx`
+- `packages/web/src/routes/__root.tsx`, `routes/settings.tsx`, `components/theme-toggle.tsx`, `components/server-status.tsx` — the new shell (TASK-001)
 - `packages/web/src/components/app-nav.tsx`, `components/history/history-list.tsx`, `components/saved/save-task-dialog.tsx`, `routes/saved.$templateId.index.tsx`, `api/history-queries.ts`, `design-system/tokens.ts`
 
 Tests, following memory's mirrored `src/__tests__/` layout:
@@ -133,13 +133,13 @@ Tests, following memory's mirrored `src/__tests__/` layout:
 ## 4. Dependencies
 
 - **Data model step (plan §2)**: done on 2026-12-30. `.spec-lite/data_model.md` is the authority for the schema and includes this spec's §2.
-- **UX design step (plan §2) comes first**: run `/spec-ux-design`, then update the `UX Design` field and the tasks listed at the top of this spec.
+- **UX design step (plan §2)**: done on 2026-12-30. `.spec-lite/ux_design_next.md` is the authority for layout and wording; the tasks it affects are listed at the top of this spec.
 - **Implemented features it reads:** FEAT-107 (review), FEAT-109 (artifacts), FEAT-110 (history), FEAT-111 (saved tasks).
 - **No other feature of this plan is required.** Where they meet, whichever is implemented second adapts:
   - FEAT-116 adds examples and the provider check to New task. If `/new` already exists, keep it and only replace `/`.
   - FEAT-120 may point **See all** for results at its library.
-  - FEAT-121 is the suggested place to correct an estimate (OPEN-1).
-  - FEAT-125 adds pinned mini apps to this page.
+  - FEAT-121 TASK-006 corrects an estimate (OPEN-1).
+  - FEAT-125 adds a line of pinned mini apps under **Run again**.
 
 ## 5. Implementation Tasks
 
@@ -148,11 +148,18 @@ Tests, following memory's mirrored `src/__tests__/` layout:
 - [ ] **Implementation**:
   - Move the current `NewTask` component from `routes/index.tsx` to `routes/new.tsx` (`createFileRoute('/new')`), unchanged.
   - `routes/index.tsx` renders `HomePage` from `components/home/home-page.tsx`: an `h1` **Home** and a prominent **New task** link to `/new`. It is a link styled as the primary action, not a button that navigates.
-  - `app-nav.tsx`: **Home** (`/`, `activeOptions={{ exact: true }}`), then **New task** (`/new`), History, Saved tasks, Settings.
+  - `app-nav.tsx`, following UX-003 and UX-004. It links only to pages that exist.
+    - From 768 px, a top bar: **Home** (`/`, `activeOptions={{ exact: true }}`), **Saved tasks**, **History**, then an outlined **New task** (`/new`) and **Settings**.
+    - Below 768 px, a bottom bar: **Home**, **New task**, **Saved**, **More**. **More** opens a sheet with **History** and **Settings**.
+    - FEAT-120 adds **Results** after **Home**, and FEAT-125 adds **Apps**, in the places UX-003 gives.
+    - Only one of the two bars is in the accessibility tree at a time.
+  - `__root.tsx`: remove the theme button and the permanent server status. **Appearance** in Settings offers **Match this computer**, **Light**, and **Dark** (UX-006). `ServerStatus` shows a message only when the server has a problem, and the database version moves under technical details in Settings (UX-007).
+  - Add the tokens `outline`, `accent-soft`, `danger-foreground`, and `warning` from `.spec-lite/DESIGN.md`, unless an earlier feature has. Give fields and buttons the `outline` border.
   - `history-list.tsx`: the empty state's **New task** link goes to `/new`. This and `app-nav.tsx` are the only links to `/` in `packages/web/src` today.
   - Regenerate routes with `pnpm --filter @automate/web generate:routes`. `routeTree.gen.ts` is git-ignored, so do not commit it.
 - [ ] **Unit Tests**:
-  - Happy (`shell.test.tsx`): `/` shows the **Home** heading and no task box; `/new` shows **What would you like Auto-Mate to do?**; the navigation has all five links.
+  - Happy (`shell.test.tsx`): `/` shows the **Home** heading and no task box; `/new` shows **What would you like Auto-Mate to do?**; the top bar has all five links, and **More** opens the other two on a phone.
+  - Edge: a healthy server shows no status and a failing one shows a message; the theme choice survives a reload, and **Match this computer** follows a change of the system setting.
   - Edge: at `/new` only **New task** is active in the navigation, and **Home** is not. Scope link queries to the navigation, because Home has a second **New task** link.
   - Edge (`history-list.test.tsx`): the empty History link points to `/new`. The router mock's `Link` drops `to` today, so make it render `to` as `href`.
   - Error: an unknown address still shows **Page not found**.
@@ -167,12 +174,12 @@ Tests, following memory's mirrored `src/__tests__/` layout:
   - `home-route.ts`: `GET /api/home` composes `history.listTasks({ group: 'needs_you', limit: HOME_SECTION_LIMIT })` with the repository reads. Reject any query parameter with `ValidationError`. All reads are synchronous in one turn, so the parts agree with each other. No origin guard, like every other GET.
   - Add `home?: Omit<HomeRouteDependencies, 'logger'>` to `AppDependencies`, mount it, wire it in `index.ts`, and mount it in `startFullApp`.
   - `useHomeSummary`: query key `['home']`, response checked against the schema, `refetchOnWindowFocus` and `refetchOnReconnect` on, and `refetchInterval` of `HISTORY_LIVE_REFRESH_MS` only while `runningCount > 0`.
-  - `HomePage`: render the heading and **New task** at once, before and regardless of the summary. Reuse `NeedsYouStrip` as it is. With `hasMore`, add **See all** to `/history` with `status: 'needs_you'`. With `runningCount > 0`, show "1 task is running now." or "N tasks are running now.", linked to `/history` with `status: 'running'`.
-  - States: loading ("Loading…"); error ("Home could not be loaded.", the reference when there is one, and **Try again**); nothing waiting ("Nothing needs you right now.").
+  - `HomePage`: render the heading and **New task** at once, before and regardless of the summary. Reuse `NeedsYouStrip`, at most three rows. With `hasMore`, add **See all** to `/history` with `status: 'needs_you'`. With `runningCount > 0`, show "1 task is running now." or "N tasks are running now.", linked to `/history` with `status: 'running'`.
+  - States: loading ("Loading…"); error ("Home could not be loaded.", the reference when there is one, and **Try again**); nothing waiting (the section is not shown, UX-045).
 - [ ] **Unit Tests**:
   - Happy (server route): one task in each parked status is returned, newest first, and the body passes `HomeSummarySchema`; `runningCount` counts `pending`, `generating`, `verifying`, and `executing`, and not `waiting`.
   - Happy (web): each waiting item links to its own run, using `describeNeedsYou` wording.
-  - Edge: six waiting tasks return five and `hasMore: true`; exactly five return `hasMore: false`; an empty database returns empty lists and zero.
+  - Edge: four waiting tasks return three and `hasMore: true`; exactly three return `hasMore: false`; an empty database returns empty lists and zero.
   - Edge: `EXPLAIN QUERY PLAN` for the captured running-count statement names `execution_active`, using the capture approach in `history-repository.test.ts`.
   - Edge (web): polling is on with one running task and off with none (test the interval function directly, with no real waiting); a hostile task name renders as text.
   - Error: `GET /api/home?x=1` returns 400 `VALIDATION_ERROR`; a closed database returns 500 `REPOSITORY_ERROR` with a correlation ID and no path or SQL; on failure the page still offers **New task**, and **Try again** refetches.
@@ -185,15 +192,15 @@ Tests, following memory's mirrored `src/__tests__/` layout:
 
 - [ ] **Implementation**:
   - `HomeRepository.listRecentResults(limit)`: for each task, its `completed` execution with no later `completed` execution of the same task, ordered by `completed_at desc, id desc`, reading `limit + 1` rows. Runs of one task never overlap, so the highest ID is also the newest.
-  - Add `recentResults: { items, hasMore }` to the summary. Each item has `taskId`, `taskName`, `executionId`, `completedAt`, `outputCount`, `firstInputName` (nullable), and `inputCount`. The input name matters: every run of a saved task gets the saved task's name, so monthly reruns would otherwise look identical.
-  - `recent-results.tsx`: the task name links to `/tasks/$taskId/runs/$executionId`; below it, the first input file ("and 2 more" when there are others), `RelativeTime`, and the number of files. With no output files, say "No files", because the result is an answer to read.
-  - **See all** links to `/history` with `status: 'done'`. Empty: "Results you accept will appear here."
+  - Add `recentResults: { items, hasMore }` to the summary. Each item has `taskId`, `taskName`, `executionId`, `completedAt`, `firstInputName` (nullable), and `inputCount`. The input name matters: every run of a saved task gets the saved task's name, so monthly reruns would otherwise look identical.
+  - `recent-results.tsx`: the task name links to `/tasks/$taskId/runs/$executionId`; below it, the first input file ("and 2 more" when there are others) and `RelativeTime`.
+  - **See all** links to `/history` with `status: 'done'`. Empty: the section is not shown (UX-045).
 - [ ] **Unit Tests**:
-  - Happy: three completed tasks come back newest completion first, with the right output and input counts.
+  - Happy: three completed tasks come back newest completion first, with the right input names and counts.
   - Edge: an older run completed **after** a newer one is listed first (H4).
   - Edge: a task whose completed run was followed by a failed retry still appears, linked to the completed run; a task with two completed runs appears once, with the newer.
-  - Edge: `awaiting_review`, `rejected`, `failed`, and `aborted` runs never appear; equal completion times are ordered by ID; six results give five and `hasMore: true`.
-  - Edge (web): singular and plural file wording, no files, no input, and a hostile filename rendered as text.
+  - Edge: `awaiting_review`, `rejected`, `failed`, and `aborted` runs never appear; equal completion times are ordered by ID; four results give three and `hasMore: true`.
+  - Edge (web): one and several inputs, no input, and a hostile filename rendered as text.
   - Error: a deleted task is absent from the next read.
 - [ ] **Documentation Update**: Invoke **Document** update mode for the home page.
 - **Verify**: `pnpm vitest run packages/server/src/__tests__/db/repositories/home-repository.test.ts packages/web/src/__tests__/components/home/home-sections.test.tsx`. Then accept a result and confirm it is first on Home and opens its outputs.
@@ -205,10 +212,10 @@ Tests, following memory's mirrored `src/__tests__/` layout:
   - `HomeRepository.listSavedTasks(limit)`: `task_template` left-joined to `execution_reuse`, ordered by the latest reuse `created_at`, or the saved task's own `created_at` when never used, then ID descending. Read `limit + 1` rows.
   - Add `savedTasks: { items: [{ id, name, lastRunAt }], hasMore }` to the summary, with `lastRunAt` nullable. Never return code, contracts, or descriptions.
   - `saved-shortcuts.tsx`: the name links to `/saved/$templateId`, **Run with another file** links to `/saved/$templateId/run`, and the last run shows as `RelativeTime` or "never run". Give each run link an accessible name that includes the saved task's name, because the visible text repeats. **See all** links to `/saved`.
-  - Empty: "When a run does what you wanted, choose Save this task to use it again."
+  - Empty: the section is not shown (UX-045). The save offer after an accepted run is where a person learns about saving (UX-041).
 - [ ] **Unit Tests**:
   - Happy: an old saved task used today comes before one created yesterday and never used; both links go to the right addresses.
-  - Edge: a never-used task has `lastRunAt: null`; six saved tasks give five and `hasMore: true`; a saved task with several runs appears once.
+  - Edge: a never-used task has `lastRunAt: null`; four saved tasks give three and `hasMore: true`; a saved task with several runs appears once.
   - Edge: a saved task whose source task was deleted still appears.
   - Error: a deleted saved task is absent, although its runs remain.
 - [ ] **Documentation Update**: Invoke **Document** update mode for the home page.
@@ -219,14 +226,14 @@ Tests, following memory's mirrored `src/__tests__/` layout:
 
 - [ ] **Implementation**:
   - `HomeRepository.getNumbers()` returns `tasksCompleted`, `savedTaskReruns`, and `filesProduced` exactly as defined in §2, in one read. Add `numbers` to the summary.
-  - `home-numbers.tsx`: each number with a plain label (**Tasks completed**, **Saved tasks run again**, **Files produced**), marked up so a screen reader hears the label with its number. Add one line: "Counted from the tasks still on this computer."
-  - With no completed task, replace the figures with "Your numbers will appear after your first finished task." Do not show a row of zeros. Once there is one, a zero for another figure is shown as 0.
+  - `home-numbers.tsx`: one small, muted sentence at the end of the page (UX-046): "12 tasks completed, 5 saved tasks run again, 21 files made. Counted from the tasks still on this computer." Use the singular for 1.
+  - With no completed task, show nothing. Once there is one, a zero for another figure is shown as 0.
 - [ ] **Unit Tests**:
   - Happy: a database with known runs gives exact values for all three.
   - Edge: a saved-task run followed by a replay, both completed, counts as one rerun and one task.
   - Edge: a rejected repair followed by a completed feedback retry **without** a reuse row counts as one rerun.
   - Edge: a rerun still counts after its saved task is deleted; files of a rejected or `awaiting_review` run do not count; undeclared files of a completed run do.
-  - Edge (web): zero completed tasks shows the sentence; one completed task with no files shows 0 files.
+  - Edge (web): zero completed tasks shows no numbers; one completed task with no files shows 0 files; 1 uses the singular.
   - Error: after deleting a task through `TaskDeletionService`, all three numbers fall accordingly.
 - [ ] **Documentation Update**: Invoke **Document** update mode for the home page, including what each number counts.
 - **Verify**: the test files from TASK-003. Then compare the page with a hand count from History on a small data folder.
@@ -258,10 +265,10 @@ Tests, following memory's mirrored `src/__tests__/` layout:
 
 - [ ] **Implementation**:
   - `getNumbers()` also returns `handTime`, as defined in §2.
-  - `home-numbers.tsx`: when `handTime` is not null, show **Time saved** with "About 6 hours of work by hand, from your own estimates." When `handTime.reruns` is lower than `savedTaskReruns`, add "Covers 2 of 5 saved-task runs." When it is null, show nothing about time: no zero, no guess, and no prompt to fill it in.
+  - `home-numbers.tsx`: when `handTime` is not null, add to the sentence, before "Counted from": "About 6 hours saved, from your own estimates." When `handTime.reruns` is lower than `savedTaskReruns`, end it with "from your own estimates for 4 of the 5." When it is null, show nothing about time: no zero, no guess, and no prompt to fill it in.
 - [ ] **Unit Tests**:
   - Happy: two completed reruns of a 90-minute saved task give 180 minutes over 2 reruns, shown as "3 hours".
-  - Edge: a rerun plus its replay counts the estimate once; one saved task with an estimate and one without sums only the first and shows the coverage line; the accepted source run adds nothing.
+  - Edge: a rerun plus its replay counts the estimate once; one saved task with an estimate and one without sums only the first and says how many runs it covers; the accepted source run adds nothing.
   - Edge: failed, rejected, and unreviewed reruns add nothing; `handTime` is null when no rerun has an estimate, and the page then contains no time wording.
   - Error: deleting the saved task removes its time but keeps the rerun count.
 - [ ] **Documentation Update**: Invoke **Document** update mode for the home page: how the time is calculated, that Auto-Mate's own time is not subtracted, and that deleting tasks lowers it.
@@ -271,13 +278,13 @@ Tests, following memory's mirrored `src/__tests__/` layout:
 ### TASK-008: Make the whole page right for first use, after deletions, and on a phone
 
 - [ ] **Implementation**:
-  - First use: when nothing is waiting or running and there are no results or saved tasks, replace the four sections with one short welcome: "Describe what you want done with a spreadsheet, and Auto-Mate will do it with you. Your results will show up here." The prominent **New task** stays above it.
+  - First use: when nothing is waiting or running and there are no results or saved tasks, replace everything below the title with one panel (UX-047), headed "What can Auto-Mate do for you?": "Describe what you want done with a spreadsheet, and Auto-Mate will do it with you. Your results will show up here." Its **New task** is the page's only filled button; the one beside the title is not shown.
   - After a deletion: `useDeleteTask` and `DeleteSavedTask` remove the `['home']` query from the cache, so a deleted name never flashes up from an old copy. Other changes need nothing, because the query refetches whenever Home opens.
-  - Phone width: sections stack in one column, long names wrap, and nothing scrolls sideways at 360 px. Add any new styles as tokens in `tokens.ts`.
+  - Phone width: sections stack in one column, long names wrap, and nothing scrolls sideways at 320 px. Add any new styles as tokens in `tokens.ts`.
   - Accessibility: one `h1`, an `h2` for each section, lists as lists, and visible focus on every link.
 - [ ] **Unit Tests**:
   - Happy (`home-e2e.test.ts`): using `acceptedHarness`, `reuseServices`, and `runSavedToCompletion` with the home route mounted, save with an estimate, rerun on a second file, and accept it. `GET /api/home` returns the exact results, saved task, three numbers, and hand time, and the fake provider opened no session for the rerun or the read.
-  - Edge: an all-empty summary shows only the welcome and **New task**; a single waiting item shows the sections instead.
+  - Edge: an all-empty summary shows only the welcome and **New task**; a single waiting item shows **Needs you** instead, and no empty section.
   - Edge: a 120-character name with no spaces has the wrapping token.
   - Error: after a task or saved-task deletion, the `['home']` cache entry is gone; if the deletion fails, it stays.
 - [ ] **Documentation Update**: Invoke **Document** update mode for the home page and `packages/web/README.md`; add the changelog entry.
@@ -291,8 +298,8 @@ Tests, following memory's mirrored `src/__tests__/` layout:
 - **Untrusted text**: names are rendered as text, never as markup.
 - **Error handling**: uses the existing `VALIDATION_ERROR` and `REPOSITORY_ERROR` codes and the standard envelope. No new error code. A failed summary never blocks **New task**.
 - **Logging**: one `debug` line per summary with counts only. Never log names, filenames, or the estimate.
-- **Wording**: every sentence follows memory's plain-English rule. "Time saved" always says it comes from the person's own estimates.
-- **Pagination**: each section is a fixed preview of at most 5 items, not a list endpoint. **See all** leads to the existing paged lists.
+- **Wording**: every sentence follows memory's plain-English rule. Time saved always says it comes from the person's own estimates.
+- **Pagination**: each section is a fixed preview of at most 3 items, not a list endpoint. **See all** leads to the existing paged lists.
 
 ## 7. Changeset
 

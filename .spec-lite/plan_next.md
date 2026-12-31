@@ -68,14 +68,14 @@ These are starting targets to confirm, not results:
 
 ### Order and dependencies
 
-Two preparation steps come before the features that need them. The data model step was done on 2026-12-30; UX design has not been run.
+Two preparation steps come before the features that need them. Both were done on 2026-12-30.
 
 | Step | Run | Needed before | Why |
 | --- | --- | --- | --- |
 | **Data model** | `/spec-build-data-model`, updating [data_model.md](data_model.md) | The first feature that changes the database: FEAT-117, FEAT-118, FEAT-119, FEAT-120, FEAT-121, FEAT-123, FEAT-125 | **Done 2026-12-30.** The file matches the implemented schema, includes the changes from these seven specs, and is the authority. Run it again only if a schema decision changes. |
-| **UX design** | `/spec-ux-design`, writing `ux_design_next.md` | FEAT-116, FEAT-117, FEAT-119, FEAT-125 | How clear these screens are decides whether the pilot works. Each spec lists the screen decisions to settle. Cover the new screens of FEAT-120, FEAT-121, and FEAT-124 in the same pass, so navigation, viewers, and settings match; those three can start without it. |
+| **UX design** | `/spec-ux-design`, writing [ux_design_next.md](ux_design_next.md) and [DESIGN.md](DESIGN.md) | FEAT-116, FEAT-117, FEAT-119, FEAT-125 | **Done and approved 2026-12-30.** It also covers the screens of FEAT-118, FEAT-120, FEAT-121, and FEAT-124, and is the authority for layout and wording. Each spec lists the decisions its tasks follow. A later pass toward a more modern look is in `TODO.md`. |
 
-After each step, update the affected specs before implementing them: the schema in their §2, or their `UX Design` field and the tasks they list.
+The affected specs are updated for both. If a step is run again, update them again before implementing.
 
 | Feature | Must come first | Data model | UX design | Affects or is affected by |
 | --- | --- | --- | --- | --- |
@@ -135,7 +135,7 @@ After each step, update the affected specs before implementing them: the schema 
 
 - The approval screen answers three questions: what will be read, what will be made, and what choices were assumed. Code digests, the runtime, and individual checks move behind the existing **Show technical details** switch. The approval stays bound to exactly what FEAT-107 binds it to today.
 - Each result shows evidence computed by the application from the input and output files: rows in and out, columns added or removed, and empty results. The script's own account of dropped or changed rows is shown separately and labelled as the script's.
-- Ask **Did this do what you wanted?** beside that evidence, not after it.
+- Ask **Did this do what you wanted?** directly below that evidence, in the same panel.
 - Tell people honestly what a task without a file does. It gets a system prompt describing what the app can produce, and its status no longer reads "Writing code".
 - The main journey works on a phone-width screen. Wide tables scroll inside their own area.
 
@@ -257,7 +257,7 @@ SQLite and the existing data root, unchanged. The AI key goes to the app-managed
 
 ## 5. Interface Design
 
-**UX Design**: none yet. The specs were written first, at the user's request, so run **UX Design** before *implementing* FEAT-116, FEAT-117, FEAT-119, and FEAT-125, then name the record here and in those specs. See "Order and dependencies" in §2.
+**UX Design**: `.spec-lite/ux_design_next.md` (approved 2026-12-30), with colors, type, and component rules in `.spec-lite/DESIGN.md`. Specs cite its decisions as `UX-###`.
 
 ### Screens
 
@@ -267,7 +267,7 @@ SQLite and the existing data root, unchanged. The AI key goes to the app-managed
 | Home (`/`)     | New landing page                                                       |
 | New task       | Moves to its own address; adds example requests and the provider check |
 | Before you run | Rewritten in plain words; details behind the existing switch           |
-| Result         | Adds evidence beside the review question                               |
+| Result         | Each file shows its row count, with the review question directly below |
 | Results        | New library page                                                       |
 | Viewer         | New full-size page for a report, table, PDF, or mini app               |
 | Apps           | New list of mini apps, with open, pin, change, and delete              |
@@ -348,7 +348,7 @@ No overrides — see memory. Memory's rule on plain, everyday English for questi
 
 ## Open Questions
 
-- **FEAT-125 TASK-007:** may Auto-Mate send a mini app's current file to the AI when the person asks for a change? Memory allows four kinds of prompt content, and this would be a fifth. Saved app data would never be sent.
-- **FEAT-121 TASK-006** (correcting the by-hand time) is proposed, not confirmed. Nothing depends on it.
+- **Resolved 2026-12-30, FEAT-125 TASK-007:** Auto-Mate may send a mini app's current file to the AI when the person asks for a change, and the screen says what is sent and to whom. Saved app data is never sent.
+- **Resolved 2026-12-30, FEAT-121 TASK-006:** the by-hand time can be corrected on a saved task's **Edit** form.
 
-None block the other features. FEAT-115 (packaging tool), FEAT-122 (basemap), FEAT-124 (PDF viewer), and FEAT-123 (runner technology) each settle their own choice in their spec.
+No question blocks a feature. FEAT-115 (packaging tool), FEAT-122 (basemap), FEAT-124 (PDF viewer), and FEAT-123 (runner technology) each settle their own choice in their spec.

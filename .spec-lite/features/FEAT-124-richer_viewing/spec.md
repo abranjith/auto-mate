@@ -6,7 +6,7 @@
 
 **ID**: FEAT-124
 **Source Plan**: `.spec-lite/plan_next.md`
-**UX Design**: none
+**UX Design**: `.spec-lite/ux_design_next.md` (approved 2026-12-30), with `.spec-lite/DESIGN.md`
 
 A person can look at a result, or at the file they attached, without leaving Auto-Mate or opening Excel or a PDF reader. Tables can be searched, sorted, and switched between sheets. PDFs show inside the app. Any result opens on its own full-size page. A generated report shown in the app can no longer send data out by moving its frame to another site. Charts of large tables show instead of an error.
 
@@ -25,6 +25,16 @@ A person can look at a result, or at the file they attached, without leaving Aut
 - Editing, filtering by several columns, column statistics, or exporting a sorted table.
 - Selecting or searching text inside a PDF.
 - The first 10 rows shown while composing a new task (`ProfilePanel`). "Attached" here means attached to a task.
+
+### Design decisions to follow
+
+The design record settles layout, order, emphasis, and wording. Its page rules (UX-001, UX-002, UX-009 to UX-012) apply to every screen here. The **Check** of each decision below is part of that task's **Verify**.
+
+| Task | Follow | In short |
+| --- | --- | --- |
+| TASK-002 to TASK-004 | UX-051, UX-052 | **Search**, sorting by heading, **Sheet** only when there is more than one; header row and first column stay in view |
+| TASK-005, TASK-006 | UX-051 | Back link, name, facts, **Download**, then the content filling the height, up to 90 rem wide |
+| TASK-005 | UX-038, UX-050 | A file has one way to open it: **Open** on a run, and its title on Results |
 
 ### Decisions settled here
 
@@ -113,7 +123,7 @@ Existing records used (from the Drizzle schema, `packages/server/src/db/schema.t
 - `packages/web/src/components/artifacts/table-viewer.tsx` (new): the shared table, with controls
 - `packages/web/src/components/artifacts/artifact-table.tsx`: thin wrapper that adds the formula notice
 - `packages/web/src/components/artifacts/artifact-viewer.tsx` (new): the render-mode switch, moved out of `artifact-card.tsx`
-- `packages/web/src/components/artifacts/artifact-card.tsx`, `artifact-frame.tsx`, `artifact-image.tsx`, `artifact-text.tsx`, `artifact-markdown.tsx`: **Open full size**, `size` prop, PDF branch removed from the frame
+- `packages/web/src/components/artifacts/artifact-card.tsx`, `artifact-frame.tsx`, `artifact-image.tsx`, `artifact-text.tsx`, `artifact-markdown.tsx`: **Open** link, `size` prop, PDF branch removed from the frame
 - `packages/web/src/components/artifacts/pdf-viewer.tsx`, `pdf-document.ts` (new)
 - `packages/web/src/routes/view.outputs.$artifactId.tsx`, `packages/web/src/routes/view.files.$uploadId.tsx` (new)
 - `packages/web/src/routes/__root.tsx`: wide layout for `/view/`
@@ -136,7 +146,7 @@ Existing records used (from the Drizzle schema, `packages/server/src/db/schema.t
 
 - **Built already**: FEAT-104 (streaming readers), FEAT-109 (artifacts, viewers, frame), FEAT-110 and FEAT-113 (run pages).
 - **No planned feature must come first.**
-- **UX design (plan §2, optional here)**: if the shared UX pass has run, follow its record for the viewer page and table controls.
+- **UX design step (plan §2)**: done on 2026-12-30. `.spec-lite/ux_design_next.md` is the authority for layout and wording; the tasks it affects are listed at the top of this spec.
 - **FEAT-114 (helpful, not required)**: it fixes heading rows not being recognized in all-text tables. Until then such a heading row counts as data, so sorting moves it.
 - **FEAT-115 (later)**: its production server must serve `index.html` with the policy tag intact. The tag needs no server header.
 - **FEAT-125 (later)** depends on TASK-001 here.
@@ -220,11 +230,11 @@ Take the latest stable `pdfjs-dist` and Playwright when implementing (memory, De
 ### TASK-005: Open any result full size on its own page
 
 - [ ] **Implementation**:
-  - Move the `Viewer` switch from `artifact-card.tsx` into `artifact-viewer.tsx` with a `size: 'card' | 'page'` prop that selects the design tokens. Viewers stay lazy-loaded.
+  - Move the `Viewer` switch from `artifact-card.tsx` into `artifact-viewer.tsx` with a `size: 'card' | 'page'` prop that selects the design tokens; `card` is for places that still show a file in place. Viewers stay lazy-loaded.
   - Add the route `/view/outputs/$artifactId`. It is top-level, not under `/tasks/$taskId`, whose layout would repeat the task header, inputs, and run list. It loads `getArtifact`, then shows the file name through `UntrustedText`, its type and size, **Download**, **Back to the result** (`/tasks/$taskId/runs/$executionId`, from the artifact's own ids), and the viewer.
   - In `__root.tsx`, use `ds.layoutWide` when the path starts with `/view/`. Header and navigation stay.
-  - Add **Open full size** to every `ArtifactCard`, as an in-app `Link`, never a link to `/content`.
-  - Memory requires generated HTML to sit behind an explicit choice. **Open full size** is that choice, so the link carries `{ previewConfirmed: true }` in history state and the frame opens at once, with the safety sentences still above it. A pasted or bookmarked address carries no state and shows **Show preview** first. No address parameter can skip that step.
+  - In `ArtifactCard`, replace the in-place preview with one in-app `Link`, **Open**, never a link to `/content`. Rows stay short and there is one way to open a file (UX-038). If FEAT-120 exists, point its result titles here too, without `previewConfirmed`.
+  - Memory requires generated HTML to sit behind an explicit choice. **Open** on a run's file is that choice, so the link carries `{ previewConfirmed: true }` in history state and the frame opens at once, with the safety sentences still above it. A pasted or bookmarked address carries no state and shows **Show preview** first. No address parameter can skip that step.
   - A missing or malformed id shows a plain sentence and a link to History.
 - [ ] **Unit Tests**:
   - Happy: each render mode mounts its viewer at page size; the back link targets the right run; the frame uses `SANDBOX_ATTRIBUTE` and the content route.
@@ -232,7 +242,7 @@ Take the latest stable `pdfjs-dist` and Playwright when implementing (memory, De
   - Error: a deleted output shows the server's sentence; `/view/outputs/abc` shows not-found wording and sends no request.
   - The existing source guards (same-origin token, raw HTML, typed sandbox value) still pass over the new files.
 - [ ] **Documentation Update**: Invoke **Document** update mode for results, outputs, and downloads: the full-size page.
-- **Verify**: `pnpm vitest run view-routes artifact-viewer artifact-list` passes. With `pnpm dev`, from a finished run choose **Open full size** on a Plotly chart: it fills the page, the back link returns to the run, and at 375 px width nothing overflows except inside the table or frame.
+- **Verify**: `pnpm vitest run view-routes artifact-viewer artifact-list` passes. With `pnpm dev`, from a finished run choose **Open** on a Plotly chart: it fills the page, the back link returns to the run, and at 375 px width nothing overflows except inside the table or frame.
 
 ### TASK-006: Open an attached file in the same table viewer
 
@@ -259,7 +269,7 @@ Take the latest stable `pdfjs-dist` and Playwright when implementing (memory, De
   - `pdf-viewer.tsx`, lazy-loaded: **Previous**, **Next**, a page number field, *Page 2 of 14*, and zoom out, fit width, and zoom in (0.5 to 3 times the fitted width). It draws one page at a time and cancels an unfinished draw when the page changes. The page's text goes in a `ds.srOnly` region for screen readers.
   - Effects re-create the document on remount and call `close()` on cleanup (memory's StrictMode rule).
   - A locked PDF shows *This PDF is locked with a password, so it can't be shown here.* Any other failure shows *This PDF could not be shown here.* Both offer **Download**. PDF.js's own text is never shown.
-  - Remove the PDF branch, `PDF_LOAD_TIMEOUT_MS`, and `loadTimeoutMs` from `artifact-frame.tsx`; its `sandboxed_pdf` path had no other user. In a card, a PDF opens with **Show preview** like a table.
+  - Remove the PDF branch, `PDF_LOAD_TIMEOUT_MS`, and `loadTimeoutMs` from `artifact-frame.tsx`; its `sandboxed_pdf` path had no other user. A PDF opens with **Open**, like a table, and its page needs no **Show preview**.
   - Replace the `sandboxed_pdf` wording with: *"The AI's script produced this PDF."* and *"Its pages are drawn as pictures. Nothing inside it is run, and its links do not work here."*
   - Accepted limit: PDF.js's extra character maps, fonts, and image decoders are not bundled. matplotlib is the only package in `SCRIPT_DEPENDENCY_SET` that writes PDFs, and the proof drew its output correctly. A PDF that relies on fonts it does not include, or on JPEG 2000 images, may show gaps; **Download** always works.
 - [ ] **Unit Tests** (with an injected `openPdf`; jsdom has no canvas):

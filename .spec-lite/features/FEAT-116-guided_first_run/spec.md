@@ -6,7 +6,7 @@
 
 **ID**: FEAT-116
 **Source Plan**: `.spec-lite/plan_next.md`
-**UX Design**: none
+**UX Design**: `.spec-lite/ux_design_next.md` (approved 2026-12-30), with `.spec-lite/DESIGN.md`
 
 A person who has never used Auto-Mate opens it, connects it to an AI provider, learns what is sent to that provider, and finishes a sample task. When the connection is missing or stops working, every screen that needs the AI says so in plain words and links back to setup before the person writes a request.
 
@@ -19,24 +19,20 @@ This **reverses FEAT-102's rule** that no page offers a field for an AI key. The
 
 **Pi owns providers and models (P08).** Auto-Mate shows the providers, models, names, sign-in questions, and messages that Pi reports. It adds no provider list, wording, links, price advice, or error parsing of its own.
 
-> **A UX Design pass is recommended before implementation.** The plan asks for one and it has not been run. This spec fixes behavior, required content, and states. It does not fix layout or final wording. The pass should settle:
->
-> | Screen decision | Tasks affected |
-> | --- | --- |
-> | Setup as one page with three sections, or one step at a time; how progress is shown | TASK-006, TASK-007 |
-> | How the "already connected" and **Use my Pi sign-in** cases look, and how visible the separate sign-in is beside them | TASK-005, TASK-006 |
-> | How a person finds their provider in Pi's long list, and where the general explanation sits | TASK-005, TASK-006 |
-> | How an account sign-in reads while the person is in another tab: the link, the paste option, the device code, the time left | TASK-004, TASK-005 |
-> | How much the model choice is shown when Pi already suggests one | TASK-005, TASK-006 |
-> | How a failed check looks, including **Save anyway**, and what stays on screen while the check runs | TASK-005, TASK-006 |
-> | How Settings shows which sign-in is in use, and the switch | TASK-005 |
-> | Where **Show technical details** sits outside the run page | TASK-002, TASK-005, TASK-006 |
-> | Where **Skip for now** goes and how setup is reached later | TASK-006 |
-> | How "what is sent" is illustrated with the sample file | TASK-006 |
-> | How samples are chosen, and what the person sees while Python is prepared | TASK-007 |
-> | Placement and weight of the "not connected" notice | TASK-008 |
-> | Placement of example requests, and the replace-or-keep question | TASK-009 |
-> | Phone-width layout of all of the above | TASK-005 to TASK-010 |
+### Design decisions to follow
+
+The design record settles layout, order, emphasis, and wording. Its page rules (UX-001, UX-002, UX-009 to UX-012) apply to every screen here. The **Check** of each decision below is part of that task's **Verify**.
+
+| Task | Follow | In short |
+| --- | --- | --- |
+| TASK-004, TASK-005 | UX-021 | Account sign-in: numbered steps, **Open sign-in page**, time left, code and paste field only when Pi asks, **Cancel** |
+| TASK-005 | UX-008, UX-025 | Settings: state in words, **Test connection**, **Change service or model**; the sign-in choice is in a fold that names the one in use |
+| TASK-005, TASK-006 | UX-016 to UX-020 | Provider search and radio list, model not asked when Pi suggests one, check on the same form, refused state, warning beside the key |
+| TASK-006 | UX-005, UX-013 to UX-015, UX-022 | One open step, "Step 1 of 3", later steps not listed, no navigation, **Skip for now** at the end, "Sent" and "Not sent" with the real sample text |
+| TASK-007 | UX-011, UX-023 | Two samples as radio options; **Try this sample** is disabled until Python is ready; finishing always works |
+| TASK-008 | UX-024 | Warning note under the title, **Connect an AI service** as the filled button, draft kept |
+| TASK-009 | UX-026, UX-027, UX-029 | File first, then ideas, then the request; **Replace** or **Keep mine** inline |
+| TASK-005 to TASK-010 | UX-009, UX-010 | 320 px to 1440 px, and 200% text |
 
 ### Decisions applied
 
@@ -183,7 +179,7 @@ Pi is upgraded from 0.87.1 to 1.12.0 in FEAT-114 (P09). On 2026-12-30 these inte
 
 ## 4. Dependencies
 
-- **UX design step (plan §2) comes first**: run `/spec-ux-design`, then update the `UX Design` field and the tasks listed at the top of this spec.
+- **UX design step (plan §2)**: done on 2026-12-30. `.spec-lite/ux_design_next.md` is the authority for layout and wording; the tasks it affects are listed at the top of this spec.
 - **Implemented**: FEAT-101, 102, 104, 105, 107, 108, 109, and 110.
 - **FEAT-114**: upgrades Pi to its latest version (P09). TASK-001 to TASK-004 start after that upgrade. If the installed version is then newer than 1.12.0, recheck the interface table, the limits, and D1 first.
 - **FEAT-115** is not needed for this work. It is deferred (P12), and the app runs with `pnpm dev`. See D8 for what must exist before outside people install it.
@@ -329,7 +325,7 @@ Pi is upgraded from 0.87.1 to 1.12.0 in FEAT-114 (P09). On 2026-12-30 these inte
   - Show the provider and model, and where the credential comes from in plain words: saved for Auto-Mate, your Pi sign-in, or set up on this computer (an environment variable, named only with technical details on).
   - Switching keeps both sign-ins; it changes only which one is used. If the new side has nothing for the current provider, the person picks one it has. Run the check after switching. Say beforehand that a new provider or model means approving files again.
   - The separate sign-in wins over an environment variable for the same provider while it is in use, as Pi does. Say so when both exist.
-  - The path field moves under **My Pi sign-in is somewhere else**.
+  - The path field moves into the same fold, labelled **Where Pi keeps its sign-in, if it is somewhere else** (UX-025).
   - `SignInForm` is shared with setup. It shows the providers, Pi's methods for the chosen one, and then Pi's questions one at a time: a hidden field with a show/hide button for `secret`, a text field for `text` and `manual_code`, and a choice for `select` with Pi's default preselected. Pi's text and links are shown as plain text and ordinary links.
   - One general explanation, the same for every provider:
     - Auto-Mate needs an AI service, used on your own account;
@@ -357,9 +353,9 @@ Pi is upgraded from 0.87.1 to 1.12.0 in FEAT-114 (P09). On 2026-12-30 these inte
 - [ ] **Implementation**:
   - `SetupService` derives the states in §2 from `AppMetaRepository`, the selection, Pi's credential status, and the task count. `GET /api/setup` returns `{ steps, currentStep, showOnOpen, sampleTask }`. `POST /api/setup/events` accepts `started`, `provider_confirmed`, `disclosure_seen`, `dismissed`, and `finished`. Every event is safe to repeat.
   - A successful check, from setup or Settings, records `setup.provider_confirmed`. So does **Continue** after a problem, through the event `provider_confirmed`.
-  - `/setup` shows the three steps and opens at the first unfinished one. It works at any time, including after setup is finished.
+  - `/setup` opens at the first unfinished of its three steps and shows only that one, with finished steps folded to a line (UX-013). It works at any time, including after setup is finished.
   - The landing route (`routes/index.tsx`) redirects to `/setup` when `showOnOpen` is true. While the answer loads, show a neutral loading state, not New task. **If the read fails, show New task.** No other address redirects.
-  - **Skip for now** records `dismissed` and goes to New task. Settings has an **Open setup** link, and `connect_provider` now links to `/setup`.
+  - **Skip for now** records `dismissed` and goes to New task. Settings has an **Open setup again** link, and `connect_provider` now links to `/setup`.
   - **Step 1, connect.** The page picks the first case that applies:
 
     | Situation | What the person sees |

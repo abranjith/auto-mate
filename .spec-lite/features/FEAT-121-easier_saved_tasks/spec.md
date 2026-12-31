@@ -6,13 +6,25 @@
 
 **ID**: FEAT-121
 **Source Plan**: `.spec-lite/plan_next.md`
-**UX Design**: none
+**UX Design**: `.spec-lite/ux_design_next.md` (approved 2026-12-30), with `.spec-lite/DESIGN.md`
 
 A person who saved a task can give it a clearer name and description, go back to an earlier revision that worked better, and change the few values that vary from run to run (such as "older than **6** months") without asking the AI for new code. Saved tasks that have no settings behave exactly as they do today.
 
 This feature completes the Key Journey **"Save a task → run it with a new file → get a new result"** (plan §9).
 
 **Not included**: sharing, exporting, or importing saved tasks (FEAT-123); editing saved code; adding settings to a revision that was saved without them; free-text and date settings; remembering the last values used.
+
+### Design decisions to follow
+
+The design record settles layout, order, emphasis, and wording. Its page rules (UX-001, UX-002, UX-009 to UX-012) apply to every screen here. The **Check** of each decision below is part of that task's **Verify**.
+
+| Task | Follow | In short |
+| --- | --- | --- |
+| TASK-001 | UX-053 | **Edit** opens in place; **Run with another file** stays the only filled button until then |
+| TASK-002 | UX-054 | Revisions are in a fold; **Use this revision again**; "Restored from revision 1" |
+| TASK-003, TASK-005 | UX-033 | Settings for this run are the third part of the approval, between what it will make and what was assumed |
+| TASK-005 | UX-055, UX-056 | Settings appear after a file fits: unit, usual value, range, "Changed", **Use the usual values** |
+| TASK-006 | UX-048 | The by-hand time is part of the **Edit** form |
 
 ### What the code does today
 
@@ -34,9 +46,9 @@ Checked against the code on 2026-12-30.
 - **D5 — A generated run stores no separate values.** It always uses the defaults, and its own immutable `code_version.declared_settings` already records them. Runs of a saved task store every value. One function, `effectiveSettings`, reads both.
 - **D6 — Repairs do not send settings to the AI.** Memory limits prompts to the person's words, the approved payload, filtered diagnostics, and application text. A default may come from the person's file. The repaired code declares its own settings, and the save dialog warns about any that would be lost.
 
-### Open item: needs the user's confirmation
+### Confirmed addition
 
-- **Proposed addition — correct the manual-time estimate (TASK-006).** The plan asks "How long would this take by hand?" once, when saving. Without this addition, a skipped or mistyped answer can never be fixed. TASK-006 is separate, and nothing depends on it. To decline it, delete TASK-006, its state line, and the entries marked *(proposed)*.
+- **Correct the manual-time estimate (TASK-006).** Confirmed by the user on 2026-12-30. The plan asks "How long would this take by hand?" once, when saving; TASK-006 lets the person fix a skipped or mistyped answer. Nothing else depends on it.
 
 ## 2. Data Model (Granular)
 
@@ -116,13 +128,13 @@ Checked against the code on 2026-12-30.
 ## 4. Dependencies
 
 - **Data model step (plan §2)**: done on 2026-12-30. `.spec-lite/data_model.md` is the authority for the schema and includes this spec's §2.
-- **UX design (plan §2, optional here)**: if the shared UX pass has run, follow its record for this feature's screens.
+- **UX design step (plan §2)**: done on 2026-12-30. `.spec-lite/ux_design_next.md` is the authority for layout and wording; the tasks it affects are listed at the top of this spec.
 - **FEAT-111** (built): saved tasks, revisions, fit check, replay, and repair.
 - **FEAT-106, FEAT-107, FEAT-110, FEAT-113** (built): finalize tool, approval gate, run record, and run page.
 - **FEAT-114**: line endings. `reuse/docs-sync.test.ts` fails today on a Windows checkout with `core.autocrlf=true` (confirmed on 2026-12-30: 45 of 46 saved-task tests pass, and this is the one that fails). FEAT-114 fixes it; do not fix it here.
 - **FEAT-117** rewrites the approval screen. The settings list is its own component so that it fits either version.
 - **FEAT-118** checks code before every Python run. Settings never change the code, so its result still applies. Keep its check on every path this feature touches.
-- **FEAT-119** *(proposed, TASK-006 only)*: must already store the manual-time estimate.
+- **FEAT-119** *(TASK-006 only)*: must already store the manual-time estimate.
 
 The order inside stage 2 is not fixed. Only TASK-006 needs another stage 2 feature.
 
@@ -227,9 +239,9 @@ Rules for every task:
 - **Verify**: run a saved task twice on the same file, with 6 and then 12. The results differ, each run record shows its own value, and no AI request is made. Then run a saved task that has no settings and see no change from today.
 - **Depends on**: TASK-004
 
-### TASK-006 (proposed): Correct the manual-time estimate
+### TASK-006: Correct the manual-time estimate
 
-> **Awaiting the user's confirmation. Skip this task until it is given.** Nothing else depends on it.
+> Confirmed by the user on 2026-12-30. It needs FEAT-119, and nothing else depends on it.
 
 - [ ] **Implementation**: In the TASK-001 form and `PATCH /api/templates/:id`, add "How long would this take by hand?". The person can add, correct, or clear it. Use the storage, units, limits, and wording FEAT-119 already has, and add no second column or validator. Leaving the field out of the request keeps the stored answer; null clears it.
 - [ ] **Unit Tests**: Happy: add, correct, and clear. Edge: renaming alone keeps the estimate; restoring a revision keeps it; a cleared estimate is treated like a skipped one in FEAT-119's time-saved figure. Error: values FEAT-119 refuses are refused here with the same message.
@@ -265,7 +277,7 @@ Rules for every task:
 
 > Captured by hooks (`capture-baseline` / `capture-changeset`), not hand-maintained. See `.spec-lite/features/FEAT-121-easier_saved_tasks/changeset.json` — the authoritative deterministic review scope. If that file is absent, fall back to a manually maintained `## Touched Files` list here instead.
 
-When implementation is complete, close these `.spec-lite/TODO.md` items: "Make an older saved-task revision current again" and "Rename a saved task or edit its description" (FEAT-111). If TASK-006 is confirmed and built, also close the item about correcting a saved task's by-hand time.
+When implementation is complete, close these `.spec-lite/TODO.md` items: "Make an older saved-task revision current again" and "Rename a saved task or edit its description" (FEAT-111).
 
 ## 8. State Tracking
 
@@ -274,7 +286,7 @@ When implementation is complete, close these `.spec-lite/TODO.md` items: "Make a
 - [ ] TASK-003: The AI declares settings, and approval shows them
 - [ ] TASK-004: Saved tasks keep their settings
 - [ ] TASK-005: Change settings when running a saved task
-- [ ] TASK-006 (proposed, awaiting confirmation): Correct the manual-time estimate
+- [ ] TASK-006: Correct the manual-time estimate
 - [ ] TASK-007: Prove the journey in a browser
 
 Legend: [ ] Not started | [/] In progress | [x] Completed

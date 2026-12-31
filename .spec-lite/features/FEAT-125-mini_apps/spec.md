@@ -2,13 +2,13 @@
 
 # Feature: Mini Apps
 
-> **Run UX Design before implementing the screens.** No design record or `DESIGN.md` exists. This spec fixes behavior, content, and states, not layout, and cites no `UX-###` decisions. [What UX Design should settle](#what-ux-design-should-settle) lists the open screen decisions and the tasks each one affects. TASK-001 to TASK-003 have no screens and can start first.
+> **Design is settled.** [Design decisions to follow](#design-decisions-to-follow) lists the decisions for each task.
 
 ## 1. Feature Goal
 
 **ID**: FEAT-125
 **Source Plan**: `.spec-lite/plan_next.md`
-**UX Design**: none
+**UX Design**: `.spec-lite/ux_design_next.md` (approved 2026-12-30), with `.spec-lite/DESIGN.md`
 
 A person asks for a small tool, such as a calculator, checklist, tracker, form, quiz, or simple game. They try it inside Auto-Mate, accept it, reopen it from an **Apps** page, and find what they entered still there. They can ask for changes, go back to an earlier version, pin it, clear or export its data, and delete it.
 
@@ -80,7 +80,7 @@ Not tested: other versions, Firefox, Safari, macOS, Linux, and a visible (non-he
 
 | # | Item | Status |
 | --- | --- | --- |
-| V1 | **DEVIATION (needs the user's confirmation before TASK-007).** To change an app, the AI must receive the app's current file. `prompt-context.ts` permits four prompt sources and says a fifth "needs a person", and memory repeats the four. This spec adds `app_source`: a file an AI wrote from the person's typed words. It never contains saved data or a task's files. The provider may differ from the one that wrote it, so the change screen says what is sent and to whom. Without this, every change would rebuild the app from a description. | Awaiting confirmation. Memory then needs an update. |
+| V1 | **DEVIATION (confirmed by the user).** To change an app, the AI must receive the app's current file. `prompt-context.ts` permits four prompt sources and says a fifth "needs a person", and memory repeated the four. This spec adds `app_source`: a file an AI wrote from the person's typed words. It never contains saved data or a task's files. The provider may differ from the one that wrote it, so the change screen says what is sent and to whom. Without this, every change would rebuild the app from a description. | **Confirmed 2026-12-30**, on condition that the change screen says what is sent and to whom. Memory is updated. |
 | V2 | **DEVIATION.** Plan §6 says to accept messages only from the exact frame Auto-Mate opened. The trial shows that is not enough, so this spec uses a private port created before app code runs, and closes it if the frame loads a second document. | Settled here |
 | V3 | **Plan is incomplete.** Plan §6 names two ways a frame can send data out. The trial found a third, `preconnect`. | Closed for apps by TASK-001 and TASK-004. FEAT-124 owns the same fix for reports. |
 | V4 | Plan §6 gives the leak fix to FEAT-124's first task. The app route sends the header itself, so apps do not wait for FEAT-124. If FEAT-124 has already put it in the shared `PROTECTIVE_HEADERS`, reuse that. | Settled here |
@@ -89,17 +89,19 @@ Not tested: other versions, Firefox, Safari, macOS, Linux, and a visible (non-he
 | V7 | Plan §2 says a looping app can freeze its page. That did not happen in the two tested browsers. The rule it supports, never starting an app outside its own page, is kept for the others. | Kept as planned |
 | V8 | Runs without a file have no time or spend limit today, because they have no `RunLifecycle`. This feature gives them the existing generation limits. | Settled here |
 
-### What UX Design should settle
+### Design decisions to follow
 
-| Screen decision | Affects |
-| --- | --- |
-| How a trial looks on the run page: frame size, where **Keep this app** and **Something's wrong** sit, and how "nothing you enter now is kept" stays visible | TASK-004, TASK-005 |
-| How the opens-without-errors check appears while it runs and when it fails | TASK-004 |
-| The Apps list: what identifies an app, and which actions are on the row rather than on the app's own page | TASK-005, TASK-010 |
-| The app's own page: how versions, change, export, clear, and delete are grouped so that deleting is hard to do by accident | TASK-005, TASK-007 to TASK-009 |
-| The open app: full-size layout, a **Close** control that is always outside the frame, and phone width | TASK-005 |
-| How saving status, "saving is off", and "open in another tab" appear without covering the app | TASK-006 |
-| Where pinned apps sit on the home page | TASK-010 |
+The design record settles layout, order, emphasis, and wording. Its page rules (UX-001, UX-002, UX-009 to UX-012) apply to every screen here. The **Check** of each decision below is part of that task's **Verify**.
+
+| Task | Follow | In short |
+| --- | --- | --- |
+| TASK-004 | UX-057, UX-058, UX-060 | "You're trying it out" stays above the frame; frame size; a broken app offers a fix and never **Keep this app** |
+| TASK-004, TASK-005 | UX-036, UX-059 | Name, **Keep this app**, and **Something's wrong** directly below the trial |
+| TASK-005 | UX-003, UX-004, UX-061 | **Apps** in the navigation; rows have only **Pin** and **Open** |
+| TASK-005, TASK-006 | UX-005, UX-064 | An open app hides the navigation; **Close** and the saving status are in a bar outside the frame |
+| TASK-007 | UX-062, UX-063 | **Ask for a change** opens in place and always says what is sent, and to whom |
+| TASK-008, TASK-009 | UX-012, UX-062 | Versions and saved data are in folds; delete is last |
+| TASK-010 | UX-043, UX-045 | Pinned apps are a line of links under **Run again**, absent when there are none |
 
 ## 2. Data Model (Granular)
 
@@ -192,7 +194,7 @@ Not tested: other versions, Firefox, Safari, macOS, Linux, and a visible (non-he
 ## 4. Dependencies
 
 - **Data model step (plan §2)**: done on 2026-12-30. `.spec-lite/data_model.md` is the authority for the schema and includes this spec's §2.
-- **UX design step (plan §2) comes first**: run `/spec-ux-design`, then update the `UX Design` field and the tasks listed at the top of this spec.
+- **UX design step (plan §2)**: done on 2026-12-30. `.spec-lite/ux_design_next.md` is the authority for layout and wording; the tasks it affects are listed at the top of this spec.
 - **Built already:** FEAT-103 (conversation), FEAT-105 (clarification), FEAT-106 (budget, retry), FEAT-107 (review), FEAT-109 (frame rules, protective headers), FEAT-110 (history, deletion).
 - **FEAT-124**, first task: closes the frame leak for reports. The plan builds it first. It is not a technical blocker (V4). Share the header constant and the browser test setup with whichever is built first.
 - **FEAT-119**: turns `/` into the home page. Not a blocker: `PinnedApps` is rendered on whatever `/` shows, which is **New task** today, and moves with the home page.
@@ -297,7 +299,7 @@ Not tested: other versions, Firefox, Safari, macOS, Linux, and a visible (non-he
   - States:
     - **not opened**: name, summary, what the AI wrote, and **Try it**;
     - **checking**;
-    - **ready**: "Nothing you enter while trying it is kept";
+    - **ready**: "You're trying it out. Nothing you enter now is kept.";
     - **did not open properly**: a plain reason, **Check again**, and **Ask the AI to fix it**;
     - **could not load**: retry.
 - [ ] **Unit Tests**:
@@ -315,7 +317,7 @@ Not tested: other versions, Firefox, Safari, macOS, Linux, and a visible (non-he
   - `ReviewRequest` gains optional `appName` (1 to 80 characters). `ReviewService` asks `MiniAppService.accept` to handle a run that has a passed candidate; other runs are unchanged.
   - Accepting requires `open_check = 'passed'`, otherwise `MINI_APP_NOT_CHECKED`. In **one** transaction it creates the app and its `mini_app_task` row (or finds the linked app), appends the version, and marks the run reviewed. `ExecutionRepository.markReviewed` opens no transaction of its own, so it can run inside. Events are published after the commit: `review_decided`, `app_saved` (`appId`, `versionNumber`), then the state change.
   - If the task is linked to an app, its current version must equal the candidate's `base_version_number`, otherwise `MINI_APP_CHANGED`. The message says to reject so the AI can apply the change to the current version.
-  - Rejecting uses the existing path: feedback, then `createFeedbackRetry`. **Ask the AI to fix it** sends a fixed sentence as the feedback, and the next run adds the recorded problem as application text.
+  - Rejecting uses the existing path: feedback, then `createFeedbackRetry`. **Ask the AI to fix it** sends a fixed sentence as the feedback, and the next run adds the recorded problem as application text. From TASK-007 on, both ways of rejecting also send the app's file, so both show TASK-007's sentence about what is sent before the person confirms (UX-063).
   - Routes: `GET /api/apps` (keyset by `id`, 20 by default, 50 at most), `GET /api/apps/:id`, and `GET /api/apps/:id/content`, served exactly as in TASK-004.
   - Pages: **Apps** in the navigation, a list, an app page, and `/apps/$appId/open`, the only page that starts an accepted app. **Close** is outside the frame. The app reads `load()` as `null` and saving as unavailable until TASK-006.
   - `RunResultLead`: a completed app run shows the app's name with **Open app** instead of `SaveTaskDialog` and **Run it again**. The run record and lineage name the app.
@@ -359,7 +361,7 @@ Not tested: other versions, Firefox, Safari, macOS, Linux, and a visible (non-he
 ### TASK-007: Ask for a change
 
 - [ ] **Implementation**:
-  - **Requires the user's answer on V1.**
+  - The user confirmed V1 on 2026-12-30. The sentence in the change form is a condition of that answer, not optional wording.
   - `assemblePromptContext` gains `appSource?: { html: string }`, rendered as `[CURRENT APP FILE]` with provenance `app_source`. Update the module's header. Only `MiniAppRunStrategy` passes it, and only from a candidate or version row.
   - `POST /api/apps/:id/changes` takes `{ request, timeZone }`, with 1 to 8,000 characters. It checks capacity and refuses with `MINI_APP_HAS_OPEN_CHANGE` if a linked task has an unfinished run. It creates the task, run, and `mini_app_task` row in one transaction through `createWithExecution`, then starts the run. A failed start settles the run as `task-route.ts` does.
   - The source for a linked task is chosen in this order:
@@ -376,7 +378,7 @@ Not tested: other versions, Firefox, Safari, macOS, Linux, and a visible (non-he
   - Accepting adds version 2, keeps the data and its revision, and leaves version 1 unchanged.
   - A second change while one is open is refused; a version added meanwhile makes acceptance fail with `MINI_APP_CHANGED`.
   - A trial loads the copy, and saving in it leaves the stored row untouched.
-  - Form: blank request, double click, provider name shown, server error shown.
+  - Form: blank request, double click, provider name shown, server error shown. The same sentence, with the provider's name, is visible beside **Ask the AI to fix it** and in the **Something's wrong** form.
 - [ ] **Documentation Update**: Invoke **Document** update mode for the mini apps and disclosure areas.
 - **Verify**: in the browser, add data to an app, ask for a visible change, try it, and accept it. The change is there, the old data is there, and what was entered during the trial is not.
 - **Depends on**: TASK-006
@@ -413,7 +415,7 @@ Not tested: other versions, Firefox, Safari, macOS, Linux, and a visible (non-he
 
 - [ ] **Implementation**:
   - `PUT /api/apps/:id/pin` takes `{ pinned }`. At most 12 apps can be pinned, and the limit is checked in the same transaction. `GET /api/apps/pinned` returns them all, most recently pinned first; the cap makes paging unnecessary. Register it before `/api/apps/:id`.
-  - `PinnedApps` renders links to `/apps/$appId/open` on `/`. It shows names only and **never mounts a frame**. With no pins it renders nothing. If it cannot load, the rest of the page is unaffected.
+  - `PinnedApps` renders links to `/apps/$appId/open` on `/`. It shows names only, as one line under **Run again**, and **never mounts a frame**. It appears even when there are no saved tasks. With no pins it renders nothing. If it cannot load, the rest of the page is unaffected.
 - [ ] **Unit Tests**: pin and unpin; repeating either changes nothing; the 13th is refused with a message that names the limit; order; a deleted app disappears; the home page contains no `iframe` with pinned apps present, including after hovering; empty and error states.
 - [ ] **Documentation Update**: Invoke **Document** update mode for the mini apps and usage areas.
 - **Verify**: in the browser, pin an app, open `/`, confirm it does not start, and open it from there.
@@ -452,7 +454,7 @@ Not tested: other versions, Firefox, Safari, macOS, Linux, and a visible (non-he
 - **Accessibility**: the frame has a title, focus returns to the control that opened a dialog, and status changes are announced. Every control needed to close or delete an app is outside the frame.
 - **Cost**: a change sends the whole app file, up to 256 KiB, and may do so again on each attempt. The run header already shows the cost Pi reports.
 
-**Memory entries to update after confirmation**, through `/spec-memorize override`: the permitted prompt sources (V1); the new `generating → awaiting_review` step; "Script languages (MVP)", to note HTML for mini apps under P05; and the frame rule, to add the new header.
+**Memory entries to update when this feature is built**, through `/spec-memorize override` (the permitted prompt sources, V1, were updated on 2026-12-30): the new `generating → awaiting_review` step; "Script languages (MVP)", to note HTML for mini apps under P05; and the frame rule, to add the new header.
 
 ## 7. Changeset
 

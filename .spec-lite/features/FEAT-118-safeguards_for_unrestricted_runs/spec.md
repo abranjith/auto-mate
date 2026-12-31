@@ -6,7 +6,7 @@
 
 **ID**: FEAT-118
 **Source Plan**: `.spec-lite/plan_next.md`
-**UX Design**: none
+**UX Design**: `.spec-lite/ux_design_next.md` (approved 2026-12-30), with `.spec-lite/DESIGN.md` (UX-035, UX-042)
 
 Invited testers will run AI-written Python on their own computers before the restricted runner (FEAT-123) exists. This feature lowers the chance of an accident and tells people the truth about what is left.
 
@@ -263,11 +263,11 @@ Time-boxed to one day for the rule work. It comes first because blocking ordinar
     - `UNRESTRICTED_RUN_REMINDER`: "This runs on your computer with the same access you have. Auto-Mate checks it first, but can't contain it."
     - `PILOT_RULES`: "This version is for invited people only."; "Use copies of your files, not the originals."; "Don't use confidential or personal data."; "Use your own AI key, preferably a new one made just for Auto-Mate, with a spending limit."
   - Replace the third sentence of `RUN_INTENT_CAVEATS` with the reminder. The first two stay. A waiting approval opened before the update then no longer matches its digest, and the existing reload handling applies.
-  - `UnrestrictedRunNotice` shows the notice and the rules. On **New task** it appears above the composer until the person selects **Got it**, remembered in this browser with the same storage pattern as `use-technical-details.ts`. On **Settings** it is always shown. It uses `ds` tokens and a real heading and list.
+  - `UnrestrictedRunNotice` shows the notice and the rules. On **New task** it appears directly under the page title, above the composer (UX-042), until the person selects **Got it**, remembered in this browser with the same storage pattern as `use-technical-details.ts`. On **Settings** it is always available, in the fold **What runs on your computer** (UX-042). The reminder at approval is never folded (UX-035). It uses `ds` tokens and a real heading and list.
   - It does not disable the composer. It names no provider and offers no key field; that is FEAT-116.
 - [ ] **Unit Tests**:
   - `safeguard.test.ts`: the reminder and notice each say the code can't be contained and do not say "fully", "safe", "secure", "sandbox", or "isolated"; there are four pilot rules.
-  - `unrestricted-run-notice.test.tsx`, with `reactStrictMode: true`: first visit shows it; **Got it** hides it and a new mount stays hidden; Settings still shows it; storage that throws leaves the page working; keyboard use works.
+  - `unrestricted-run-notice.test.tsx`, with `reactStrictMode: true`: first visit shows it; **Got it** hides it and a new mount stays hidden; Settings still has it, inside its fold; storage that throws leaves the page working; keyboard use works.
   - `verification-contracts.test.ts`: change the assertion that expects "without an isolation boundary" to expect the reminder; the "not a security boundary" sentence stays.
   - `verification-components.test.tsx`, `approval-service.test.ts`: the three caveats render word for word; a digest made with the old sentence is refused as out of date.
   - **E2E** (journey "Attach a file → review what is sent → approve → accept the result → download it", shared with FEAT-117): whichever feature is implemented second adds or extends the Playwright test, with scripted AI answers, and asserts that the reminder is visible before **Run it**. Playwright is not in the repository yet, so the feature that lands first checks the journey by hand.

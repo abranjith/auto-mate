@@ -6,9 +6,20 @@
 
 **ID**: FEAT-120
 **Source Plan**: `.spec-lite/plan_next.md`
-**UX Design**: none
+**UX Design**: `.spec-lite/ux_design_next.md` (approved 2026-12-30), with `.spec-lite/DESIGN.md`
 
 A person can find any file Auto-Mate has made for them without remembering which task made it. One **Results** page lists the outputs of every task, newest first. They can search it, narrow it by kind and date, open or download a file there, and follow a link to the run that made it. They can mark an output as a favorite, find their favorites again, and are told by name which favorites a task deletion will take with it.
+
+### Design decisions to follow
+
+The design record settles layout, order, emphasis, and wording. Its page rules (UX-001, UX-002, UX-009 to UX-012) apply to every screen here. The **Check** of each decision below is part of that task's **Verify**.
+
+| Task | Follow | In short |
+| --- | --- | --- |
+| TASK-002 | UX-003, UX-004, UX-050 | **Results** in the navigation; the title opens the result, then **Download** and a star; no separate **Open** button |
+| TASK-003 | UX-049 | Search field and one **Filters** button with a count, at every width |
+| TASK-004 | UX-050 | The star is named "Favorite: {title}" and uses `aria-pressed` |
+| TASK-005 | UX-012 | Dialog order and focus |
 
 ### What exists today (checked against the code)
 
@@ -99,7 +110,7 @@ Tags, folders, renaming, deleting one output, bulk download across runs, compari
 ## 4. Dependencies
 
 - **Data model step (plan §2)**: done on 2026-12-30. `.spec-lite/data_model.md` is the authority for the schema and includes this spec's §2.
-- **UX design (plan §2, optional here)**: if the shared UX pass has run, follow its record for this feature's screens.
+- **UX design step (plan §2)**: done on 2026-12-30. `.spec-lite/ux_design_next.md` is the authority for layout and wording; the tasks it affects are listed at the top of this spec.
 - **Implemented already**: FEAT-109 (artifacts, viewers, downloads), FEAT-110 (task deletion, paging patterns), FEAT-113 (run page).
 - **No unbuilt feature is required.** If FEAT-115's local access protection exists by then, these routes sit under `/api` and must be covered by it like the others. If FEAT-119 has moved **New task** to its own address, the empty-state link uses that address.
 
@@ -127,15 +138,15 @@ Tags, folders, renaming, deleting one output, bulk download across runs, compari
 ### TASK-002: Browse, open, and download on a Results page
 
 - [ ] **Implementation**:
-  - Add the route `/results` and a **Results** link in `AppNav`, directly after **New task**.
+  - Add the route `/results` and a **Results** link in `AppNav`, directly after **Home** in both bars (UX-003). If FEAT-119 has not been built, place it first in today's navigation.
   - `useResults(filters)` in `results-queries.ts` is an infinite query with key `['results', filters]`, validated against `ResultsPageSchema`, that refetches on window focus. No polling: outputs appear only when a run ends.
   - `ResultsPage` follows `HistoryList`: loading line, error line with the reference and **Try again**, list, and **Load more**, which moves focus to the first new item. Empty: "Nothing here yet. Files your tasks make will show up here." with a **New task** link.
-  - `ResultCard` shows, all as text through `UntrustedText`: the title (or the filename when there is none), the filename when it differs, `describeArtifactType`, size, and `RelativeTime`. It adds **Not listed** for an undeclared file and the run label when the run is not `completed` (decision 1).
-  - One link, "*task name* · Run 2", goes to `/tasks/$taskId/runs/$executionId`. The execution id never appears as text.
-  - **Download** reuses `DownloadLink`. **Open** / **Close** (`aria-expanded`) mounts the viewer below the card. Export the private `Viewer` in `artifact-card.tsx`, with its `Suspense` wrapper, as `ArtifactViewer` and use it in both places. For a report or PDF, **Open** therefore reveals `ArtifactFrame` with its safety lines and its own **Show preview**; opening a card never loads generated HTML by itself.
+  - `ResultCard` shows, all as text through `UntrustedText`: the title (or the filename when there is none), `describeArtifactType`, size, and `RelativeTime`. The filename of a titled output is shown where it opens, and search still covers it. It adds **Not listed** for an undeclared file and the run label when the run is not `completed` (decision 1).
+  - One link, "From *task name* · Run 2", goes to `/tasks/$taskId/runs/$executionId`. The execution id never appears as text.
+  - **Download** reuses `DownloadLink`. **The title is the control that opens the result** (UX-050); there is no separate **Open** button. If FEAT-124 TASK-005 exists, the title is a link to `/view/outputs/$artifactId` **without** `previewConfirmed`, so a report still asks with **Show preview**, and the rest of this bullet does not apply. Until then the title is a button (`aria-expanded`) that mounts and removes the viewer below the card. Export the private `Viewer` in `artifact-card.tsx`, with its `Suspense` wrapper, as `ArtifactViewer` and use it in both places. For a report or PDF, the title therefore reveals `ArtifactFrame` with its safety lines and its own **Show preview**; opening a card never loads generated HTML by itself.
   - `useDeleteTask` also invalidates `['results']`, so a deleted task's files leave the list.
 - [ ] **Unit Tests** (`results-page.test.tsx`, rendered in a `QueryClientProvider` with `reactStrictMode: true`):
-  - Happy: a card shows name, kind, size, and a run link with the right address; **Open** mounts the table viewer and **Close** removes it; **Load more** appends and focuses the first new item.
+  - Happy: a card shows name, kind, size, and a run link with the right address; choosing the title mounts the table viewer and choosing it again removes it (or, with FEAT-124, the title links to the full-size page); **Load more** appends and focuses the first new item.
   - Edge: an untitled undeclared file shows its filename and **Not listed**; a rejected run's output shows "You said this wasn't right"; a completed run's output shows no run label; opening an HTML output mounts no `iframe` until **Show preview**; the empty state links to a new task.
   - Security: each entry of the `HOSTILE` corpus as title, filename, description, and task name renders as literal text and creates no element.
   - Error: a failed request shows **Try again**, which refetches.
@@ -149,12 +160,12 @@ Tags, folders, renaming, deleting one output, bulk download across runs, compari
 - [ ] **Implementation**:
   - **Core, `results-filter.ts`**: `isCalendarDate(text)` accepts a real `YYYY-MM-DD` date only. `resultDateBounds({ from, to, timeZone })` returns `{ from?, before? }` in epoch seconds: the start of the first day and the start of the day **after** the last one, in that zone. It uses `localMidnightUtc` from `reuse/as-of.ts`, exported for this, so days with a clock change are right. It throws `ValidationError` for a date that is not real or when `to` is before `from`.
   - **Address**: `/results?q=&type=&from=&to=`. `validateSearch` drops anything invalid. The address is the only source of the filters; the text box alone keeps local state and updates the address 300 ms after typing stops, with `replace: true`, and only when the trimmed text changed.
-  - **`ResultsFilters`**: a search box labelled **Search your results**; buttons **All** plus the four group labels with `aria-pressed`; two `<input type="date">` fields labelled **Made from** and **Made to**. The zone comes from `Intl.DateTimeFormat().resolvedOptions().timeZone`, injectable as a prop for tests.
+  - **`ResultsFilters`**: a search box labelled **Search your results** and, beside it at every width, a **Filters** button (`aria-expanded`) that shows how many filters are on, for example "Filters (1 on)" (UX-049). It opens the rest: buttons **All** plus the four group labels with `aria-pressed`; two `<input type="date">` fields labelled **Made from** and **Made to**. The zone comes from `Intl.DateTimeFormat().resolvedOptions().timeZone`, injectable as a prop for tests.
   - When **Made to** is before **Made from**, show "Choose an end date on or after the start date." beside the fields and send no request.
   - With filters set and nothing found: "No results match." and **Clear filters**, which resets the address.
 - [ ] **Unit Tests**:
   - `results-filter.test.ts` — happy: one day in `America/New_York` is 24 hours long. Edge: 2026-11-01 there is 25 hours and 2026-03-08 is 23; either date alone gives one bound; the same day at both ends gives that whole day. Error: `2026-02-30`, `2026-1-5`, an empty string, and a reversed range.
-  - `results-page.test.tsx` — with fake timers, typing "sales" sends one search, not five; a group button changes the address and is pressed; the date fields send the expected `from` and `before` for an injected zone; the address restores every control on reload; invalid address values are ignored; a reversed range shows the message and sends nothing; **Clear filters** restores the full list; leaving the page within 300 ms of typing does not navigate back to it.
+  - `results-page.test.tsx` — with fake timers, typing "sales" sends one search, not five; a group button changes the address and is pressed; the **Filters** count follows the address, including after a reload with the panel closed; the date fields send the expected `from` and `before` for an injected zone; the address restores every control on reload; invalid address values are ignored; a reversed range shows the message and sends nothing; **Clear filters** restores the full list; leaving the page within 300 ms of typing does not navigate back to it.
 - [ ] **Documentation Update**: Invoke **Document** update mode for the results library: what search covers, the four groups with their types, and that dates use the person's own time zone. Extend `artifacts/docs-examples.test.ts` to check the documented groups against `RESULT_TYPE_GROUPS`.
 - **Verify**: In the browser, search for a word from a task name and see that task's outputs; combine it with **Pictures** and a date range; reload and see the same view; **Clear filters** brings everything back.
 - **Depends on**: TASK-002
@@ -165,10 +176,10 @@ Tags, folders, renaming, deleting one output, bulk download across runs, compari
   - **Schema**: add `favorite` (section 2) and generate the migration. Existing rows become not favorite.
   - **Contract**: `favorite: boolean` on `ArtifactViewSchema`, mapped in `toArtifactView`; `FavoriteRequestSchema` (`{ favorite: boolean }`, no other keys) and `FavoriteResponseSchema` (`{ id, favorite }`); `favorites: 'true'` as an optional key of `ResultsQuerySchema`, with a matching condition in `listAcrossTasks`.
   - **Route**: `PUT /api/artifacts/:id/favorite` sets the state it is given, so repeating it changes nothing. It carries `originGuard`, like the other write routes; add `config` to `ArtifactRouteDependencies` and pass it at every `createApp` call that supplies `artifacts` (`index.ts`, `support/artifact-app.ts`, `support/history-app.ts`, `artifact-e2e.test.ts`, `history-e2e.test.ts`). `ArtifactRepository.setFavorite(id, value)` returns the row or nothing; the service turns nothing into `ArtifactNotFoundError`. It is allowed in any run state, because it changes no run data. Log `{ artifactId, favorite }` at `debug`. Update the header comments in `artifact-route.ts` ("All seven are read-only GETs") and `artifact-repository.ts` (which says the library is deferred).
-  - **`FavoriteButton`**, used in `ArtifactCard` and `ResultCard`, so an output can be marked on the run page too. The visible label is always **Favorite**, with a decorative star; the state is `aria-pressed`, and the accessible name includes the filename. Guard the request with a `useRef` flag set before sending and cleared when it settles. Show the new state only after the server confirms it; on failure show the server's message beside the button.
+  - **`FavoriteButton`**, used in `ArtifactCard` and `ResultCard`, so an output can be marked on the run page too. It shows a star only, filled when marked; the state is `aria-pressed`, and the accessible name is "Favorite: " and the title, or the filename when there is none (UX-050). Guard the request with a `useRef` flag set before sending and cleared when it settles. Show the new state only after the server confirms it; on failure show the server's message beside the button.
   - **Keeping screens in step**: on success, patch the artifact in place in every cached `['results', …]` and `['artifacts', executionId, …]` query, mark `['results']` stale without refetching (decision 8), and invalidate `['task', String(taskId)]` so the delete dialog's list is current.
   - `useRunArtifacts` in `gate-section.tsx` holds its list in component state today, so a mark made in **How this run was made** would not reach the same file under **Result**. Change it to `useQuery` with key `['artifacts', executionId, ran, registered]`; it still returns `undefined` while loading or after a failure. `useDeleteTask` already removes `['artifacts', runId]` by prefix.
-  - **Results page**: a **Favorites** toggle button beside the type filters, kept in the address as `favorites=true`. Empty: "No favorites yet. Select Favorite on any result to keep it easy to find."
+  - **Results page**: a **Favorites** toggle button beside the type filters, inside **Filters**, kept in the address as `favorites=true`. Empty: "No favorites yet. Select the star on any result to keep it easy to find."
 - [ ] **Unit Tests**:
   - `migration-artifact-favorite.test.ts`, on the pattern of `migration-history-index.test.ts` — rows written before the migration survive with `favorite = 0`; the committed SQL contains no `DROP TABLE`; running it again changes nothing.
   - `artifact-repository.test.ts` — setting, repeating, and clearing the mark; an unknown id returns nothing; the favorites filter combines with search and type; new rows default to not favorite.
@@ -192,7 +203,7 @@ Tags, folders, renaming, deleting one output, bulk download across runs, compari
   - `task-deletion.test.ts` — deleting a task removes its favorite output's row and file, and leaves another task's favorite alone.
   - `delete-task.test.tsx` — one favorite uses the singular sentence; three are all named; `aria-describedby` covers them; a hostile name renders as text; an absent or empty list shows no favorites text; 60 favorites are all present and both buttons are still there.
 - [ ] **Documentation Update**: Invoke **Document** update mode for execution history and the results library: the delete dialog's favorites list in `docs/features/execution-history.md` and `docs/usage.md`, the `favorites` field of `counts`, and a `CHANGELOG.md` entry for FEAT-120.
-- **Verify**: `pnpm lint`, `pnpm typecheck`, `pnpm build`, and `pnpm test` pass. Then click through this journey in the browser: open **Results** → search for an output → open it → mark it **Favorite** → follow its run link → **Delete task** → the dialog names that output and its run → **Keep task** changes nothing → delete → **Results** no longer lists it, with **Favorites** on or off. No E2E browser test is added: this feature completes none of the plan's Key Journeys.
+- **Verify**: `pnpm lint`, `pnpm typecheck`, `pnpm build`, and `pnpm test` pass. Then click through this journey in the browser: open **Results** → search for an output → open it → mark it with the star → follow its run link → **Delete task** → the dialog names that output and its run → **Keep task** changes nothing → delete → **Results** no longer lists it, with **Favorites** on or off. No E2E browser test is added: this feature completes none of the plan's Key Journeys.
 - **Depends on**: TASK-004
 
 ## 6. Cross-Cutting Concerns

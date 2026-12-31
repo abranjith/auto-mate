@@ -6,7 +6,7 @@
 
 **ID**: FEAT-117
 **Source Plan**: `.spec-lite/plan_next.md`
-**UX Design**: none
+**UX Design**: `.spec-lite/ux_design_next.md` (approved 2026-12-30), with `.spec-lite/DESIGN.md`
 
 A person who does not read code can decide two things with confidence: whether to let a script run, and whether its result is right. Today the approval screen leads with checks, digests, and the Python runtime. The review question sits above the results, with nothing beside it to help answer it.
 
@@ -18,19 +18,17 @@ After this feature:
 - A task without a file says honestly what it can do, and never claims to be "Writing code".
 - The main journey works at phone width.
 
-### UX Design pass recommended first
+### Design decisions to follow
 
-The plan recommends **UX Design** before this feature. The user chose to specify now, so this spec fixes behavior, required content, and states, and leaves the final layout open. Run UX Design before implementing the tasks below. If it is skipped, implement the stated defaults.
+The design record settles layout, order, emphasis, and wording. Its page rules (UX-001, UX-002, UX-009 to UX-012) apply to every screen here. The **Check** of each decision below is part of that task's **Verify**.
 
-| Decision to settle | Default if no design exists | Affects |
+| Task | Follow | In short |
 | --- | --- | --- |
-| Order, hierarchy, and exact headings of the three approval questions | Read, made, assumed; then warnings, caveats, buttons | TASK-005 |
-| How warnings and the fixed caveats appear without drowning the three questions | Warnings in an expandable list; caveats always visible | TASK-005 |
-| Evidence layout beside the review question, on desktop and phone | Two columns on wide screens; evidence above the question on a phone | TASK-011, TASK-014 |
-| How strongly an empty result is emphasized | A notice at the top of the Result section | TASK-011 |
-| How the script's account is told apart from measured facts | Separate block with its own heading and an "unchecked" line | TASK-011 |
-| Where the no-file expectation appears on **New task**, and its status label | Hint under the file area; "Working on an answer" | TASK-013 |
-| Phone layout of wide tables, action buttons, and the run header | Table scrolls in its own area; buttons wrap | TASK-014 |
+| TASK-005 | UX-033 to UX-035 | "Run this on your file?": read, make, settings if any, assumed; then warnings; then the caveats, small and always visible |
+| TASK-005, TASK-011 | UX-008, UX-031, UX-032 | Name, one line, the current panel, then one fold, **More about this run**, which holds everything else |
+| TASK-011 | UX-036 to UX-041 | One column; each file carries its own count; the script's account below; then the question |
+| TASK-013 | UX-028 to UX-030 | Hint under the file area, button label, "Working on an answer" |
+| TASK-014 | UX-009, UX-010 | Tables scroll in their own area; buttons wrap; 320 px to 1440 px |
 
 ### Decisions applied
 
@@ -131,7 +129,7 @@ The plan recommends **UX Design** before this feature. The user chose to specify
 ## 4. Dependencies
 
 - **Data model step (plan §2)**: done on 2026-12-30. `.spec-lite/data_model.md` is the authority for the schema and includes this spec's §2.
-- **UX design step (plan §2) comes first**: run `/spec-ux-design`, then update the `UX Design` field and the tasks listed at the top of this spec.
+- **UX design step (plan §2)**: done on 2026-12-30. `.spec-lite/ux_design_next.md` is the authority for layout and wording; the tasks it affects are listed at the top of this spec.
 - Implemented: FEAT-104 (readers and profiles), FEAT-105 (disclosure and clarification), FEAT-106 (generation), FEAT-107 (gate and review), FEAT-108 (runner), FEAT-109 (artifacts), FEAT-110 (run record), FEAT-111 (saved tasks), FEAT-113 (run page and technical switch).
 - FEAT-114 improves heading detection (O2). Not blocking.
 - FEAT-118 co-delivers the Key Journey in TASK-015 and owns the risk notice and reminder wording. Neither feature blocks the other.
@@ -177,7 +175,7 @@ The plan recommends **UX Design** before this feature. The user chose to specify
 
   Read `useShowTechnical`. Only when it is on, show the verdict detail and test counts, the individual checks (`VerificationReport`), the runtime description, the saved-task digest, and technical assumptions. **Always** show the fixed caveats verbatim, saved-task fit warnings and runtime changes, and the reason when approval sends the run back to checking. When `advisoryCount > 0`, show an expandable **Read the N warnings** list with the advisory findings, and change the checkbox text so that it does not refer to a "report above". The server's acknowledgement rule does not change. When checks **block** the run, `GateSection` always shows the blocking findings, with the switch off as well.
 
-  Guard **Run it** and **Cancel** with a `useRef` flag that clears on failure, as memory requires; today only state guards them. Render all script and AI text through `UntrustedText`. If the intent cannot be loaded, show the error and **Try again**; today `useLoaded` swallows the failure and leaves an empty gap.
+  Guard **Run it** and **Cancel** with a `useRef` flag that clears on failure, as memory requires; today only state guards them. Follow the order in UX-033. Replace the header, technical switch, and separate folds of the run page with the structure in UX-031 and UX-032: **More about this run** holds the run number, time, and cost, the links to **How this run was made**, **Conversation**, and **Other runs of this task**, the technical switch, and **Delete task**. Render all script and AI text through `UntrustedText`. If the intent cannot be loaded, show the error and **Try again**; today `useLoaded` swallows the failure and leaves an empty gap.
 - [ ] **Unit Tests**: `verification-components.test.tsx` — happy: three headings and their content with the switch off. With the switch off, no digest, runtime, or check name appears; with it on, all do. Edge: no assumptions; note only; 12 assumptions; formula-like and HTML-like text stays literal. Caveats are verbatim in both modes. Warnings can be read with the switch off, and **Run it** stays disabled until they are acknowledged. Blocking findings show with the switch off. Switching the display does not refetch or change the digest sent. `user.dblClick` sends one decision, and a failure re-arms the button. Loading, error, and retry states.
 - [ ] **Documentation Update**: Invoke **Document** update mode for `docs/features/verification-execution-gate.md`, `docs/quickstart.md`, and `docs/usage.md`.
 - **Verify**: With the switch off, a person can answer the three questions without seeing a digest, package name, or check name. The approval row stores the same `intent_digest` with the switch on or off.
@@ -230,7 +228,7 @@ The plan recommends **UX Design** before this feature. The user chose to specify
 
 ### TASK-011: Put evidence and the review question together
 
-- [ ] **Implementation**: Add `ResultEvidencePanel` ("What Auto-Mate counted") and `ScriptAccount` ("What the script says it did", followed by "Auto-Mate has not checked this."). Move `ReviewPanel` out of `GateSection` into `RunResultLead`, grouped with the evidence: evidence first in reading order, question directly beside it. Keep `id="review"` and `tabIndex={-1}`, so the `#review` links from `NextStepControl` keep working. An empty table shows a notice at the top of **Result**, naming the output and saying it has no rows. After the review, the evidence stays and the question goes.
+- [ ] **Implementation**: Add `ResultEvidencePanel` and `ScriptAccount` ("What the script says it did", followed by "Auto-Mate has not checked this."). The evidence panel is the list of output files, and each file's row carries its own count ("40 → 35 rows"), its difference and column changes in words, **Open**, and **Download** (UX-038). The arrow appears only with exactly one non-empty input table; otherwise the inputs' counts are listed above the files and nothing is subtracted. Under the files: "Auto-Mate counted the rows. It can't tell whether they are the ones you wanted." **Open** shows the viewer below the row, in place of today's **Show preview** toggle, until FEAT-124 gives it a page of its own; a report keeps its own **Show preview** step. Move `ReviewPanel` out of `GateSection` into `RunResultLead`, in the same panel and column: evidence first, question directly below it at every width (UX-036). Keep `id="review"` and `tabIndex={-1}`, so the `#review` links from `NextStepControl` keep working. An empty table shows a notice at the top of **Result**, naming the output and saying it has no rows. After the review, the counts stay in the file rows, and the save offer takes the question's place (UX-041).
 
   States:
   - Loading: "Counting rows and columns…" while the record loads.
@@ -241,9 +239,9 @@ The plan recommends **UX Design** before this feature. The user chose to specify
   - Account absent: "The script did not say." Account `[]`: "The script says it dropped and changed nothing."
 
   The review question is always usable, whatever the evidence state. Failed runs show no evidence panel. Render script text, filenames, and column names as text only. Show at most 10 column names, with **Show all**. Add a `useRef` guard to `ReviewPanel`, cleared on failure.
-- [ ] **Unit Tests**: `components/evidence/result-evidence-panel.test.tsx` — every state above; several inputs side by side; more than 10 columns; HTML-like and formula-like names stay literal. `run-view.test.tsx` — question and evidence are in one group, with the question present exactly once; `#review` focuses it; both answers work while evidence is loading, unavailable, and absent; a saved-code run keeps its repair and replay steps; an accepted run keeps the evidence. `ReviewPanel` — `user.dblClick` submits once, and a failure re-arms it. Update the `GateSection` review test.
+- [ ] **Unit Tests**: `components/evidence/result-evidence-panel.test.tsx` — every state above; several inputs listed above the files, with no arrow and no difference; a count is announced as a full sentence; more than 10 columns; HTML-like and formula-like names stay literal. `run-view.test.tsx` — question and evidence are in one group, with the question present exactly once; `#review` focuses it; both answers work while evidence is loading, unavailable, and absent; a saved-code run keeps its repair and replay steps; an accepted run keeps the evidence. `ReviewPanel` — `user.dblClick` submits once, and a failure re-arms it. Update the `GateSection` review test.
 - [ ] **Documentation Update**: Invoke **Document** update mode for `docs/features/results-outputs-downloads.md`, `docs/features/run-page-lineage-result-first.md`, and `docs/usage.md`.
-- **Verify**: A harness run that removes 2 of 10 rows and adds one column shows both facts beside the question. A run with a header-only output shows the empty notice first.
+- **Verify**: A harness run that removes 2 of 10 rows and adds one column shows both facts in the file's row, above the question. A run with a header-only output shows the empty notice first.
 - **Depends on**: TASK-010
 
 ### TASK-012: Tell the AI what a task without a file can do
@@ -255,7 +253,7 @@ The plan recommends **UX Design** before this feature. The user chose to specify
 
 ### TASK-013: Give a task without a file an honest status and expectation
 
-- [ ] **Implementation**: Add optional `inputCount?: number | null` to `describeRunState`. For `generating`, `0` gives "Working on an answer", `null` (not known yet) gives "Working on it", and a positive or omitted value keeps "Writing code". Add `inputCount` to `RunTimelineItemSchema`, filled per task. Pass it from `RunRecord.inputs`, `TaskHistoryItem.inputCount`, and the timeline to `RunHeader`, `ExecutionStatusBadge`, `HistoryItem`, `LineageRail`, `RunRecordPanel`, the **How this run was made** summary, and `describeStateChange` in `conversation-view.tsx`. Pass `null` while the record loads. Change `INTERRUPTION_MESSAGES.generating` to "This run was interrupted while the AI was working. Run it again to retry.", which is true of both kinds. In `TaskComposer`, when no file is attached, show: "Without a file, Auto-Mate can answer in words but can't make a file. Attach a CSV or Excel file to get a table, chart, or report." Link it to the text area with `aria-describedby`, and never block submission.
+- [ ] **Implementation**: Add optional `inputCount?: number | null` to `describeRunState`. For `generating`, `0` gives "Working on an answer", `null` (not known yet) gives "Working on it", and a positive or omitted value keeps "Writing code". Add `inputCount` to `RunTimelineItemSchema`, filled per task. Pass it from `RunRecord.inputs`, `TaskHistoryItem.inputCount`, and the timeline to `RunHeader`, `ExecutionStatusBadge`, `HistoryItem`, `LineageRail`, `RunRecordPanel`, the **How this run was made** summary, and `describeStateChange` in `conversation-view.tsx`. Pass `null` while the record loads. Change `INTERRUPTION_MESSAGES.generating` to "This run was interrupted while the AI was working. Run it again to retry.", which is true of both kinds. In `TaskComposer`, when no file is attached, show: "Without a file, Auto-Mate can answer in words but can't make a file. Attach a CSV or Excel file to get a table, chart, or report." Place it under the file area (UX-028) and link it to the text area with `aria-describedby`, and never block submission.
 - [ ] **Unit Tests**: `run-wording.test.ts` — `0`, `null`, `1`, and omitted; `inputCount` changes no other status. `docs-sync.test.ts` — add the two new labels. History route — `inputCount` on timeline items for a text-only and a two-file task. Web — "Writing code" appears nowhere on the header, rail, history, record, or transcript of a text-only run; a run with a file still shows it; no flash of "Writing code" while the record loads; the composer hint disappears when a file is attached and returns when it is removed.
 - [ ] **Documentation Update**: Invoke **Document** update mode for the status table in `docs/features/execution-history.md` and for `docs/features/task-conversation-surface.md`. Check off the text-only item in the DX section of `.spec-lite/TODO.md`.
 - **Verify**: Start a task without a file and watch it finish. No screen says "Writing code".
@@ -271,7 +269,7 @@ The plan recommends **UX Design** before this feature. The user chose to specify
 ### TASK-015: Protect the main journey with a browser test
 
 - [ ] **Implementation**: Automate one Key Journey: **attach a file, review what is sent, approve, accept the result, download it**. Reuse the repository's Playwright setup if one exists. Otherwise add `@playwright/test`, pinned to its latest stable version, a config in `packages/web`, and a root `test:e2e` script kept out of `pnpm test`. Start a scripted server from `packages/server/src/__tests__/support/` that uses a temporary data root, a scripted agent, and a scripted Python runner that writes real output files. No AI call, no `uv`, and no real data root. The existing `FakeAgentProvider` takes its steps before the upload exists, so the scripted agent must learn the stored input name when the run starts. **Prove that first, in at most half a day**: pass means a file uploaded through the browser reaches `awaiting_review` with registered outputs. If it fails, seed the upload through the API and record the gap in this spec. Run the journey at desktop and 360-pixel widths. If a CI test workflow exists, add the script to it; today there is only `live-python-runtime.yml`.
-- [ ] **Unit Tests**: The journey asserts, by role and visible text: the exact file description is shown before anything is sent; the three approval questions appear and no digest is visible; evidence states the known row and column change beside the question; **Yes** completes the run; the downloaded file's bytes equal the scripted output; and the page does not scroll sideways at 360 pixels. Add no other browser tests here: edge and error cases are covered in TASK-005 to TASK-013.
+- [ ] **Unit Tests**: The journey asserts, by role and visible text: the exact file description is shown before anything is sent; the three approval questions appear and no digest is visible; evidence states the known row and column change above the question; **Yes** completes the run; the downloaded file's bytes equal the scripted output; and the page does not scroll sideways at 360 pixels. Add no other browser tests here: edge and error cases are covered in TASK-005 to TASK-013.
 - [ ] **Documentation Update**: Invoke **Document** update mode for `README.md` (test commands) and add the feature to `CHANGELOG.md`.
 - **Verify**: `pnpm test:e2e` passes three times in a row with no network access and leaves no process or temporary data behind. Then `pnpm lint`, `pnpm typecheck`, and `pnpm test` all pass.
 - **Depends on**: TASK-013, TASK-014
