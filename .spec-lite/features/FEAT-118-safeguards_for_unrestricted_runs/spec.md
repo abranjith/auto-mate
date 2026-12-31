@@ -50,7 +50,7 @@ Checked in the repository on 2026-12-30:
 
 ## 2. Data Model (Granular)
 
-The implemented Drizzle schema (`packages/server/src/db/schema.ts`) is the starting point. `data_model.md` is reference only. No table or column is added. Two CHECK constraints widen.
+`.spec-lite/data_model.md` is the authority and includes these changes. No table or column is added. Two CHECK constraints widen.
 
 ### Entities & Attributes
 
@@ -140,7 +140,7 @@ These must **not** be blocked:
 
 ## 4. Dependencies
 
-- **Data model step (plan §2) comes first**: `/spec-build-data-model` brings `data_model.md` in line with the implemented schema and this spec's §2. Until then that file is out of date; do not follow it.
+- **Data model step (plan §2)**: done on 2026-12-30. `.spec-lite/data_model.md` is the authority for the schema and includes this spec's §2.
 - **Implemented:** FEAT-106 (repair loop), FEAT-107 (verification and approval), FEAT-108 (locked runtime), FEAT-111 (saved tasks), FEAT-113 (outcome panel).
 - **FEAT-116 (setup):** not required. If it exists, its "what to understand" step shows this feature's notice component, and the first-use notice on **New task** is not shown twice.
 - **FEAT-117 (approval screen):** not required. Both features change the approval text. `RUN_INTENT_CAVEATS` stays the single source, so whichever lands second keeps `UNRESTRICTED_RUN_REMINDER` visible without opening technical details.

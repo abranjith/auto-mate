@@ -50,7 +50,7 @@ Checked against the code on 2026-12-30.
 
 ## 2. Data Model (Granular)
 
-`.spec-lite/data_model.md` is reference only; the Drizzle schema is the starting point. **This feature adds no table, column, or migration.**
+`.spec-lite/data_model.md` is the authority. **This feature adds no table, column, or migration.**
 
 ### Existing tables
 

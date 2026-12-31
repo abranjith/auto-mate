@@ -63,7 +63,7 @@ This feature delivers none of the plan's Key Journeys, so it adds no E2E test.
 
 ## 2. Data Model (Granular)
 
-> The implemented Drizzle schema (`packages/server/src/db/schema.ts`) is the authority. `.spec-lite/data_model.md` is reference only. **This feature has no schema change and no migration.**
+> The implemented Drizzle schema (`packages/server/src/db/schema.ts`) is the authority. `.spec-lite/data_model.md` describes it. **This feature has no schema change and no migration.**
 
 ### Entities & Attributes
 

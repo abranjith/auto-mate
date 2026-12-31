@@ -68,11 +68,11 @@ These are starting targets to confirm, not results:
 
 ### Order and dependencies
 
-Two preparation steps come before the features that need them. Neither has been run yet.
+Two preparation steps come before the features that need them. The data model step was done on 2026-12-30; UX design has not been run.
 
 | Step | Run | Needed before | Why |
 | --- | --- | --- | --- |
-| **Data model** | `/spec-build-data-model`, updating [data_model.md](data_model.md) | The first feature that changes the database: FEAT-117, FEAT-118, FEAT-119, FEAT-120, FEAT-121, FEAT-123, FEAT-125 | Implement treats that file as the authority, but it predates the MVP. Bring it in line with the implemented Drizzle schema, then add the changes these seven specs describe, so they fit together. |
+| **Data model** | `/spec-build-data-model`, updating [data_model.md](data_model.md) | The first feature that changes the database: FEAT-117, FEAT-118, FEAT-119, FEAT-120, FEAT-121, FEAT-123, FEAT-125 | **Done 2026-12-30.** The file matches the implemented schema, includes the changes from these seven specs, and is the authority. Run it again only if a schema decision changes. |
 | **UX design** | `/spec-ux-design`, writing `ux_design_next.md` | FEAT-116, FEAT-117, FEAT-119, FEAT-125 | How clear these screens are decides whether the pilot works. Each spec lists the screen decisions to settle. Cover the new screens of FEAT-120, FEAT-121, and FEAT-124 in the same pass, so navigation, viewers, and settings match; those three can start without it. |
 
 After each step, update the affected specs before implementing them: the schema in their §2, or their `UX Design` field and the tasks they list.
@@ -228,7 +228,7 @@ FEAT-109 already shows tables, images, Markdown, text, JSON, HTML reports, and P
 
 ## 4. Data Model (High-Level)
 
-The implemented Drizzle schema is the starting point. [data_model.md](data_model.md) predates the MVP decisions and is reference only until the data model step in §2, "Order and dependencies", brings it up to date.
+[data_model.md](data_model.md) is the authority for tables and columns, both built and planned. This section stays conceptual.
 
 ### Domain Concepts
 

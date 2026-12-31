@@ -108,7 +108,7 @@ Pi is upgraded from 0.87.1 to 1.12.0 in FEAT-114 (P09). On 2026-12-30 these inte
 
 ## 2. Data Model (Granular)
 
-`.spec-lite/data_model.md` does not cover setup. There is no new table and **no migration**.
+`.spec-lite/data_model.md` lists the two new `app_meta` keys. There is no new table and **no migration**.
 
 ### Entities & Attributes
 

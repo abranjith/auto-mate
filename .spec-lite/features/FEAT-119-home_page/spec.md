@@ -29,7 +29,7 @@ In: the landing page, moving New task to `/new`, one summary read, four sections
 
 Out:
 
-- XP, levels, and streaks (excluded by the plan). `gamification_profile` in `data_model.md` is not used.
+- XP, levels, and streaks (excluded by the plan). No table stores them.
 - Favorites and the results library (FEAT-120), pinned mini apps (FEAT-125), and editing saved-task details (FEAT-121).
 - Charts, trends, date ranges, and rearranging the sections.
 
@@ -57,7 +57,7 @@ No plan statement was found to conflict with the code or with memory.
 
 ## 2. Data Model (Granular)
 
-The implemented Drizzle schema (`packages/server/src/db/schema.ts`) is the starting point. `data_model.md` is reference only.
+`.spec-lite/data_model.md` is the authority and includes this change.
 
 ### Entities & Attributes
 
@@ -132,7 +132,7 @@ Tests, following memory's mirrored `src/__tests__/` layout:
 
 ## 4. Dependencies
 
-- **Data model step (plan §2) comes first**: `/spec-build-data-model` brings `data_model.md` in line with the implemented schema and this spec's §2. Until then that file is out of date; do not follow it.
+- **Data model step (plan §2)**: done on 2026-12-30. `.spec-lite/data_model.md` is the authority for the schema and includes this spec's §2.
 - **UX design step (plan §2) comes first**: run `/spec-ux-design`, then update the `UX Design` field and the tasks listed at the top of this spec.
 - **Implemented features it reads:** FEAT-107 (review), FEAT-109 (artifacts), FEAT-110 (history), FEAT-111 (saved tasks).
 - **No other feature of this plan is required.** Where they meet, whichever is implemented second adapts:

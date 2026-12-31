@@ -50,18 +50,17 @@ The plan recommends **UX Design** before this feature. The user chose to specify
 - **D3 — some "applied" choices are not applied.** `classifyFindings` caps required questions at 3 and demotes the rest to defaults. The disclosure review lists them under **Decisions Auto-Mate applied** and lets the person change them, but `task-composer.tsx`, `run-again-button.tsx`, and `repair-review.tsx` discard the values. Nothing stores them or tells the agent. `docs/features/disclosure-review-clarification.md` records part of this as a limitation. The approval screen cannot truthfully list these choices until TASK-002 fixes it.
 - **D4 — contract gap.** `RunIntentService` puts `asOf` in the intent and its digest, but `RunIntentSchema` omits it. TASK-001 adds it.
 - **D5 — text-only prompts bypass the prompt boundary.** `DisclosureRunStrategy.buildRun` joins strings for a task without files. Memory says `assemblePromptContext` is the only place a prompt is constructed. TASK-012 fixes it.
-- **Open item O1 — cause of rejected runs has no owner.** The plan's pilot measures and Risks table want the cause of every rejected or failed run recorded (request, file, generated code, or app). FEAT-117's bullets do not include it, so it is **not** in this spec. The user should assign it to a feature or keep it as a manual pilot note.
+- **Open item O1 — cause of rejected runs has no owner.** The plan's pilot measures and Risks table want the cause of every rejected or failed run recorded (request, file, generated code, or app). FEAT-117's bullets do not include it, so it is **not** in this spec. Decided by the user on 2026-12-30: it stays a manual pilot note, and `TODO.md` holds the backlog item.
 - **Open item O2 — headings.** Column comparison is best once FEAT-114 fixes heading detection in all-text tables. TASK-006 defines a safe fallback, so this is not a blocking dependency.
 
 ## 2. Data Model (Granular)
 
-> `.spec-lite/data_model.md` is reference only: it predates the implemented schema and has no evidence entity. The starting point is `packages/server/src/db/schema.ts`. All changes are additive, so no table is rebuilt. Generate migrations offline with `pnpm db:generate`; do not assume a migration number, because feature order is not fixed.
+> `.spec-lite/data_model.md` is the authority and includes these changes. All changes are additive, so no table is rebuilt. Generate migrations offline with `pnpm db:generate`; do not assume a migration number, because feature order is not fixed.
 
 ### Entities & Attributes
 
 - **result_evidence** (new): what Auto-Mate measured about one run
   - `id` (INTEGER) — PRIMARY KEY AUTOINCREMENT
-  - `execution_id` (INTEGER) — NOT NULL, FK `execution.id` ON DELETE CASCADE
   - `script_run_id` (INTEGER) — NOT NULL, FK `script_run.id` ON DELETE CASCADE
   - `status` (TEXT) — NOT NULL, one of `measured`, `partial`, `unavailable`
   - `reason` (TEXT) — NULL when `measured`; otherwise `time_limit`, `row_limit`, `unreadable_file`, `stopped`, or `internal`
@@ -83,12 +82,11 @@ The plan recommends **UX Design** before this feature. The user chose to specify
 ### Relationships
 
 - `script_run` 1:0..1 `result_evidence` via `script_run_id`
-- `execution` 1:0..1 `result_evidence` via `execution_id`
+- A run's evidence is found through its one `script_run`. There is no `execution_id`, because two links could disagree.
 
 ### Indexes & Constraints
 
-- Unique index `result_evidence_execution` on `execution_id`: a run has one set of evidence
-- Unique index `result_evidence_script_run` on `script_run_id`
+- Unique index `result_evidence_script_run` on `script_run_id`: a script run, and so a run, has one set of evidence
 - CHECK on `status`; CHECK on `reason`; CHECK that `(status = 'measured') = (reason IS NULL)`; CHECK `duration_ms >= 0`
 - The `template_revision_immutable` trigger lists its columns, so `assumptions` is not covered. Add a second trigger, `template_revision_assumptions_immutable`, in a custom migration.
 
@@ -132,7 +130,7 @@ The plan recommends **UX Design** before this feature. The user chose to specify
 
 ## 4. Dependencies
 
-- **Data model step (plan §2) comes first**: `/spec-build-data-model` brings `data_model.md` in line with the implemented schema and this spec's §2. Until then that file is out of date; do not follow it.
+- **Data model step (plan §2)**: done on 2026-12-30. `.spec-lite/data_model.md` is the authority for the schema and includes this spec's §2.
 - **UX design step (plan §2) comes first**: run `/spec-ux-design`, then update the `UX Design` field and the tasks listed at the top of this spec.
 - Implemented: FEAT-104 (readers and profiles), FEAT-105 (disclosure and clarification), FEAT-106 (generation), FEAT-107 (gate and review), FEAT-108 (runner), FEAT-109 (artifacts), FEAT-110 (run record), FEAT-111 (saved tasks), FEAT-113 (run page and technical switch).
 - FEAT-114 improves heading detection (O2). Not blocking.
@@ -209,7 +207,7 @@ The plan recommends **UX Design** before this feature. The user chose to specify
 
 ### TASK-008: Store evidence when a run succeeds
 
-- [ ] **Implementation**: Add the `result_evidence` table, its migration, and `ResultEvidenceRepository` (`record`, `getByExecution`; failures wrapped in `RepositoryError`). Add `EvidenceService.measure({ executionId, scriptRunId, signal })`: read input facts from the stored profiles through `ExecutionInputs.resolve`, call the measurer, compare, and store one row. It **never throws**. An unexpected failure stores `unavailable` with reason `internal`; if even that write fails, it logs and returns. Call it from `ScriptRunService.settle` for a succeeded verdict only, after `artifacts_registered` is published and before `state.move('awaiting_review')`. Make it an optional dependency, like `registrar`, so existing harness uses keep working; production always supplies it. Evidence failure never changes the outcome. If the person stops the run while it is measuring, store `unavailable` with reason `stopped` and settle the execution as `aborted`: the stop, not the evidence, decides. Status stays `executing` while measuring, so a server crash in that window shows as **Interrupted**, as it does today for any `executing` run.
+- [ ] **Implementation**: Add the `result_evidence` table, its migration, and `ResultEvidenceRepository` (`record`, and `getByExecution`, which joins through `script_run`; failures wrapped in `RepositoryError`). Add `EvidenceService.measure({ executionId, scriptRunId, signal })`: read input facts from the stored profiles through `ExecutionInputs.resolve`, call the measurer, compare, and store one row. It **never throws**. An unexpected failure stores `unavailable` with reason `internal`; if even that write fails, it logs and returns. Call it from `ScriptRunService.settle` for a succeeded verdict only, after `artifacts_registered` is published and before `state.move('awaiting_review')`. Make it an optional dependency, like `registrar`, so existing harness uses keep working; production always supplies it. Evidence failure never changes the outcome. If the person stops the run while it is measuring, store `unavailable` with reason `stopped` and settle the execution as `aborted`: the stop, not the evidence, decides. Status stays `executing` while measuring, so a server crash in that window shows as **Interrupted**, as it does today for any `executing` run.
 - [ ] **Unit Tests**: `migration-result-evidence.test.ts` — existing rows survive; deleting the task removes the evidence; each CHECK and unique index rejects a bad row. `evidence-service.test.ts` — happy: one file with known row and column changes; an empty result; several inputs; no table outputs gives `measured` with `not_a_table`. Edge: a script that overwrites its staged input still gets the original input counts; the time limit gives `partial`. Error: a throwing measurer and a throwing repository both still reach `awaiting_review`. Failed, timed-out, and aborted runs store nothing. Add a "measuring evidence" leg to `cancellation-matrix.test.ts`. A log-capture test proves that no filename, column name, or count of rows is logged.
 - [ ] **Documentation Update**: Invoke **Document** update mode for `docs/architecture.md` (settle sequence and schema) and `docs/features/verification-execution-gate.md`.
 - **Verify**: `pnpm vitest run packages/server/src/__tests__/evidence packages/server/src/__tests__/cancellation-matrix.test.ts packages/server/src/__tests__/verify-execute-review-e2e.test.ts` passes, and a harness run reaches `awaiting_review` with exactly one evidence row.

@@ -76,7 +76,7 @@ The plan starts this feature with a proof that a useful basemap fits the limits 
 
 ## 2. Data Model (Granular)
 
-**No table, column, index, or migration.** `data_model.md` is reference only and has nothing on maps. A map is an ordinary `artifact` row of type `plotly-html`; deletion and retention need no change.
+**No table, column, index, or migration.** A map is an ordinary `artifact` row of type `plotly-html`; deletion and retention need no change.
 
 ### Files and structures
 

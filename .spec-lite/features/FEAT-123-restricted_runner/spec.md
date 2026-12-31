@@ -60,7 +60,7 @@ Checked on 2026-12-30 against primary sources. Nothing was installed and no cont
 
 ## 2. Data Model (Granular)
 
-The implemented Drizzle schema (`packages/server/src/db/schema.ts`) is the starting point; `data_model.md` is reference only and has no equivalent. No new tables.
+`.spec-lite/data_model.md` is the authority and includes these changes. No new tables.
 
 ### Entities & Attributes
 
@@ -69,7 +69,7 @@ The implemented Drizzle schema (`packages/server/src/db/schema.ts`) is the start
   - `image_id` (text) — the full `sha256:` id of the built image. NULL for host environments.
   - For a restricted row, existing columns mean: `spec_digest`, the image recipe digest (TASK-003); `lock_digest`, the script `uv.lock`; `platform`, `linux`; `launcher_digest`, the launcher copied into the image.
 - **script_run** (existing), new column:
-  - `runner` (text) — how this run was executed. NULL for runs made before this feature, which readers treat as `unrestricted`.
+  - `runner` (text) — how this run was executed: `restricted` or `unrestricted`. NOT NULL, DEFAULT `'unrestricted'`, which is true of every run made before this feature.
 
 `RuntimeDetail` (stored as JSON in `verification_run.runtime_detail` and saved-task revisions) gains an optional `container` field holding the image recipe digest. It is **omitted**, not null, for unrestricted runs, so every existing fingerprint stays the same.
 
@@ -119,7 +119,7 @@ Unchanged. `script_run` stays 1:1 with `execution`; `runtime_environment` belong
 
 ## 4. Dependencies
 
-- **Data model step (plan §2) comes first**: `/spec-build-data-model` brings `data_model.md` in line with the implemented schema and this spec's §2. Until then that file is out of date; do not follow it.
+- **Data model step (plan §2)**: done on 2026-12-30. `.spec-lite/data_model.md` is the authority for the schema and includes this spec's §2.
 - **FEAT-101 to FEAT-113**: implemented. This feature builds on FEAT-107's gate and FEAT-108's runtime.
 - **FEAT-118** (per the plan): its source check runs before every `PythonRunner.run` of generated code. It stays in front of this runner, unchanged. If its setup notice and approval reminder exist, TASK-007 makes them follow the runner mode. If they do not exist, there is nothing to change.
 - **FEAT-114** (per the plan): if `.gitattributes` exists, add `packages/server/runtime/restricted/**` as LF, because those bytes are digested. If its separate failure codes exist, keep them.
@@ -231,12 +231,12 @@ Unchanged. `script_run` stays 1:1 with `execution`; `runtime_environment` belong
 
 - [ ] **Implementation**:
   - Add the optional `container` field to `RuntimeDetail`, its normalizer, and the fingerprint. The probe reports `linux` and the recipe digest in restricted mode. `describeRuntimeChange` says in plain words when code moved into or out of the restricted container, or when the container setup changed; `describeRuntime` names it.
-  - `ScriptRunRepository.openGated` stores `runner`; the run record API returns it, reading NULL as `unrestricted`.
+  - `ScriptRunRepository.openGated` stores `runner`; the run record API returns it.
   - `RuntimeEnvironmentRepository.getReady` and `getLatest` take the runner mode as a required argument. `CompatibilityService` asks for the active mode.
   - No special handling is needed for work in flight: a run waiting at approval when the mode changes gets a new fingerprint, so `ApprovalService` already returns it to verification.
 - [ ] **Unit Tests**:
   - Happy: a restricted run stores its runner and a fingerprint that differs from an unrestricted one with identical packages on Linux.
-  - Edge: fingerprints for existing `RuntimeDetail` values are byte-identical to today's (fixed expected hashes); an old run with NULL reads as unrestricted; a saved task from before this feature verifies again and runs after approval.
+  - Edge: fingerprints for existing `RuntimeDetail` values are byte-identical to today's (fixed expected hashes); a run from before the migration reads as unrestricted; a saved task from before this feature verifies again and runs after approval.
   - Error: approve under one mode, switch, restart, then press **Run it** → `reverify`, no `script_run` row, no container; an approval whose fingerprint is stale is refused by `openGated`; a repository rejects an unknown runner value.
   - Both runtimes `ready` at once: each lookup returns its own row.
 - [ ] **Documentation Update**: Invoke **Document** update mode for the verification gate and saved tasks.

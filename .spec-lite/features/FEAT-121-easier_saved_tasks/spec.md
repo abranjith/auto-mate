@@ -21,7 +21,7 @@ Checked against the code on 2026-12-30.
 | Plan claim | Finding |
 |---|---|
 | Rename and restore are missing | Confirmed. `TemplateRepository` has no update method and `routes/template-route.ts` has 13 routes, none of them `PATCH` or restore. |
-| Revisions are immutable | Confirmed, by the triggers in `packages/server/drizzle/20260926160051_save_and_rerun_triggers`. The main trigger lists its columns, so a **new** column can be changed until the trigger is recreated with it. |
+| Revisions are immutable | Confirmed, by the triggers in `packages/server/drizzle/20260926160051_save_and_rerun_triggers`. The main trigger lists its columns, so a **new** column can be changed until a trigger covers it. |
 | A restored copy is a new newest revision | Works with `appendRevision` (`MAX + 1`), except that `template_revision_source` allows one revision per source run. A copy must therefore leave `source_execution_id` empty. |
 | Settings reach the script through a declared input | No such input exists. The as-of date is the precedent: stored on `execution`, passed as environment variables. |
 
@@ -40,7 +40,7 @@ Checked against the code on 2026-12-30.
 
 ## 2. Data Model (Granular)
 
-The implemented schema in `packages/server/src/db/schema.ts` is the starting point; `.spec-lite/data_model.md` is a proposal and has no equivalent columns. Every change is a nullable column with no new `CHECK`, so drizzle-kit has no reason to rebuild a table. Validation is in `packages/core`.
+`.spec-lite/data_model.md` is the authority and includes these changes. Every change is a nullable column with no new `CHECK`, so drizzle-kit has no reason to rebuild a table. Validation is in `packages/core`.
 
 ### Entities & Attributes
 
@@ -76,7 +76,7 @@ The implemented schema in `packages/server/src/db/schema.ts` is the starting poi
 ### Indexes & Constraints
 
 - No new indexes.
-- A custom migration drops `template_revision_immutable` and recreates it with `declared_settings` and `restored_from_revision_number` added to its column list. The other triggers are unchanged.
+- A custom migration adds the trigger `template_revision_settings_immutable`, which refuses any update of `declared_settings` or `restored_from_revision_number`. The existing triggers are unchanged. TASK-002 creates it if its column lands first; the task that adds the second column drops and recreates only this trigger, to cover both.
 - `template_revision_source` is unchanged; a restored copy has a NULL source.
 
 ## 3. Files
@@ -115,7 +115,7 @@ The implemented schema in `packages/server/src/db/schema.ts` is the starting poi
 
 ## 4. Dependencies
 
-- **Data model step (plan §2) comes first**: `/spec-build-data-model` brings `data_model.md` in line with the implemented schema and this spec's §2. Until then that file is out of date; do not follow it.
+- **Data model step (plan §2)**: done on 2026-12-30. `.spec-lite/data_model.md` is the authority for the schema and includes this spec's §2.
 - **UX design (plan §2, optional here)**: if the shared UX pass has run, follow its record for this feature's screens.
 - **FEAT-111** (built): saved tasks, revisions, fit check, replay, and repair.
 - **FEAT-106, FEAT-107, FEAT-110, FEAT-113** (built): finalize tool, approval gate, run record, and run page.
@@ -154,9 +154,9 @@ Rules for every task:
 ### TASK-002: Restore an earlier revision
 
 - [ ] **Implementation**:
-  - Add `restored_from_revision_number`, and recreate the immutability trigger to cover it.
+  - Add `restored_from_revision_number`, covered by `template_revision_settings_immutable` (§2).
   - Allow `RevisionInput.sourceExecutionId` to be null.
-  - Add `TemplateEditService.restore(templateId, revisionId, expectedCurrentNumber)`. In one transaction: check that the revision belongs to this saved task, that it is not the current one, and that the current number is still the expected one. Then append a copy through `appendRevision`, which checks the file digest again. Copy the files, input contract, inputs, outputs, summary, runtime details, clock findings, and note.
+  - Add `TemplateEditService.restore(templateId, revisionId, expectedCurrentNumber)`. In one transaction: check that the revision belongs to this saved task, that it is not the current one, and that the current number is still the expected one. Then append a copy through `appendRevision`, which checks the file digest again. Copy the files, input contract, inputs, outputs, summary, runtime details, clock findings, note, and, if FEAT-117 has added it, `assumptions`.
   - Add `POST /api/templates/:id/revisions/:revisionId/restore` with `{ "currentRevisionNumber": number }`, returning `201` and the detail response. A changed current revision is `409 TEMPLATE_CHANGED` ("This saved task changed since you opened it. Look again before restoring."). Restoring the current revision is `VALIDATION_ERROR`. A revision of another saved task is `404`.
   - Add **Use this revision again** beside every older revision, with a confirmation that says a copy becomes the newest revision and nothing is removed. On `TEMPLATE_CHANGED`, reload the page's data and keep the message visible.
   - Show "Restored from revision N" on a copy. Today any revision without a source run says "From a task since deleted", which would be false. While on this list, replace the raw execution id in "Saved from run …" with "See the run it came from".
@@ -194,7 +194,7 @@ Rules for every task:
 ### TASK-004: Saved tasks keep their settings
 
 - [ ] **Implementation**:
-  - Add `template_revision.declared_settings`, included in the immutability trigger. `SaveService.prepare` copies it from the final version, and `restore` copies it with the rest of the revision.
+  - Add `template_revision.declared_settings`, covered by `template_revision_settings_immutable` (§2). `SaveService.prepare` copies it from the final version, and `restore` copies it with the rest of the revision.
   - Return settings in the revision and save-preview responses. The detail page gets **What you can change**, with each label, usual value, and range or options. Leave the section out when there are none.
   - The save dialog lists the settings being kept. When a repair is being saved as a new revision, also list settings of the current revision that the new one lacks: "The new version no longer has these settings: …". Compare by name. This is a warning, not a refusal.
   - Update `SAVED_TASK_KEEPS` to mention settings and their usual values, since a usual value may come from the person's request or file. The docs quote this sentence, and a test compares them.

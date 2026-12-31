@@ -34,7 +34,7 @@ A person can find any file Auto-Mate has made for them without remembering which
 ### Deviations and open items
 
 - **RESOLVED (user, 2026-12-30) — D08.** D08 deferred a standalone artifact library until after the pilot. P11 overrides it, and memory is updated to match. A favorite does not affect how long an output is kept; tags and per-output deletion stay out.
-- **`data_model.md` contradicts the plan.** It gives `artifact` the columns `saved`, `saved_at`, and `tags`, with saved outputs surviving task deletion. The plan calls that file reference only and says deletion takes the outputs. Do not add those columns or any `SET NULL` behavior.
+- **RESOLVED (2026-12-30) — `data_model.md`.** It no longer has the `saved`, `saved_at`, and `tags` columns, or outputs that survive task deletion.
 
 ### Not included
 
@@ -42,7 +42,7 @@ Tags, folders, renaming, deleting one output, bulk download across runs, compari
 
 ## 2. Data Model (Granular)
 
-The implemented Drizzle schema (`packages/server/src/db/schema.ts`) is the starting point.
+`.spec-lite/data_model.md` is the authority and includes this change.
 
 ### Entities & Attributes
 
@@ -98,7 +98,7 @@ The implemented Drizzle schema (`packages/server/src/db/schema.ts`) is the start
 
 ## 4. Dependencies
 
-- **Data model step (plan §2) comes first**: `/spec-build-data-model` brings `data_model.md` in line with the implemented schema and this spec's §2. Until then that file is out of date; do not follow it.
+- **Data model step (plan §2)**: done on 2026-12-30. `.spec-lite/data_model.md` is the authority for the schema and includes this spec's §2.
 - **UX design (plan §2, optional here)**: if the shared UX pass has run, follow its record for this feature's screens.
 - **Implemented already**: FEAT-109 (artifacts, viewers, downloads), FEAT-110 (task deletion, paging patterns), FEAT-113 (run page).
 - **No unbuilt feature is required.** If FEAT-115's local access protection exists by then, these routes sit under `/api` and must be covered by it like the others. If FEAT-119 has moved **New task** to its own address, the empty-state link uses that address.

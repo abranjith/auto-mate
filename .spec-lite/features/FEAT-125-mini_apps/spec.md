@@ -103,7 +103,7 @@ Not tested: other versions, Firefox, Safari, macOS, Linux, and a visible (non-he
 
 ## 2. Data Model (Granular)
 
-The implemented Drizzle schema, `packages/server/src/db/schema.ts`, is the starting point. `data_model.md` is reference only and has no equivalent tables. These five tables are new, no existing table is rebuilt, and one generated migration plus one custom migration (triggers and event kinds) creates them. Migration names are whatever is next at implementation time.
+`.spec-lite/data_model.md` is the authority and includes these tables. These five tables are new, no existing table is rebuilt, and one generated migration plus one custom migration (triggers and event kinds) creates them. Migration names are whatever is next at implementation time.
 
 ### Entities & Attributes
 
@@ -120,7 +120,7 @@ The implemented Drizzle schema, `packages/server/src/db/schema.ts`, is the start
   - `sha256` (text NOT NULL, length 64), `byte_size` (integer NOT NULL, ≥ 0)
   - `summary` (text NOT NULL): the agent's plain-English description
   - `source_execution_id` (integer null → `execution`, SET NULL)
-  - `restored_from_version` (integer null): set only on a restored copy
+  - `restored_from_version_number` (integer null): set only on a restored copy
   - `created_at` (timestamp NOT NULL)
 - **`mini_app_data`**: at most one row per app.
   - `app_id` (integer PK → `mini_app`, CASCADE)
@@ -134,7 +134,7 @@ The implemented Drizzle schema, `packages/server/src/db/schema.ts`, is the start
   - `status` (text NOT NULL): `refused` or `passed`
   - `name`, `summary`, `html`, `sha256`, `byte_size`: as above. An oversized submission stores empty `html` with its real size.
   - `problems` (text NOT NULL, JSON array): rule names only
-  - `base_version` (integer null): the app's current version when the run was built; null for a new app
+  - `base_version_number` (integer null): the app's current version when the run was built; null for a new app
   - `open_check` (text NOT NULL, default `pending`): `pending`, `passed`, or `failed`
   - `open_problem` (text null, JSON): the bounded shape in TASK-004
   - `checked_at` (timestamp null), `created_at` (timestamp NOT NULL)
@@ -191,7 +191,7 @@ The implemented Drizzle schema, `packages/server/src/db/schema.ts`, is the start
 
 ## 4. Dependencies
 
-- **Data model step (plan §2) comes first**: `/spec-build-data-model` brings `data_model.md` in line with the implemented schema and this spec's §2. Until then that file is out of date; do not follow it.
+- **Data model step (plan §2)**: done on 2026-12-30. `.spec-lite/data_model.md` is the authority for the schema and includes this spec's §2.
 - **UX design step (plan §2) comes first**: run `/spec-ux-design`, then update the `UX Design` field and the tasks listed at the top of this spec.
 - **Built already:** FEAT-103 (conversation), FEAT-105 (clarification), FEAT-106 (budget, retry), FEAT-107 (review), FEAT-109 (frame rules, protective headers), FEAT-110 (history, deletion).
 - **FEAT-124**, first task: closes the frame leak for reports. The plan builds it first. It is not a technical blocker (V4). Share the header constant and the browser test setup with whichever is built first.
@@ -314,7 +314,7 @@ The implemented Drizzle schema, `packages/server/src/db/schema.ts`, is the start
 - [ ] **Implementation**:
   - `ReviewRequest` gains optional `appName` (1 to 80 characters). `ReviewService` asks `MiniAppService.accept` to handle a run that has a passed candidate; other runs are unchanged.
   - Accepting requires `open_check = 'passed'`, otherwise `MINI_APP_NOT_CHECKED`. In **one** transaction it creates the app and its `mini_app_task` row (or finds the linked app), appends the version, and marks the run reviewed. `ExecutionRepository.markReviewed` opens no transaction of its own, so it can run inside. Events are published after the commit: `review_decided`, `app_saved` (`appId`, `versionNumber`), then the state change.
-  - If the task is linked to an app, its current version must equal the candidate's `base_version`, otherwise `MINI_APP_CHANGED`. The message says to reject so the AI can apply the change to the current version.
+  - If the task is linked to an app, its current version must equal the candidate's `base_version_number`, otherwise `MINI_APP_CHANGED`. The message says to reject so the AI can apply the change to the current version.
   - Rejecting uses the existing path: feedback, then `createFeedbackRetry`. **Ask the AI to fix it** sends a fixed sentence as the feedback, and the next run adds the recorded problem as application text.
   - Routes: `GET /api/apps` (keyset by `id`, 20 by default, 50 at most), `GET /api/apps/:id`, and `GET /api/apps/:id/content`, served exactly as in TASK-004.
   - Pages: **Apps** in the navigation, a list, an app page, and `/apps/$appId/open`, the only page that starts an accepted app. **Close** is outside the frame. The app reads `load()` as `null` and saving as unavailable until TASK-006.
@@ -363,7 +363,7 @@ The implemented Drizzle schema, `packages/server/src/db/schema.ts`, is the start
   - `assemblePromptContext` gains `appSource?: { html: string }`, rendered as `[CURRENT APP FILE]` with provenance `app_source`. Update the module's header. Only `MiniAppRunStrategy` passes it, and only from a candidate or version row.
   - `POST /api/apps/:id/changes` takes `{ request, timeZone }`, with 1 to 8,000 characters. It checks capacity and refuses with `MINI_APP_HAS_OPEN_CHANGE` if a linked task has an unfinished run. It creates the task, run, and `mini_app_task` row in one transaction through `createWithExecution`, then starts the run. A failed start settles the run as `task-route.ts` does.
   - The source for a linked task is chosen in this order:
-    1. the passed candidate of the run being retried, if that run was rejected and its `base_version` is still current;
+    1. the passed candidate of the run being retried, if that run was rejected and its `base_version_number` is still current;
     2. the app's current version.
 
     For a new app's retry, use the rejected run's candidate if there is one. A linked task whose app was deleted fails with `MINI_APP_NOT_FOUND`.
@@ -385,7 +385,7 @@ The implemented Drizzle schema, `packages/server/src/db/schema.ts`, is the start
 
 - [ ] **Implementation**:
   - `GET /api/apps/:id/versions` returns number, summary, date, and `restoredFrom`, newest first and paged like the app list, without HTML.
-  - `POST /api/apps/:id/restore` takes `{ versionNumber, expectedCurrent }`. It appends a copy with the same HTML and digest, `restored_from_version` set, and no source run. A stale `expectedCurrent` is `MINI_APP_CHANGED`. Restoring the current version is refused.
+  - `POST /api/apps/:id/restore` takes `{ versionNumber, expectedCurrent }`. It appends a copy with the same HTML and digest, `restored_from_version_number` set, and no source run. A stale `expectedCurrent` is `MINI_APP_CHANGED`. Restoring the current version is refused.
   - The confirmation says that saved data stays as it is, and that the older version may not understand data saved by a newer one.
 - [ ] **Unit Tests**: restoring version 1 of 3 creates version 4 with an identical digest and leaves 1 to 3 unchanged; data untouched; unknown version is `MINI_APP_VERSION_NOT_FOUND`; stale and current versions refused; double click makes one copy; an open change can no longer be accepted; list paging and labels.
 - [ ] **Documentation Update**: Invoke **Document** update mode for the mini apps feature.
