@@ -374,3 +374,6 @@ export * from './contracts/setup-api';
 export * from './setup/index';
 // FEAT-119: the home page.
 export * from './contracts/home-api';
+// FEAT-120: the results library.
+export { ResultItemSchema, ResultsPageSchema, ResultsQuerySchema } from './contracts/results-api';
+export type { ResultItem, ResultsPage, ResultsQuery } from './contracts/results-api';

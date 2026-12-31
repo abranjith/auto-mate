@@ -4,6 +4,17 @@
 
 > Current implemented behavior only. Change history lives in source control.
 
+## Results library
+
+**FEAT-120 — Results Library** _(updated: 2026-12-31 by implement)_
+Source spec: [spec.md](features/FEAT-120-results_library/spec.md)
+
+`/results` lists every task's outputs, newest first, 20 at a time, from `GET /api/artifacts` (closed `ResultsPageSchema`, cursor by artifact id). Outputs of failed and rejected runs are listed with the run's state; undeclared files say **Not listed**. The title opens the file below its row with the run page's viewers (HTML and PDF still wait for **Show preview**), and a link leads to the run by its number. Search covers title, filename, description, and task name, never contents. Filters are kind (four groups in `RESULT_TYPE_GROUPS` that cover every type once), favorites, and first and last day in the browser's time zone. The page address is the only source of search and filters. Nothing polls.
+
+`artifact.favorite` is a mark set with `PUT /api/artifacts/:id/favorite` (origin guard, repeatable). The star is on Results and on the run page, changes only after the server answers, and updates every cached list. A favorite never extends how long a file is kept; the delete dialog names each one with its run. Search text, titles, filenames, and task names are never logged.
+
+---
+
 ## Home and navigation
 
 **FEAT-119 — Home Page** _(updated: 2026-12-31 by implement)_
@@ -13,7 +24,7 @@ Source spec: [spec.md](features/FEAT-119-home_page/spec.md)
 
 Numbers are counted on every read from rows that still exist, once per task: completed tasks, those that ran a saved task (also a deleted one), and files of `completed` runs. Time saved is the sum of `task_template.manual_minutes`, the person's own optional answer in the save dialog (1 to 6,000 minutes, new saved tasks only), over completed reruns; without an estimate nothing is said about time.
 
-From 768 px a top bar links to Home, Saved tasks, History, New task, and Settings; below it a bottom bar has Home, New task, Saved, and **More** (History, Settings). Setup shows neither. The theme (**Match this computer**, **Light**, **Dark**) is in Settings → Appearance. Server health shows only when there is a problem; the database version is under Settings → **Show technical details**.
+From 768 px a top bar links to Home, Results, Saved tasks, History, New task, and Settings; below it a bottom bar has Home, Results, New task, Saved, and **More** (History, Settings). Setup shows neither. The theme (**Match this computer**, **Light**, **Dark**) is in Settings → Appearance. Server health shows only when there is a problem; the database version is under Settings → **Show technical details**.
 
 ---
 
@@ -61,7 +72,7 @@ Before a successful run waits for review, Auto-Mate counts the rows and columns 
 **FEAT-109 — Results, Outputs & Downloads** _(updated: 2026-09-25 by implement)_
 Source spec: [spec.md](features/FEAT-109-results_outputs_downloads/spec.md)
 
-When a run settles, every file the script wrote — declared in `manifest.json` or not — is moved into `artifacts/{taskId}/{artifactId}{ext}`, digested, typed from a fixed nine-type policy (never `.svg`), and recorded; undeclared files are kept and marked, and files that cannot be kept are counted and shown, never fatal and never changing where the run lands. The result panel lists each output with a viewer and a download: server-paged tables for CSV/XLSX (cells as text, formula-like cells counted but never rewritten), images, Markdown with raw HTML disabled, text/JSON heads, and HTML/Plotly/PDF in a frame shown only after **Show preview** that grants scripts and nothing else, over bytes served with a deny-by-default CSP — a browser guarantee only, since the script ran unisolated. **Download all** streams a store-only ZIP. A run with nothing, or less than promised, shows a headline, detail, and next steps wired to real controls. Seven read-only endpoints serve lists, bytes, pages, previews, and archives with `nosniff` and an SHA-256 ETag; outputs live for the life of the task and are deleted with it, never by age.
+When a run settles, every file the script wrote — declared in `manifest.json` or not — is moved into `artifacts/{taskId}/{artifactId}{ext}`, digested, typed from a fixed nine-type policy (never `.svg`), and recorded; undeclared files are kept and marked, and files that cannot be kept are counted and shown, never fatal and never changing where the run lands. The result panel lists each output with a viewer and a download: server-paged tables for CSV/XLSX (cells as text, formula-like cells counted but never rewritten), images, Markdown with raw HTML disabled, text/JSON heads, and HTML/Plotly/PDF in a frame shown only after **Show preview** that grants scripts and nothing else, over bytes served with a deny-by-default CSP — a browser guarantee only, since the script ran unisolated. **Download all** streams a store-only ZIP. A run with nothing, or less than promised, shows a headline, detail, and next steps wired to real controls. Seven read-only endpoints for one run or output serve lists, bytes, pages, previews, and archives with `nosniff` and an SHA-256 ETag; outputs live for the life of the task and are deleted with it, never by age.
 
 ---
 

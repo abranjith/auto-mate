@@ -9,6 +9,7 @@ const HOME_ONLY = { exact: true };
 export function TopNav() {
   return <nav aria-label="Main navigation" className={ds.nav}>
     <Link to="/" activeOptions={HOME_ONLY} className={ds.navLink}>Home</Link>
+    <Link to="/results" className={ds.navLink}>Results</Link>
     <Link to="/saved" className={ds.navLink}>Saved tasks</Link>
     <Link to="/history" className={ds.navLink}>History</Link>
     <Link to="/new" className={ds.navNew}>New task</Link>
@@ -50,6 +51,7 @@ export function BottomNav() {
   const close = (): void => { setOpen(false); queueMicrotask(() => more.current?.focus()); };
   return <nav aria-label="Main navigation" className={ds.tabBar}>
     <Link to="/" activeOptions={HOME_ONLY} className={ds.tabLink}><TabIcon path="M4 11l8-7 8 7v9h-5v-6H9v6H4z" />Home</Link>
+    <Link to="/results" className={ds.tabLink}><TabIcon path="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6" />Results</Link>
     <Link to="/new" className={ds.tabLink}><TabIcon path="M12 5v14M5 12h14" />New task</Link>
     <Link to="/saved" className={ds.tabLink}><TabIcon path="M4 12a8 8 0 1 0 3-6.2M4 4v4h4" />Saved</Link>
     <button ref={more} type="button" className={ds.tabLink} aria-haspopup="dialog" aria-expanded={open} aria-current={inMore ? 'true' : undefined} onClick={() => setOpen(true)}><TabIcon path="M5 7h14M5 12h14M5 17h14" />More</button>

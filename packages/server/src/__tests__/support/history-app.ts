@@ -75,7 +75,7 @@ export async function startFullApp(options: FullAppOptions = {}) {
     generation: { service: h.service },
     verification: { verification: h.verification, intents: h.intents, approval: h.approval, runs: h.scriptRun, review: h.review, assertCapacity: () => h.registry.assertCapacity() },
     runtime: { provisioner, platform: 'linux' },
-    artifacts: { artifacts, root: h.store.root, maxTablePageRows: artifactConfig.maxTablePageRows },
+    artifacts: { artifacts, root: h.store.root, config, maxTablePageRows: artifactConfig.maxTablePageRows },
     history: { history, tasks: h.repos.tasks, deletion, config },
     home: { history, home: new HomeRepository(h.store.connection) },
     templates: { templates, reuse: h.repos.reuse, history, executions: h.repos.executions, save, compatibility, runs, repairs },

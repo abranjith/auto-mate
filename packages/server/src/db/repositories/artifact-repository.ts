@@ -10,19 +10,49 @@
 // cannot be handed the same id.
 //
 // There is deliberately no method that deletes one artifact: retention is the
-// life of the task (D12), and a per-artifact delete belongs to the standalone
-// library D08 defers. Rows go by cascade from `task`, `execution`, or
+// life of the task (D12), and the results library (FEAT-120) lists outputs
+// and marks favorites without changing how long they are kept. Rows go by cascade from `task`, `execution`, or
 // `script_run`; the files go by `ArtifactSweeper`.
 // ---------------------------------------------------------------------------
 
-import { asc, count, desc, eq, sql } from 'drizzle-orm';
-import { AutoMateError, RepositoryError } from '@automate/core';
+import { and, asc, count, desc, eq, gte, inArray, lt, sql, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
+import { AutoMateError, RepositoryError, type ArtifactType } from '@automate/core';
 import type { DatabaseConnection } from '../client';
-import { artifact } from '../schema';
+import { escapeLike } from '../like-sql';
+import { RUN_NUMBER_SQL } from '../run-number-sql';
+import { artifact, execution, task } from '../schema';
 
 export type ArtifactRow = typeof artifact.$inferSelect;
 /** A row to insert, with its pre-allocated id. */
 export type NewArtifactRow = typeof artifact.$inferInsert & { readonly id: number };
+
+/** Which outputs to list. Everything given must match; `from` is included and `before` is not, in seconds since 1970. */
+export interface ArtifactFilter {
+  readonly q?: string;
+  readonly types?: readonly ArtifactType[];
+  /** True lists only marked outputs. */
+  readonly favorites?: boolean;
+  readonly from?: number;
+  readonly before?: number;
+}
+/** One output with what is needed to say where it came from. */
+export interface ArtifactWithOrigin {
+  readonly artifact: ArtifactRow;
+  readonly taskName: string;
+  readonly runNumber: number;
+  readonly status: string;
+  readonly errorCode: string | null;
+}
+
+/** `RUN_NUMBER_SQL` names the run `e`. */
+const run = alias(execution, 'e');
+
+/** Match the words, literally, anywhere in what an output or its task is called. */
+function matching(q: string): SQL {
+  const pattern = `%${escapeLike(q)}%`;
+  return sql`(${sql.join([artifact.title, artifact.filename, artifact.description, task.name].map((column) => sql`${column} like ${pattern} escape '\\'`), sql` or `)})`;
+}
 
 /** Exclusive persistence boundary for `artifact`. */
 export class ArtifactRepository {
@@ -74,6 +104,39 @@ export class ArtifactRepository {
 
   listByTask(taskId: number): ArtifactRow[] {
     return this.read(() => this.connection.db.select().from(artifact).where(eq(artifact.taskId, taskId)).orderBy(asc(artifact.id)).all());
+  }
+
+  /**
+   * One page of every task's outputs, newest first. Ids only increase, so id order is also date order.
+   * @param options The page, by the last id already seen, and the filters.
+   * @returns At most `limit` outputs, and whether more match.
+   */
+  listAcrossTasks({ cursor, limit, q, types, favorites, from, before }: ArtifactFilter & { readonly cursor?: number; readonly limit: number }): { items: ArtifactWithOrigin[]; hasMore: boolean } {
+    const where = and(
+      cursor === undefined ? undefined : lt(artifact.id, cursor),
+      q ? matching(q) : undefined,
+      types ? inArray(artifact.type, [...types]) : undefined,
+      favorites ? eq(artifact.favorite, true) : undefined,
+      from === undefined ? undefined : gte(artifact.registeredAt, new Date(from * 1000)),
+      before === undefined ? undefined : lt(artifact.registeredAt, new Date(before * 1000)),
+    );
+    const rows = this.read(() => this.connection.db
+      .select({ artifact, taskName: task.name, runNumber: sql<number>`${sql.raw(RUN_NUMBER_SQL)}`, status: run.status, errorCode: run.errorCode })
+      .from(artifact).innerJoin(task, eq(task.id, artifact.taskId)).innerJoin(run, eq(run.id, artifact.executionId))
+      .where(where).orderBy(desc(artifact.id)).limit(limit + 1).all());
+    return { items: rows.slice(0, limit), hasMore: rows.length > limit };
+  }
+
+  /**
+   * Mark an output, or take the mark away.
+   * @param id The output.
+   * @param favorite The state to set.
+   * @returns The stored row, or nothing for an unknown id.
+   * @throws RepositoryError when it could not be written.
+   */
+  setFavorite(id: number, favorite: boolean): ArtifactRow | undefined {
+    try { return this.connection.db.update(artifact).set({ favorite }).where(eq(artifact.id, id)).returning().get(); }
+    catch (cause) { throw new RepositoryError('The favorite could not be saved.', cause); }
   }
 
   countByTask(taskId: number): number {

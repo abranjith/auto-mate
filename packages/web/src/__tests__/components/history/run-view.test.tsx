@@ -10,6 +10,9 @@ import { RunIntentPanel } from '../../../components/verification/run-intent-pane
 import { ReviewPanel } from '../../../components/review/review-panel';
 import { ArtifactList } from '../../../components/artifacts/artifact-list';
 import { ClarificationCard } from '../../../components/conversation/clarification-card';
+import { FavoriteButton } from '../../../components/artifacts/favorite-button';
+import { RecordDetail } from '../../../components/history/record-detail';
+import { fakeApi } from '../../support/fake-api';
 import { artifact, list, run } from '../artifacts/artifact-fixtures';
 
 const mock = vi.hoisted(() => ({ stream: null as unknown }));
@@ -51,7 +54,7 @@ function mount(status: ExecutionStatus, events: ConversationEvent[], record?: Ru
   return render(<QueryClientProvider client={client}><RunView taskId="3" executionId={9} /></QueryClientProvider>);
 }
 beforeEach(() => { for (const component of [RunIntentPanel, ReviewPanel, ArtifactList, ClarificationCard]) vi.mocked(component).mockClear(); });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('RunView extraction', () => {
   it('shows the reason a script failed in the result', async () => {
@@ -134,6 +137,24 @@ describe('RunView extraction', () => {
     expect(body.indexOf('Result')).toBeLessThan(body.indexOf('How this run was made'));
     expect(body.indexOf('How this run was made')).toBeLessThan(body.indexOf('Conversation'));
     expect(body.indexOf('Result')).toBeLessThan(body.indexOf('More about this run'));
+  });
+
+  it('shows a favorite marked in the result also in the run record, and the other way round', async () => {
+    fakeApi({ 'PUT /artifacts/1/favorite': (body) => ({ id: 1, ...(body as object) }) });
+    const { getArtifacts } = await import('../../../api/artifact-queries');
+    for (let read = 0; read < 2; read += 1) vi.mocked(getArtifacts).mockResolvedValueOnce(list([artifact({ executionId: 9 })]));
+    vi.mocked(ArtifactList).mockImplementation(({ list: { artifacts } }) => <>{artifacts.map((entry) => <FavoriteButton key={entry.id} artifact={entry} />)}</>);
+    try {
+      const view = mount('completed', [verified, ran, registered]);
+      view.rerender(<QueryClientProvider client={client}><RunView taskId="3" executionId={9} /><RecordDetail kind="outputs" executionId={9} /></QueryClientProvider>);
+      const stars = () => view.getAllByRole('button', { name: 'Favorite: Totals' });
+      const marks = () => stars().map((star) => star.getAttribute('aria-pressed'));
+      await waitFor(() => expect(marks()).toEqual(['false', 'false']));
+      fireEvent.click(stars()[0]!);
+      await waitFor(() => expect(marks()).toEqual(['true', 'true']));
+      fireEvent.click(stars()[1]!);
+      await waitFor(() => expect(marks()).toEqual(['false', 'false']));
+    } finally { vi.mocked(ArtifactList).mockImplementation(() => <div>artifact list</div>); }
   });
 
   it('puts the final text-only answer once above the conversation', async () => {

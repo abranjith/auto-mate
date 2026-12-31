@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { ArtifactList } from '../../../components/artifacts/artifact-list';
 import { UNDECLARED_SENTENCE } from '../../../components/artifacts/artifact-card';
 import { RunResult } from '../../../components/execution/run-result';
 import { ConversationView, describeRegistration } from '../../../components/conversation/conversation-view';
+import { renderWithClient as render } from '../../support/fake-api';
 import { HOSTILE, artifact, list, run } from './artifact-fixtures';
 
 afterEach(cleanup);

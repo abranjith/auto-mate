@@ -7,6 +7,8 @@ import { createTempStore, type TempStore } from '../support/ingestion-fixtures';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { ExecutionRepository } from '../../db/repositories/execution-repository';
 import { TaskDeletionService } from '../../history/task-deletion-service';
+import { ArtifactRepository } from '../../db/repositories/artifact-repository';
+import { homeRows } from '../support/home-rows';
 import { treesForTask } from '../../history/task-owned-trees';
 import type { TaskSessionRegistry } from '../../conversation/task-session-registry';
 
@@ -48,6 +50,15 @@ describe('whole task deletion', () => {
       for (const tree of treesForTask(store.paths, second.task.id, [second.execution.id])) expect(existsSync(tree.fullPath)).toBe(true);
       expect(existsSync(path.join(outside, 'sentinel'))).toBe(true);
     } finally { rmSync(outside, { recursive: true, force: true }); }
+  });
+
+  it('removes a favorite output with its task, row and file, and leaves another task\'s favorite alone', async () => {
+    const { store, deletion } = setup(); const rows = homeRows(store.connection); const artifacts = new ArtifactRepository(store.connection);
+    const [gone, kept] = ['gone', 'kept'].map((name) => { const task = rows.task(name); const run = rows.run(task, 'completed'); rows.file(task, run, `${name}.csv`); plant(store, task, [run], name); return { task, output: artifacts.listByTask(task)[0]!.id, file: path.join(store.paths.root, 'artifacts', String(task), 'owned') }; });
+    for (const { output, file } of [gone!, kept!]) { artifacts.setFavorite(output, true); expect(existsSync(file)).toBe(true); }
+    expect(await deletion.delete(gone!.task)).toMatchObject({ removed: { outputs: 1 }, filesPendingRemoval: 0 });
+    expect([artifacts.getById(gone!.output), existsSync(gone!.file)]).toEqual([undefined, false]);
+    expect([artifacts.getById(kept!.output)?.favorite, existsSync(kept!.file)]).toEqual([true, true]);
   });
 
   it('reports a locked tree as pending removal while the rows are gone and every other tree is removed', async () => {

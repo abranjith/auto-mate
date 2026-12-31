@@ -60,5 +60,6 @@ describe('useDeleteTask', () => {
     expect(client.getQueryData(['task-uploads', 3])).toBeUndefined();
     expect(client.getQueryData(['execution', 99])).toEqual({ id: 99 });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['history'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['results'] });
   });
 });

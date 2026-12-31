@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ArtifactPreview, TablePage } from '@automate/core';
 import { ArtifactTable, formulaNotice } from '../../../components/artifacts/artifact-table';
@@ -8,6 +8,7 @@ import { ArtifactText } from '../../../components/artifacts/artifact-text';
 import { ARTIFACT_MARKDOWN_OPTIONS, ArtifactMarkdown } from '../../../components/artifacts/artifact-markdown';
 import { MARKDOWN_OPTIONS } from '../../../components/conversation/assistant-message';
 import { ArtifactCard } from '../../../components/artifacts/artifact-card';
+import { renderWithClient as render } from '../../support/fake-api';
 import { HOSTILE, artifact } from './artifact-fixtures';
 
 afterEach(cleanup);
@@ -153,7 +154,7 @@ describe('ArtifactCard', () => {
 
   it('offers only a download for a file it cannot show', () => {
     render(<ul><ArtifactCard artifact={artifact({ renderMode: 'download_only' })} /></ul>);
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Favorite: Totals']);
     expect(screen.getByRole('link', { name: /^Download:/ })).toBeTruthy();
     expect(screen.getByText('This file is not shown in the app. Download it to open it.')).toBeTruthy();
   });

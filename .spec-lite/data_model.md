@@ -626,7 +626,7 @@ One output file. Its path uses its id, never its filename.
 | `content_scan` | TEXT | — | — | JSON counts only, never a cell value |
 | `registered_at` | INTEGER | NOT NULL | `unixepoch()` | When it was registered |
 | `created_at` | INTEGER | NOT NULL | `unixepoch()` | Record creation time |
-| `favorite` | INTEGER | NOT NULL | `false` | *(planned: FEAT-120)* The person marked it. Never extends how long it is kept |
+| `favorite` | INTEGER | NOT NULL | `false` | The person marked it (FEAT-120). Never extends how long it is kept |
 
 Checks:
 
@@ -1055,7 +1055,7 @@ The application is not public, so **existing data does not have to be preserved*
 | FEAT-118 (built) | `blocked` and `safeguard` | `20261231023051_safeguards` rebuilds `generation_attempt` and `verification_check` |
 | FEAT-117 | `result_evidence`; `assumptions` on two tables | Adds only, plus trigger `template_revision_assumptions_immutable` |
 | FEAT-119 (built) | `manual_minutes` | `20261231195714_manual_time` adds only |
-| FEAT-120 | `favorite` | Adds only |
+| FEAT-120 (built) | `favorite` | `20261231225530_artifact_favorite` adds only |
 | FEAT-121 | Five columns on four tables | Adds only, plus trigger `template_revision_settings_immutable` |
 | FEAT-125 | Five tables, two event kinds | Adds only, plus two triggers on `mini_app_version` |
 | FEAT-123 | `runner` twice, `image_id` | Adds only |

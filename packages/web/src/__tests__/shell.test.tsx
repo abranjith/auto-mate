@@ -17,13 +17,13 @@ const navigation = async () => within(await screen.findByRole('navigation', { na
 const places = (nav: Awaited<ReturnType<typeof navigation>>) => nav.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')]);
 const current = (nav: Awaited<ReturnType<typeof navigation>>) => nav.getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page').map((link) => link.textContent);
 
-it('opens on Home, without the task box, and lists the five places in the top bar', async () => {
+it('opens on Home, without the task box, and lists the six places in the top bar', async () => {
   screenWidth(true);
   renderApp('/', connectedState());
   expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeTruthy();
   expect(screen.queryByRole('textbox')).toBeNull();
   const nav = await navigation();
-  expect(places(nav)).toEqual([['Home', '/'], ['Saved tasks', '/saved'], ['History', '/history'], ['New task', '/new'], ['Settings', '/settings']]);
+  expect(places(nav)).toEqual([['Home', '/'], ['Results', '/results'], ['Saved tasks', '/saved'], ['History', '/history'], ['New task', '/new'], ['Settings', '/settings']]);
   expect(current(nav)).toEqual(['Home']);
 });
 
@@ -34,11 +34,11 @@ it('has New task at its own address, where only New task is the current place', 
   expect(current(await navigation())).toEqual(['New task']);
 });
 
-it('has four items on a phone, and More opens the other two', async () => {
+it('has five items on a phone, and More opens the other two', async () => {
   screenWidth(false);
   const { router } = renderApp('/new', connectedState());
   const nav = await navigation();
-  expect(places(nav)).toEqual([['Home', '/'], ['New task', '/new'], ['Saved', '/saved']]);
+  expect(places(nav)).toEqual([['Home', '/'], ['Results', '/results'], ['New task', '/new'], ['Saved', '/saved']]);
   expect(current(nav)).toEqual(['New task']);
   const more = nav.getByRole('button', { name: 'More' });
   await userEvent.click(more);
@@ -53,6 +53,13 @@ it('has four items on a phone, and More opens the other two', async () => {
   await waitFor(() => expect(router.state.location.pathname).toBe('/settings'));
   expect(screen.queryByRole('dialog')).toBeNull();
   await waitFor(() => expect(more.getAttribute('aria-current')).toBe('true'));
+});
+
+it.each([true, false])('marks Results as the current place, also with a filter on (wide: %s)', async (wide) => {
+  screenWidth(wide);
+  renderApp('/results?type=tables', connectedState(), { handlers: { 'GET /artifacts': () => ({ items: [], nextCursor: null, hasMore: false }) } });
+  expect(await screen.findByRole('heading', { level: 1, name: 'Results' })).toBeTruthy();
+  expect(current(await navigation())).toEqual(['Results']);
 });
 
 it('hides the places to go during setup, on either width', async () => {

@@ -118,7 +118,7 @@ Tags, folders, renaming, deleting one output, bulk download across runs, compari
 
 ### TASK-001: List outputs across all tasks through the API
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - **Core, `results-filter.ts`** (browser-safe): `RESULT_TYPE_GROUPS`, a frozen map from `tables | reports | pictures | text` to `{ label, types }` as in decision 4, and `describeArtifactType(type)`, a total function giving a plain name (`csv` "Table (CSV)", `xlsx` "Excel workbook", `plotly-html` "Interactive chart", `html` "Report", `pdf` "PDF", `markdown` "Formatted text", `image` "Picture", `text` "Text file", `json` "Data file (JSON)").
   - **Core, `results-api.ts`**:
     - `ResultsQuerySchema`: optional `cursor`, `limit`, `q` (at most `HISTORY_SEARCH_MAX_CHARS`), `type` (a group key), `from`, and `before`; no other keys. `from` and `before` are whole epoch seconds as digit strings of up to 12 digits; `from` is inclusive, `before` exclusive. Reuse the cursor and limit schemas from `history-api.ts` by exporting them, and reuse `HISTORY_PAGE_DEFAULT`; do not copy either.
@@ -127,17 +127,17 @@ Tags, folders, renaming, deleting one output, bulk download across runs, compari
   - **Repository**: `ArtifactRepository.listAcrossTasks({ cursor?, limit, q?, types?, from?, before? })` joins `task` and `execution`, orders by `artifact.id` descending, and reads `limit + 1` rows to know whether more exist. Bind every value. Escape `\`, `%`, and `_` in the search text as `HistoryRepository` does; move its `escapeLike` to `db/like-sql.ts` and use it in both. The run number is the same correlated count as `RUN_NUMBER_SQL` in `history-repository.ts`.
   - **Service**: `ArtifactService.listAll(options)` maps rows with `toArtifactView`, so no path leaves the server.
   - **Route**: `GET /api/artifacts` in `artifact-route.ts`. Trim `q` and treat blank as absent. An invalid query is a `ValidationError`. Log at `debug` only `{ count, hasMore, type, hasQuery, hasDates }`.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - `results-filter.test.ts` — happy: every member of `ARTIFACT_TYPES` is in exactly one group and has a name, so a tenth type fails the build. Edge: no name equals the raw type id.
   - `results-api.test.ts` — accepts an empty query and a full one; rejects `limit=51`, `limit=0`, `type=csv`, `from=-1`, `from=2026-12-01`, an unknown key, and an array value.
   - `artifact-repository.test.ts` — happy: outputs of two tasks interleave newest first with the right task name and run number, and the run number equals `HistoryRepository.listRuns` for the same run. Paging: 45 rows give pages of 20, 20, and 5 with no repeats, and a row inserted between pages does not shift the next one. Search: matches in each of the four columns; `100%` and `a_b` match literally; a null title does not hide a filename match. Filters: each group; `from` includes its own second and `before` excludes it; all filters combined. Error: a closed database gives `RepositoryError`. The existing "has no method that deletes a single artifact" test still passes unchanged.
   - `results-route.test.ts` — happy: outputs of a `completed`, a `failed`, and a `rejected` run are all listed with their run status, and the response matches `ResultsPageSchema`. Edge: no outputs gives an empty page with `nextCursor: null`. Error: each invalid query gives 400 with the standard error shape. Security: no response contains the data root in any separator form; with `capturingLogger`, no log line contains the search text, a filename, a title, or a task name.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the results library: create `docs/features/results-library.md` with the API section, add the route to the endpoint table in `docs/usage.md` and to `packages/server/README.md`, and describe the new core modules in `packages/core/README.md`.
+- [x] **Documentation Update**: Invoke **Document** update mode for the results library: create `docs/features/results-library.md` with the API section, add the route to the endpoint table in `docs/usage.md` and to `packages/server/README.md`, and describe the new core modules in `packages/core/README.md`.
 - **Verify**: With `pnpm dev` and at least two finished tasks, `curl "http://127.0.0.1:4317/api/artifacts?limit=1"` returns the newest output with its task name and run number, and passing its `nextCursor` back returns the next one. `results-route.test.ts` passes.
 
 ### TASK-002: Browse, open, and download on a Results page
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Add the route `/results` and a **Results** link in `AppNav`, directly after **Home** in both bars (UX-003). If FEAT-119 has not been built, place it first in today's navigation.
   - `useResults(filters)` in `results-queries.ts` is an infinite query with key `['results', filters]`, validated against `ResultsPageSchema`, that refetches on window focus. No polling: outputs appear only when a run ends.
   - `ResultsPage` follows `HistoryList`: loading line, error line with the reference and **Try again**, list, and **Load more**, which moves focus to the first new item. Empty: "Nothing here yet. Files your tasks make will show up here." with a **New task** link.
@@ -145,34 +145,34 @@ Tags, folders, renaming, deleting one output, bulk download across runs, compari
   - One link, "From *task name* · Run 2", goes to `/tasks/$taskId/runs/$executionId`. The execution id never appears as text.
   - **Download** reuses `DownloadLink`. **The title is the control that opens the result** (UX-050); there is no separate **Open** button. If FEAT-124 TASK-005 exists, the title is a link to `/view/outputs/$artifactId` **without** `previewConfirmed`, so a report still asks with **Show preview**, and the rest of this bullet does not apply. Until then the title is a button (`aria-expanded`) that mounts and removes the viewer below the card. Export the private `Viewer` in `artifact-card.tsx`, with its `Suspense` wrapper, as `ArtifactViewer` and use it in both places. For a report or PDF, the title therefore reveals `ArtifactFrame` with its safety lines and its own **Show preview**; opening a card never loads generated HTML by itself.
   - `useDeleteTask` also invalidates `['results']`, so a deleted task's files leave the list.
-- [ ] **Unit Tests** (`results-page.test.tsx`, rendered in a `QueryClientProvider` with `reactStrictMode: true`):
+- [x] **Unit Tests** (`results-page.test.tsx`, rendered in a `QueryClientProvider` with `reactStrictMode: true`):
   - Happy: a card shows name, kind, size, and a run link with the right address; choosing the title mounts the table viewer and choosing it again removes it (or, with FEAT-124, the title links to the full-size page); **Load more** appends and focuses the first new item.
   - Edge: an untitled undeclared file shows its filename and **Not listed**; a rejected run's output shows "You said this wasn't right"; a completed run's output shows no run label; opening an HTML output mounts no `iframe` until **Show preview**; the empty state links to a new task.
   - Security: each entry of the `HOSTILE` corpus as title, filename, description, and task name renders as literal text and creates no element.
   - Error: a failed request shows **Try again**, which refetches.
   - `shell.test.tsx` — **Results** is a navigation link and is marked active on `/results`. `history-queries.test.tsx` — deleting a task invalidates `['results']`.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the results library: the page itself in `docs/features/results-library.md`, a **Results** row in the page table of `docs/usage.md`, and `packages/web/README.md`.
+- [x] **Documentation Update**: Invoke **Document** update mode for the results library: the page itself in `docs/features/results-library.md`, a **Results** row in the page table of `docs/usage.md`, and `packages/web/README.md`.
 - **Verify**: In the browser, open **Results**: outputs of different tasks appear together; a CSV opens as a table, a report shows its safety lines before **Show preview**, **Download** saves the file, and the run link opens the right run. At 375 px wide nothing scrolls sideways except a table inside its own area.
 - **Depends on**: TASK-001
 
 ### TASK-003: Search and filter the page
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - **Core, `results-filter.ts`**: `isCalendarDate(text)` accepts a real `YYYY-MM-DD` date only. `resultDateBounds({ from, to, timeZone })` returns `{ from?, before? }` in epoch seconds: the start of the first day and the start of the day **after** the last one, in that zone. It uses `localMidnightUtc` from `reuse/as-of.ts`, exported for this, so days with a clock change are right. It throws `ValidationError` for a date that is not real or when `to` is before `from`.
   - **Address**: `/results?q=&type=&from=&to=`. `validateSearch` drops anything invalid. The address is the only source of the filters; the text box alone keeps local state and updates the address 300 ms after typing stops, with `replace: true`, and only when the trimmed text changed.
   - **`ResultsFilters`**: a search box labelled **Search your results** and, beside it at every width, a **Filters** button (`aria-expanded`) that shows how many filters are on, for example "Filters (1 on)" (UX-049). It opens the rest: buttons **All** plus the four group labels with `aria-pressed`; two `<input type="date">` fields labelled **Made from** and **Made to**. The zone comes from `Intl.DateTimeFormat().resolvedOptions().timeZone`, injectable as a prop for tests.
   - When **Made to** is before **Made from**, show "Choose an end date on or after the start date." beside the fields and send no request.
   - With filters set and nothing found: "No results match." and **Clear filters**, which resets the address.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - `results-filter.test.ts` — happy: one day in `America/New_York` is 24 hours long. Edge: 2026-11-01 there is 25 hours and 2026-03-08 is 23; either date alone gives one bound; the same day at both ends gives that whole day. Error: `2026-02-30`, `2026-1-5`, an empty string, and a reversed range.
   - `results-page.test.tsx` — with fake timers, typing "sales" sends one search, not five; a group button changes the address and is pressed; the **Filters** count follows the address, including after a reload with the panel closed; the date fields send the expected `from` and `before` for an injected zone; the address restores every control on reload; invalid address values are ignored; a reversed range shows the message and sends nothing; **Clear filters** restores the full list; leaving the page within 300 ms of typing does not navigate back to it.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the results library: what search covers, the four groups with their types, and that dates use the person's own time zone. Extend `artifacts/docs-examples.test.ts` to check the documented groups against `RESULT_TYPE_GROUPS`.
+- [x] **Documentation Update**: Invoke **Document** update mode for the results library: what search covers, the four groups with their types, and that dates use the person's own time zone. Extend `artifacts/docs-examples.test.ts` to check the documented groups against `RESULT_TYPE_GROUPS`.
 - **Verify**: In the browser, search for a word from a task name and see that task's outputs; combine it with **Pictures** and a date range; reload and see the same view; **Clear filters** brings everything back.
 - **Depends on**: TASK-002
 
 ### TASK-004: Mark outputs as favorites
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - **Schema**: add `favorite` (section 2) and generate the migration. Existing rows become not favorite.
   - **Contract**: `favorite: boolean` on `ArtifactViewSchema`, mapped in `toArtifactView`; `FavoriteRequestSchema` (`{ favorite: boolean }`, no other keys) and `FavoriteResponseSchema` (`{ id, favorite }`); `favorites: 'true'` as an optional key of `ResultsQuerySchema`, with a matching condition in `listAcrossTasks`.
   - **Route**: `PUT /api/artifacts/:id/favorite` sets the state it is given, so repeating it changes nothing. It carries `originGuard`, like the other write routes; add `config` to `ArtifactRouteDependencies` and pass it at every `createApp` call that supplies `artifacts` (`index.ts`, `support/artifact-app.ts`, `support/history-app.ts`, `artifact-e2e.test.ts`, `history-e2e.test.ts`). `ArtifactRepository.setFavorite(id, value)` returns the row or nothing; the service turns nothing into `ArtifactNotFoundError`. It is allowed in any run state, because it changes no run data. Log `{ artifactId, favorite }` at `debug`. Update the header comments in `artifact-route.ts` ("All seven are read-only GETs") and `artifact-repository.ts` (which says the library is deferred).
@@ -180,29 +180,29 @@ Tags, folders, renaming, deleting one output, bulk download across runs, compari
   - **Keeping screens in step**: on success, patch the artifact in place in every cached `['results', …]` and `['artifacts', executionId, …]` query, mark `['results']` stale without refetching (decision 8), and invalidate `['task', String(taskId)]` so the delete dialog's list is current.
   - `useRunArtifacts` in `gate-section.tsx` holds its list in component state today, so a mark made in **How this run was made** would not reach the same file under **Result**. Change it to `useQuery` with key `['artifacts', executionId, ran, registered]`; it still returns `undefined` while loading or after a failure. `useDeleteTask` already removes `['artifacts', runId]` by prefix.
   - **Results page**: a **Favorites** toggle button beside the type filters, inside **Filters**, kept in the address as `favorites=true`. Empty: "No favorites yet. Select the star on any result to keep it easy to find."
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - `migration-artifact-favorite.test.ts`, on the pattern of `migration-history-index.test.ts` — rows written before the migration survive with `favorite = 0`; the committed SQL contains no `DROP TABLE`; running it again changes nothing.
   - `artifact-repository.test.ts` — setting, repeating, and clearing the mark; an unknown id returns nothing; the favorites filter combines with search and type; new rows default to not favorite.
   - `results-route.test.ts` — happy: `PUT` then `GET /api/artifacts/:id`, the run's list, and `?favorites=true` all agree. Error: unknown id gives 404 `ARTIFACT_NOT_FOUND`; `{}`, `{ "favorite": "yes" }`, and an extra key give 400; a foreign `Origin` gives `ORIGIN_REJECTED` and changes nothing; `?favorites=1` gives 400.
   - `favorite-button.test.tsx` — `user.dblClick` sends one request; the button is not pressed until the server answers; a failure keeps the old state, shows the message, and allows another try; success patches both cached lists and invalidates the task.
   - `results-page.test.tsx` — unmarking with **Favorites** on keeps the card on screen, unpressed. `run-view.test.tsx` — a mark made in one list shows in the other.
   - Existing tests: add `favorite: false` to the view in `artifact-api.test.ts` and `artifact-fixtures.ts`, and wrap `artifact-list.test.tsx` and the `ArtifactCard` cases of `artifact-renderers.test.tsx` in a `QueryClientProvider`.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the results library and results and outputs: favorites, the new route, and, in `docs/features/results-outputs-downloads.md`, the sentences saying the library is deferred, that there is no "saved" flag, and that all seven routes are read-only. State that a favorite does not keep a file after its task is deleted. Keep the sentence "Outputs live for the life of the task, are deleted with it, and are never purged by age.", which `docs-examples.test.ts` checks. Make the same corrections in `packages/server/README.md`.
+- [x] **Documentation Update**: Invoke **Document** update mode for the results library and results and outputs: favorites, the new route, and, in `docs/features/results-outputs-downloads.md`, the sentences saying the library is deferred, that there is no "saved" flag, and that all seven routes are read-only. State that a favorite does not keep a file after its task is deleted. Keep the sentence "Outputs live for the life of the task, are deleted with it, and are never purged by age.", which `docs-examples.test.ts` checks. Make the same corrections in `packages/server/README.md`.
 - **Verify**: In the browser, mark a file on its run page, open **Results**, turn on **Favorites**, and see it. Restart the server and see it again. Start the new version on a data root created by the previous one: every earlier output is still listed.
 - **Depends on**: TASK-002, TASK-003
 
 ### TASK-005: Name the favorites a deletion will remove
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Add optional `favorites: Array<{ id, name, runNumber }>` to `TaskCountsSchema`, optional like `savedAs` because `task-route.ts` has a fallback without it. `HistoryRepository.taskCounts` fills it for the task's favorite outputs, oldest first; `name` is the title, or the filename when the title is missing or blank. Do not cap it: the plan says the dialog names any favorite, and the person chose each one.
   - In `DeleteTaskDialog`, when the list is not empty, show below the counts "This also deletes your favorite:" or "This also deletes your 3 favorites:" and each name with its run, for example "Totals (Run 2)", as text. Include the block in `aria-describedby`. Give the list its own scroll area through a new `ds` token, so a long one never pushes **Keep task** and **Delete task** off the screen.
   - With no favorites the dialog is unchanged. Deletion code is unchanged: the rows go by cascade and the files by `TaskDeletionService`.
   - The list is current without a new request: TASK-004 invalidates the task query, and TanStack Query refetches when the window regains focus.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - `history-repository.test.ts` — happy: two favorites from two runs come back in order with their run numbers. Edge: a null and a blank title fall back to the filename; another task's favorite is not included; none gives `[]`. Update the exact `taskCounts` expectation in "returns a sparse record…" to include `favorites: []`.
   - `task-deletion.test.ts` — deleting a task removes its favorite output's row and file, and leaves another task's favorite alone.
   - `delete-task.test.tsx` — one favorite uses the singular sentence; three are all named; `aria-describedby` covers them; a hostile name renders as text; an absent or empty list shows no favorites text; 60 favorites are all present and both buttons are still there.
-- [ ] **Documentation Update**: Invoke **Document** update mode for execution history and the results library: the delete dialog's favorites list in `docs/features/execution-history.md` and `docs/usage.md`, the `favorites` field of `counts`, and a `CHANGELOG.md` entry for FEAT-120.
+- [x] **Documentation Update**: Invoke **Document** update mode for execution history and the results library: the delete dialog's favorites list in `docs/features/execution-history.md` and `docs/usage.md`, the `favorites` field of `counts`, and a `CHANGELOG.md` entry for FEAT-120.
 - **Verify**: `pnpm lint`, `pnpm typecheck`, `pnpm build`, and `pnpm test` pass. Then click through this journey in the browser: open **Results** → search for an output → open it → mark it with the star → follow its run link → **Delete task** → the dialog names that output and its run → **Keep task** changes nothing → delete → **Results** no longer lists it, with **Favorites** on or off. No E2E browser test is added: this feature completes none of the plan's Key Journeys.
 - **Depends on**: TASK-004
 
@@ -222,10 +222,17 @@ Tags, folders, renaming, deleting one output, bulk download across runs, compari
 
 ## 8. State Tracking
 
-- [ ] TASK-001: List outputs across all tasks through the API
-- [ ] TASK-002: Browse, open, and download on a Results page
-- [ ] TASK-003: Search and filter the page
-- [ ] TASK-004: Mark outputs as favorites
-- [ ] TASK-005: Name the favorites a deletion will remove
+- [x] TASK-001: List outputs across all tasks through the API
+- [x] TASK-002: Browse, open, and download on a Results page
+- [x] TASK-003: Search and filter the page
+- [x] TASK-004: Mark outputs as favorites
+- [x] TASK-005: Name the favorites a deletion will remove
 
 Legend: [ ] Not started | [/] In progress | [x] Completed
+
+## Implementation Notes
+
+- DEVIATION (TASK-001): `describeArtifactType` keeps the wording FEAT-117 shipped, for example "Table (CSV)", instead of the names proposed here. Both pages use the one function.
+- DEVIATION (TASK-003): the two date fields also keep local text, not only the search box. The address answers after a key press, which would disturb a year that is still being typed.
+- FEAT-109's test "has no route that deletes an individual artifact" forbade every writing route. It now allows exactly the favorite route.
+- UI: checked in Chrome at 320, 390, 768, 1024, and 1440 px, light and dark, with the journey in TASK-005's **Verify**.

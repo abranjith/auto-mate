@@ -34,7 +34,13 @@ function zoneOffset(ms: number, zone: string): number {
   return Math.round((localAsUtc - Math.floor(ms / 1000) * 1000) / 60_000);
 }
 
-function localMidnightUtc(date: string, zone: string): number {
+/** Find the instant a calendar day starts in a zone, right also on days when the clocks change.
+ * @param date A calendar date, `YYYY-MM-DD`.
+ * @param zone IANA time zone name or UTC.
+ * @returns Epoch milliseconds.
+ * @example localMidnightUtc('2026-12-01', 'UTC')
+ */
+export function localMidnightUtc(date: string, zone: string): number {
   const [year = 0, month = 0, day = 0] = date.split('-').map(Number);
   const localAsUtc = Date.UTC(year, month - 1, day);
   let instant = localAsUtc - zoneOffset(localAsUtc, zone) * 60_000;

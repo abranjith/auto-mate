@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AutoMateError, ERROR_CODES, type Task, type TaskCounts } from '@automate/core';
+import { ds } from '../../../design-system/tokens';
 import { DeleteTaskButton } from '../../../components/history/delete-task-button';
 
 const mock = vi.hoisted(() => ({ navigate: vi.fn(), delete: vi.fn(), abort: vi.fn() }));
@@ -34,6 +35,37 @@ describe('delete task dialog', () => {
     expect(screen.queryByText(/This task was saved as/)).toBeNull();
   });
 
+  it.each([
+    ['one favorite', [{ id: 1, name: 'Totals', runNumber: 2 }], 'This also deletes your favorite:', ['Totals (Run 2)']],
+    ['three favorites', [{ id: 1, name: 'Totals', runNumber: 1 }, { id: 2, name: '<img src=x onerror=alert(1)>', runNumber: 2 }, { id: 3, name: '=1+1', runNumber: 2 }], 'This also deletes your 3 favorites:', ['Totals (Run 1)', '<img src=x onerror=alert(1)> (Run 2)', '=1+1 (Run 2)']],
+  ] as const)('names %s with its run, as text, and makes them part of the question', async (_case, favorites, sentence, names) => {
+    const user = userEvent.setup(); mount({ ...counts, favorites: [...favorites] });
+    await user.click(screen.getByRole('button', { name: 'Delete task' }));
+    const dialog = screen.getByRole('alertdialog');
+    expect(screen.getByText(sentence)).toBeTruthy();
+    expect([...dialog.querySelectorAll('li')].map((item) => item.textContent)).toEqual(names);
+    expect(dialog.querySelector('img')).toBeNull();
+    const described = dialog.getAttribute('aria-describedby')!.split(' ').map((id) => document.getElementById(id)!.textContent).join(' ');
+    for (const text of ['3 runs, 2 input files, and 5 outputs', ...names]) expect(described).toContain(text);
+  });
+
+  it.each([undefined, []])('says nothing about favorites when the list is %o', async (favorites) => {
+    const user = userEvent.setup(); mount({ ...counts, ...(favorites ? { favorites } : {}) });
+    await user.click(screen.getByRole('button', { name: 'Delete task' }));
+    expect(screen.getByRole('alertdialog').textContent).not.toMatch(/favorite/i);
+    expect(screen.getByRole('alertdialog').getAttribute('aria-describedby')).toBe('delete-description');
+  });
+
+  it('names all of 60 favorites in an area of their own, above both buttons', async () => {
+    const user = userEvent.setup(); mount({ ...counts, favorites: Array.from({ length: 60 }, (_, id) => ({ id, name: `File ${id}`, runNumber: 1 })) });
+    await user.click(screen.getByRole('button', { name: 'Delete task' }));
+    const area = screen.getByRole('list', { name: 'Favorites that will be deleted' });
+    expect([area.children.length, area.className]).toEqual([60, ds.dialogList]);
+    expect(ds.dialogList).toMatch(/max-h-\d+.*overflow-y-auto/);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Keep task' }));
+    expect(screen.getByRole('alertdialog').querySelector('button:last-child')?.textContent).toBe('Delete task');
+  });
+
   it('treats a task another tab already deleted as gone: History, no error panel', async () => {
     const user = userEvent.setup();
     mock.delete.mockImplementation((_body, options) => options.onError(new AutoMateError(ERROR_CODES.TASK_NOT_FOUND, 'Task 3 was not found.')));
@@ -57,7 +89,7 @@ describe('delete task dialog', () => {
     await user.click(screen.getByRole('alertdialog').querySelector('button:last-child')!);
     expect(client.getQueryData(['task', '3'])).toBeUndefined();
     expect(client.getQueryData(['home'])).toBeUndefined();
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['history'] });
+    for (const key of ['history', 'results']) expect(invalidate).toHaveBeenCalledWith({ queryKey: [key] });
     expect(sessionStorage.getItem('automate:history-announcement')).toBe('Task deleted.');
   });
 

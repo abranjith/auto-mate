@@ -207,7 +207,7 @@ async function start(): Promise<void> {
       generation: { service: generation.service },
       verification: { verification: verification.verification, intents: verification.intents, approval: verification.approval, runs: verification.runs, review: verification.review, assertCapacity: () => registry.assertCapacity() },
       runtime: { provisioner },
-      artifacts: { artifacts: artifactService, root: paths.root, maxTablePageRows: artifactConfig.maxTablePageRows },
+      artifacts: { artifacts: artifactService, root: paths.root, config, maxTablePageRows: artifactConfig.maxTablePageRows },
       history: { history, tasks, deletion, config },
       home: { history, home: new HomeRepository(connection) },
       templates: { templates, reuse, history, executions, save, compatibility, runs, repairs },

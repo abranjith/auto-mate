@@ -832,6 +832,8 @@ export const artifact = sqliteTable(
     mimeType: text('mime_type').notNull(),
     renderMode: text('render_mode').notNull(),
     declared: integer('declared', { mode: 'boolean' }).notNull().default(true),
+    /** The person marked it (FEAT-120). It never extends how long the output is kept. */
+    favorite: integer('favorite', { mode: 'boolean' }).notNull().default(false),
     title: text('title'),
     description: text('description'),
     byteSize: integer('byte_size').notNull(),

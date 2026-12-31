@@ -15,7 +15,7 @@ import path from 'node:path';
 import pino from 'pino';
 import { ARTIFACT_CSP, describeLimitBreach, type ArtifactListResponse } from '@automate/core';
 import { createApp } from '../app';
-import { getArtifactConfig } from '../config/env';
+import { getArtifactConfig, getServerConfig } from '../config/env';
 import { openDatabase } from '../db/client';
 import { ArtifactRepository } from '../db/repositories/artifact-repository';
 import { ExecutionRepository } from '../db/repositories/execution-repository';
@@ -66,7 +66,7 @@ function writes(files: Record<string, string | Buffer>, manifest: readonly { fil
 async function serve(paths: AppPaths, connection: DatabaseConnection): Promise<string> {
   const config = getArtifactConfig({});
   const service = new ArtifactService({ paths, artifacts: new ArtifactRepository(connection), scriptRuns: new ScriptRunRepository(connection), executions: new ExecutionRepository(connection), tasks: new TaskRepository(connection), config, maxInflatedBytes: 1 << 30 });
-  const app = createApp({ logger: pino({ level: 'silent' }), dataRoot: paths.root, version: 'test', getSchemaVersion: () => '8', paths, artifacts: { artifacts: service, root: paths.root, maxTablePageRows: config.maxTablePageRows } });
+  const app = createApp({ logger: pino({ level: 'silent' }), dataRoot: paths.root, version: 'test', getSchemaVersion: () => '8', paths, artifacts: { artifacts: service, root: paths.root, config: getServerConfig({}), maxTablePageRows: config.maxTablePageRows } });
   const server = app.listen(0, '127.0.0.1');
   servers.push(server);
   await new Promise<void>((resolve) => server.once('listening', resolve));

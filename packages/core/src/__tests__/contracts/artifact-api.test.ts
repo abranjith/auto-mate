@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Value } from '@sinclair/typebox/value';
-import { ArtifactIdParamsSchema, ArtifactListResponseSchema, ArtifactPreviewSchema, ArtifactViewSchema, TablePageQuerySchema, TablePageSchema } from '../../contracts/artifact-api';
+import { FavoriteRequestSchema, ArtifactIdParamsSchema, ArtifactListResponseSchema, ArtifactPreviewSchema, ArtifactViewSchema, TablePageQuerySchema, TablePageSchema } from '../../contracts/artifact-api';
 import { MAX_TABLE_PAGE_ROWS } from '../../artifacts/limits';
 import type { ArtifactView } from '../../artifacts/artifact';
 
-const view: ArtifactView = { id: 1, executionId: 2, taskId: 3, scriptRunId: 4, filename: 'résumé.csv', type: 'csv', extension: '.csv', mimeType: 'text/csv; charset=utf-8', renderMode: 'table', declared: false, title: null, description: '<script>', byteSize: 10, sha256: 'a'.repeat(64), contentScan: { scannedRows: 3, rowsAreCapped: false, formulaCellCount: 1, sampledColumns: 2 }, registeredAt: '2026-09-25T00:00:00.000Z', contentUrl: '/api/artifacts/1/content', downloadUrl: '/api/artifacts/1/download' };
+const view: ArtifactView = { id: 1, executionId: 2, taskId: 3, scriptRunId: 4, filename: 'résumé.csv', type: 'csv', extension: '.csv', mimeType: 'text/csv; charset=utf-8', renderMode: 'table', declared: false, favorite: false, title: null, description: '<script>', byteSize: 10, sha256: 'a'.repeat(64), contentScan: { scannedRows: 3, rowsAreCapped: false, formulaCellCount: 1, sampledColumns: 2 }, registeredAt: '2026-09-25T00:00:00.000Z', contentUrl: '/api/artifacts/1/content', downloadUrl: '/api/artifacts/1/download' };
 
 describe('artifact API contracts', () => {
   it('round-trips every response shape through JSON unchanged', () => {
@@ -38,6 +38,11 @@ describe('artifact API contracts', () => {
     expect(Value.Check(TablePageQuerySchema, { offset: -1 })).toBe(false);
     expect(Value.Check(TablePageQuerySchema, { offset: 1.5 })).toBe(false);
     expect(Value.Check(TablePageQuerySchema, { page: 1 })).toBe(false);
+  });
+
+  it('takes a favorite as one yes or no, and nothing else', () => {
+    for (const favorite of [true, false]) expect(Value.Check(FavoriteRequestSchema, { favorite })).toBe(true);
+    for (const body of [{}, { favorite: 'true' }, { favorite: null }, { favorite: true, id: 1 }]) expect(Value.Check(FavoriteRequestSchema, body)).toBe(false);
   });
 
   it('rejects a digest that is not lowercase hex', () => {

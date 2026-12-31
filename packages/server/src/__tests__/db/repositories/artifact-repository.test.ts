@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { AGENT_EVENT_TYPES, CONVERSATION_EVENT_KINDS, RepositoryError } from '@automate/core';
+import { AGENT_EVENT_TYPES, ARTIFACT_TYPES, CONVERSATION_EVENT_KINDS, RESULT_TYPE_GROUPS, RESULT_TYPE_GROUP_KEYS, RepositoryError } from '@automate/core';
 import type { DatabaseConnection } from '../../../db/client';
-import { ArtifactRepository } from '../../../db/repositories/artifact-repository';
+import { HistoryRepository } from '../../../db/repositories/history-repository';
+import { ArtifactRepository, type NewArtifactRow } from '../../../db/repositories/artifact-repository';
 import { artifactRow, createRunFixture, type RunFixture } from '../../support/artifact-fixtures';
 
 const fixtures: RunFixture[] = [];
@@ -88,6 +89,100 @@ describe('ArtifactRepository', () => {
   it('has no method that deletes a single artifact', () => {
     const methods = Object.getOwnPropertyNames(ArtifactRepository.prototype);
     expect(methods.filter((name) => /delete|remove|purge|save/i.test(name))).toEqual([]);
+  });
+});
+
+describe('listAcrossTasks', () => {
+  /** Add outputs to a run, with ids that follow each other. @returns Their ids. */
+  const add = (f: RunFixture, ...rows: Partial<NewArtifactRow>[]): number[] => {
+    const ids = f.artifacts.allocateIds(rows.length);
+    f.artifacts.insertMany(ids.map((id, index) => artifactRow(f, id, rows[index])));
+    return ids;
+  };
+  const rename = (f: RunFixture, name: string) => f.store.connection.client.prepare('update task set name = ? where id = ?').run(name, f.taskId);
+
+  it('interleaves the outputs of every task, newest first, with the task and the run number people see', () => {
+    const first = setup(); const second = createRunFixture({ store: first.store });
+    rename(first, 'First'); rename(second, 'Second');
+    first.executions.markSettled(first.executionId, { status: 'failed', errorCode: 'RUN_TIMED_OUT' });
+    const retry = first.executions.createRetry(first.executionId, null);
+    const [a] = add(first, {}); const [b] = add(second, {}); const [c] = add(first, { executionId: retry.id, filename: 'c.csv' });
+    const { items, hasMore } = first.artifacts.listAcrossTasks({ limit: 20 });
+    expect(hasMore).toBe(false);
+    expect(items.map((item) => [item.artifact.id, item.taskName, item.runNumber])).toEqual([[c, 'First', 2], [b, 'Second', 1], [a, 'First', 1]]);
+    expect(items[2]).toMatchObject({ status: 'failed', errorCode: 'RUN_TIMED_OUT', artifact: first.artifacts.getById(a!) });
+    const history = new HistoryRepository(first.store.connection).listRuns(first.taskId, { limit: 20 }).items;
+    for (const item of [items[0]!, items[2]!]) expect(item.runNumber).toBe(history.find((run) => run.id === item.artifact.executionId)?.runNumber);
+  });
+
+  it('pages without a repeat or a gap, also when a file is added between two pages', () => {
+    const f = setup(); const ids = add(f, ...Array.from({ length: 45 }, () => ({})));
+    const pages: number[][] = []; let cursor: number | undefined; let more = true;
+    while (more) {
+      const page = f.artifacts.listAcrossTasks({ limit: 20, ...(cursor === undefined ? {} : { cursor }) });
+      pages.push(page.items.map((item) => item.artifact.id)); cursor = pages.at(-1)!.at(-1); more = page.hasMore;
+      if (pages.length === 1) add(f, {});
+    }
+    expect(pages.map((page) => page.length)).toEqual([20, 20, 5]);
+    expect(pages.flat()).toEqual([...ids].reverse());
+    expect(f.artifacts.listAcrossTasks({ limit: 46 }).hasMore).toBe(false);
+  });
+
+  it('searches the title, filename, description, and task name as literal text', () => {
+    const f = setup(); const other = createRunFixture({ store: f.store }); rename(f, 'Quarterly'); rename(other, 'Other');
+    const [title, file, about, percent, plain, under] = add(f, { title: 'Overview' }, { filename: 'Ledger.csv', title: null }, { description: 'Per region' }, { title: '100% done' }, { title: '1000 done' }, { title: 'a_b' });
+    const [decoy] = add(other, { title: 'aXb' });
+    const search = (q: string) => f.artifacts.listAcrossTasks({ limit: 50, q }).items.map((item) => item.artifact.id);
+    expect(search('overview')).toEqual([title]);
+    expect(search('ledger')).toEqual([file]);
+    expect(search('region')).toEqual([about]);
+    expect(search('quarterly')).toEqual([under, plain, percent, about, file, title]);
+    expect(search('100%')).toEqual([percent]);
+    expect(search('a_b')).toEqual([under]);
+    expect(search('axb')).toEqual([decoy]);
+    expect(search('\\')).toEqual([]);
+    expect(search("' or 1=1 --")).toEqual([]);
+  });
+
+  it('filters by each group, by whole seconds, and by everything together', () => {
+    const f = setup(); const at = (seconds: number) => new Date(seconds * 1000);
+    const byType = add(f, ...ARTIFACT_TYPES.map((type) => ({ type, registeredAt: at(1_000) })));
+    for (const key of RESULT_TYPE_GROUP_KEYS) {
+      const types = RESULT_TYPE_GROUPS[key].types;
+      expect(f.artifacts.listAcrossTasks({ limit: 50, types }).items.map((item) => item.artifact.type).sort(), key).toEqual([...types].sort());
+    }
+    const [early, middle, late] = add(f, { registeredAt: at(1_999) }, { registeredAt: at(2_000), title: 'Match' }, { registeredAt: at(2_001) });
+    const list = (filter: Parameters<typeof f.artifacts.listAcrossTasks>[0]) => f.artifacts.listAcrossTasks(filter).items.map((item) => item.artifact.id);
+    expect(list({ limit: 50, from: 2_000 })).toEqual([late, middle]);
+    expect(list({ limit: 50, before: 2_000 })).toEqual([early, ...[...byType].reverse()]);
+    expect(list({ limit: 50, from: 2_000, before: 2_001 })).toEqual([middle]);
+    expect(list({ limit: 50, q: 'match', types: ['csv'], from: 1_999, before: 2_001, cursor: late! })).toEqual([middle]);
+    expect(list({ limit: 50, q: 'match', types: ['json'], from: 1_999, before: 2_001 })).toEqual([]);
+  });
+
+  it('marks an output, keeps the mark when asked again, and takes it away', () => {
+    const f = setup(); const [id, other] = add(f, {}, {});
+    expect(f.artifacts.getById(id!)?.favorite).toBe(false);
+    for (const value of [true, true, false]) {
+      expect(f.artifacts.setFavorite(id!, value)).toEqual({ ...f.artifacts.getById(id!), favorite: value });
+      expect(f.artifacts.getById(id!)?.favorite).toBe(value);
+    }
+    expect(f.artifacts.getById(other!)?.favorite).toBe(false);
+    expect(f.artifacts.setFavorite(999, true)).toBeUndefined();
+  });
+
+  it('lists only favorites when asked, together with a search and a type', () => {
+    const f = setup(); const [a, b, c] = add(f, { title: 'Ledger' }, { title: 'Ledger', type: 'image' }, { title: 'Costs' }, { title: 'Ledger' });
+    for (const id of [a, b, c]) f.artifacts.setFavorite(id!, true);
+    const list = (filter: { q?: string; types?: readonly ['csv'] }) => f.artifacts.listAcrossTasks({ limit: 20, favorites: true, ...filter }).items.map((item) => item.artifact.id);
+    expect(list({})).toEqual([c, b, a]);
+    expect(list({ q: 'ledger', types: ['csv'] })).toEqual([a]);
+  });
+
+  it('reports a closed database as a repository error', () => {
+    const f = createRunFixture(); f.store.dispose();
+    expect(() => f.artifacts.setFavorite(1, true)).toThrow(RepositoryError);
+    expect(() => f.artifacts.listAcrossTasks({ limit: 1 })).toThrow(RepositoryError);
   });
 });
 

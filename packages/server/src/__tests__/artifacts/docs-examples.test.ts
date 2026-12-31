@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { ARTIFACT_CSP, ARTIFACT_TYPES, ARTIFACT_TYPE_POLICY, FORMULA_SCAN_ROWS, MAX_ARCHIVE_BYTES, MAX_ARTIFACTS_PER_RUN, MAX_ARTIFACT_PREVIEW_BYTES, MAX_TABLE_PAGE_ROWS, MAX_TABLE_SCAN_ROWS, OUTPUT_CONTRACT_RULES, describeArtifactSafety } from '@automate/core';
+import { ARTIFACT_CSP, ARTIFACT_TYPES, ARTIFACT_TYPE_POLICY, FORMULA_SCAN_ROWS, MAX_ARCHIVE_BYTES, MAX_ARTIFACTS_PER_RUN, MAX_ARTIFACT_PREVIEW_BYTES, MAX_TABLE_PAGE_ROWS, MAX_TABLE_SCAN_ROWS, OUTPUT_CONTRACT_RULES, RESULT_TYPE_GROUPS, describeArtifactSafety } from '@automate/core';
 
 const repo = path.resolve(import.meta.dirname, '..', '..', '..', '..', '..');
 const read = (...parts: string[]) => readFileSync(path.join(repo, ...parts), 'utf8');
@@ -21,6 +21,13 @@ const LIMITS: Readonly<Record<string, number>> = {
   AUTOMATE_FORMULA_SCAN_ROWS: FORMULA_SCAN_ROWS,
   AUTOMATE_MAX_ARCHIVE_BYTES: MAX_ARCHIVE_BYTES,
 };
+
+describe('FEAT-120 documentation matches the code', () => {
+  it('documents exactly the type filters with their output types, in order', () => {
+    const rows = [...read('docs', 'features', 'results-library.md').matchAll(/^\| \*\*(.+?)\*\* \| (`.+`) \|$/gm)].map(([, label, types]) => ({ label, types: types!.replaceAll('`', '').split(', ') }));
+    expect(rows).toEqual(Object.values(RESULT_TYPE_GROUPS));
+  });
+});
 
 describe('FEAT-109 documentation matches the code', () => {
   it('documents exactly the policy\'s types with their extensions', () => {

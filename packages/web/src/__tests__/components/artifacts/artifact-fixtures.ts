@@ -9,7 +9,7 @@ export const HOSTILE = ['<script>alert(1)</script>', '<img src=x onerror=alert(1
 
 export function artifact(overrides: Partial<ArtifactView> = {}): ArtifactView {
   const id = overrides.id ?? 1;
-  return { id, executionId: 2, taskId: 3, scriptRunId: 4, filename: 'totals.csv', type: 'csv', extension: '.csv', mimeType: 'text/csv; charset=utf-8', renderMode: 'table', declared: true, title: 'Totals', description: 'Sales per region.', byteSize: 2048, sha256: D, contentScan: null, registeredAt: AT, contentUrl: `/api/artifacts/${id}/content`, downloadUrl: `/api/artifacts/${id}/download`, ...overrides };
+  return { id, executionId: 2, taskId: 3, scriptRunId: 4, filename: 'totals.csv', type: 'csv', extension: '.csv', mimeType: 'text/csv; charset=utf-8', renderMode: 'table', declared: true, favorite: false, title: 'Totals', description: 'Sales per region.', byteSize: 2048, sha256: D, contentScan: null, registeredAt: AT, contentUrl: `/api/artifacts/${id}/content`, downloadUrl: `/api/artifacts/${id}/download`, ...overrides };
 }
 
 export function list(artifacts: readonly ArtifactView[], overrides: Partial<ArtifactListResponse> = {}): ArtifactListResponse {

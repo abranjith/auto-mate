@@ -485,6 +485,8 @@ For a new file, the browser stages it for local profiling, then calls `GET /api/
 
 **Home.** `GET /api/home` composes one summary from `HistoryRepository.listTasks` (the `needs_you` group) and `HomeRepository`. The reads are synchronous and in one turn, so the parts agree with each other. Recent results are each task's newest `completed` run, ordered by when it was accepted. Saved tasks are ordered by last use. The numbers are counted from existing rows on every read, once per task: there is no stored counter, so deleting a task lowers them. The route reads no prompt, code, or cell value, and logs counts only.
 
+**Results.** `GET /api/artifacts` reads one page of outputs across tasks with `ArtifactRepository.listAcrossTasks`, joined to their task and run and paged by descending artifact id. `PUT /api/artifacts/:id/favorite` sets the mark on one row. Marking never extends how long a file is kept.
+
 `POST /api/executions/:id/replay` starts a linked execution within the same task. It copies the source execution's own final code files, upload bindings, and as-of date. Its reuse snapshot keeps the display name and revision number if the saved task was deleted. A saved-code rejection does not seed a feedback-generation retry. `POST /api/templates/:id/repairs` and `POST /api/executions/:id/repair` instead take a person's reviewed column, sheet, and decision mapping or note, verify a new FEAT-105 disclosure consent for the uploads, and start a generation execution. The prompt receives the new file's approved description and the person's rendered instructions through the existing disclosure boundary. It does not receive saved revision file content. A completed, accepted repair can be saved as the next immutable revision.
 
 Each newly created execution records an as-of instant, calendar date, IANA time zone, and source (`now`, `chosen`, or `copied`). A chosen date resolves to the last second of that local day; replay and retries copy the source when present. The intent digest includes the as-of, and generation tests, verification tests, and the real script receive `AUTOMATE_AS_OF`, `AUTOMATE_AS_OF_DATE`, and `AUTOMATE_TIMEZONE` as application-set environment entries. A legacy execution with null as-of columns receives none.
@@ -822,7 +824,7 @@ Recovery has explicit outcomes:
 
 ## Data Model
 
-SQLite is the durable source for application metadata, task definitions, execution summaries, the displayed conversation, generated code, verification results, approvals, runs, prepared Python environments, and saved-task revisions. Drizzle defines the schema and the server applies committed migrations in-process. The connection enables WAL and foreign-key enforcement. There are eleven committed migrations, named by timestamp. The fifth, `20260925044250_damp_otto_octavius` (FEAT-106), does three things:
+SQLite is the durable source for application metadata, task definitions, execution summaries, the displayed conversation, generated code, verification results, approvals, runs, prepared Python environments, and saved-task revisions. Drizzle defines the schema and the server applies committed migrations in-process. The connection enables WAL and foreign-key enforcement. There are eighteen committed migrations, named by timestamp. The fifth, `20260925044250_damp_otto_octavius` (FEAT-106), does three things:
 
 - It creates the four generation tables.
 - It adds the two new `execution` columns with `ALTER TABLE ... ADD`.
@@ -847,6 +849,8 @@ The tenth, `20260926160041_save_and_rerun`, adds four as-of columns on `executio
 Three migrations belong to FEAT-117. `20261231150621_assumptions` adds a nullable `assumptions` column to `code_version` and `template_revision`; null means that the AI was not asked. `20261231150623_assumptions_trigger` makes the saved copy immutable, because the older trigger lists its columns by name. `20261231171546_result_evidence` creates `result_evidence`.
 
 `20261231195714_manual_time` (FEAT-119) adds the nullable `task_template.manual_minutes`. It has no `CHECK`, because adding one makes SQLite rebuild a table that others reference; the request schema and `TemplateRepository` enforce 1 to 6,000.
+
+`20261231225530_artifact_favorite` (FEAT-120) adds `artifact.favorite`, false by default.
 
 `migrateDatabase` turns foreign keys off before drizzle's `BEGIN` and back on afterwards, even on failure. This matters because drizzle wraps every pending migration in one transaction, and inside a transaction SQLite ignores `PRAGMA foreign_keys`. With foreign keys still on, `DROP TABLE execution` would fire every `ON DELETE CASCADE` and empty every child table. A migration test demonstrates that failure.
 
@@ -1304,7 +1308,7 @@ The row transaction commits before file removal. If a directory cannot be remove
 Deletion removes copies the application owns under its data root. It cannot remove downloads, emailed reports, or anything unisolated generated Python wrote elsewhere. A run marked **Interrupted** has stopped; deletion or restart cannot recall text or diagnostics already sent to the provider.
 - `app_meta` remains the key/value store for schema version, application version, and installation time. FEAT-116 adds the setup progress (`setup.*`) and a random installation id for the agent. It never holds a key or any part of one. Drizzle also maintains its migration table.
 
-The broader `.spec-lite/data_model.md` remains a proposal and includes deferred tables that are not present. There are currently no schedule or tool-registry tables; the implemented saved-task tables cover basic reuse, while a richer gallery is deferred. The `artifact` table deliberately omits the proposal's `saved`, `saved_at`, and `tags` columns, which belong to the deferred standalone artifact library. The proposal's `plotly-json` type is `plotly-html` in the implemented schema, as memory's manifest model says.
+The broader `.spec-lite/data_model.md` remains a proposal and includes deferred tables that are not present. There are currently no schedule or tool-registry tables; the implemented saved-task tables cover basic reuse, while a richer gallery is deferred. The `artifact` table deliberately has a `favorite` mark and omits the proposal's `saved`, `saved_at`, and `tags` columns. The proposal's `plotly-json` type is `plotly-html` in the implemented schema, as memory's manifest model says.
 
 ## Key Design Decisions
 

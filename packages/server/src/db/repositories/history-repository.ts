@@ -1,6 +1,8 @@
-import { describeLimitBreach, excerptReason, HISTORY_STATUS_GROUPS, parseScriptAccount, RepositoryError, TERMINAL_STATUSES, type HistoryStatusGroup, type RunRecord, type RunTimelineItem, type RunTimelinePage, type TaskCounts, type TaskHistoryItem, type TaskHistoryPage } from '@automate/core';
+import { artifactName, describeLimitBreach, excerptReason, HISTORY_STATUS_GROUPS, parseScriptAccount, RepositoryError, TERMINAL_STATUSES, type HistoryStatusGroup, type RunRecord, type RunTimelineItem, type RunTimelinePage, type TaskCounts, type TaskHistoryItem, type TaskHistoryPage } from '@automate/core';
 import type { DatabaseConnection } from '../client';
 import { presentEvidence } from './result-evidence-repository';
+import { escapeLike } from '../like-sql';
+import { RUN_NUMBER_SQL } from '../run-number-sql';
 import { statusLiterals } from '../status-sql';
 
 type SqlRow = Record<string, unknown>;
@@ -9,7 +11,6 @@ type TaskOptions = PageOptions & { group?: HistoryStatusGroup | 'all'; q?: strin
 const iso = (epoch: unknown): string | null => epoch === null || epoch === undefined ? null : new Date(Number(epoch) * 1000).toISOString();
 const number = (value: unknown): number => Number(value ?? 0);
 const text = (value: unknown): string => String(value ?? '');
-const escapeLike = (value: string): string => value.replace(/[\\%_]/g, '\\$&');
 
 /** Read-only projection of task history. No protected payload column is selected here. */
 export class HistoryRepository {
@@ -82,7 +83,8 @@ export class HistoryRepository {
     return this.read(() => {
       const row = this.one(`select (select count(*) from execution where task_id = ?) runs, (select count(*) from upload where task_id = ?) inputs, (select count(*) from artifact where task_id = ?) outputs, (select id from execution where task_id = ? and status not in (${statusLiterals(TERMINAL_STATUSES)}) order by id desc limit 1) openRunId`, [taskId, taskId, taskId, taskId]);
       const saved = this.all('select distinct tt.name name from template_revision tr join task_template tt on tt.id = tr.template_id join execution e on e.id = tr.source_execution_id where e.task_id = ? order by tt.id', [taskId]);
-      return { runs: number(row?.runs), inputs: number(row?.inputs), outputs: number(row?.outputs), openRunId: row?.openRunId == null ? null : number(row.openRunId), savedAs: saved.map((item) => text(item.name)) };
+      const favorites = this.all(`select a.id, a.title, a.filename, ${RUN_NUMBER_SQL} runNumber from artifact a join execution e on e.id = a.execution_id where a.task_id = ? and a.favorite = 1 order by a.id`, [taskId]);
+      return { runs: number(row?.runs), inputs: number(row?.inputs), outputs: number(row?.outputs), openRunId: row?.openRunId == null ? null : number(row.openRunId), savedAs: saved.map((item) => text(item.name)), favorites: favorites.map((item) => ({ id: number(item.id), name: artifactName({ title: item.title === null ? null : text(item.title), filename: text(item.filename) }), runNumber: number(item.runNumber) })) };
     });
   }
 
@@ -135,9 +137,6 @@ export class HistoryRepository {
   private all(sql: string, args: (string | number)[]): SqlRow[] { return this.connection.client.prepare(sql).all(...args) as SqlRow[]; }
   private read<T>(action: () => T): T { try { return action(); } catch (cause) { if (cause instanceof RepositoryError) throw cause; throw new RepositoryError('History could not be read.', cause); } }
 }
-
-/** A run's 1-based position among its task's runs, oldest first. Correlated on the outer alias `e`; runs are removed only with their task, so the number never shifts. */
-const RUN_NUMBER_SQL = '(select count(*) from execution earlier where earlier.task_id = e.task_id and earlier.id <= e.id)';
 
 function presentTaskItem(row: SqlRow, runs: Map<number, number>, inputs: Map<number, number>, outputs: Map<number, number>, times: Map<number, string>): TaskHistoryItem {
   const taskId = number(row.taskId); const runId = number(row.runId);

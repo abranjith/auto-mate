@@ -4,7 +4,7 @@
 
 import type { Server } from 'node:http';
 import pino from 'pino';
-import { getArtifactConfig, type ArtifactConfig } from '../../config/env';
+import { getArtifactConfig, getServerConfig, type ArtifactConfig } from '../../config/env';
 import { createApp } from '../../app';
 import { ArtifactRegistrar } from '../../artifacts/artifact-registrar';
 import { ArtifactService } from '../../artifacts/artifact-service';
@@ -41,7 +41,7 @@ export async function startArtifactApp(files: Record<string, string | Buffer> = 
     return result.artifacts;
   };
   const service = new ArtifactService({ paths: fixture.store.paths, artifacts: fixture.artifacts, scriptRuns: fixture.scriptRuns, executions: fixture.executions, tasks: fixture.tasks, config: settings, maxInflatedBytes: 1 << 30 });
-  const app = createApp({ logger, dataRoot: fixture.store.root, version: '0.1.0', getSchemaVersion: () => '1', paths: fixture.store.paths, artifacts: { artifacts: service, root: fixture.store.root, maxTablePageRows: settings.maxTablePageRows } });
+  const app = createApp({ logger, dataRoot: fixture.store.root, version: '0.1.0', getSchemaVersion: () => '1', paths: fixture.store.paths, artifacts: { artifacts: service, root: fixture.store.root, config: getServerConfig({}), maxTablePageRows: settings.maxTablePageRows } });
   const server: Server = app.listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => server.once('listening', resolve));
   const address = server.address();

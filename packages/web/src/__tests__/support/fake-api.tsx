@@ -12,7 +12,7 @@ export type Handler = (body: unknown, path: string) => unknown;
 
 export interface ApiCall { readonly method: string; readonly path: string; readonly body: unknown }
 
-/** Answer `fetch` from a table of `METHOD /path` handlers. A missing one is a 404. */
+/** Answer `fetch` from a table of `METHOD /path` handlers, with or without the query. A missing one is a 404. */
 export function fakeApi(handlers: Record<string, Handler>) {
   const calls: ApiCall[] = [];
   const table: Record<string, Handler> = { ...handlers };
@@ -30,7 +30,7 @@ export function fakeApi(handlers: Record<string, Handler>) {
     calls.push({ method, path, body });
     if (method !== 'GET') await held;
     if (down.value) throw new TypeError('Failed to fetch');
-    const handler = table[`${method} ${path}`];
+    const handler = table[`${method} ${path}`] ?? table[`${method} ${path.split('?')[0]}`];
     const result = await (handler ? handler(body, path) : new Failure(404, 'NOT_FOUND', `No handler for ${method} ${path}`));
     if (result instanceof Failure) return new Response(JSON.stringify({ error: { code: result.code, message: result.message } }), { status: result.status });
     return typeof result === 'string' ? new Response(result) : new Response(JSON.stringify(result));

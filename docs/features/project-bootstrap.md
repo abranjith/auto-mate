@@ -5,7 +5,7 @@ Auto-Mate currently opens as a local developer preview. Its browser shell lets y
 
 ## What It Does
 
-- On a wide screen, the top bar links to **Home**, **Saved tasks**, **History**, **New task**, and **Settings**. On a screen narrower than 768 px, a bar at the bottom has **Home**, **New task**, **Saved**, and **More**, which opens **History** and **Settings**. Setup shows neither. See the [usage guide](../usage.md) for their workflows. Unknown browser paths show a “Page not found” message.
+- On a wide screen, the top bar links to **Home**, **Results**, **Saved tasks**, **History**, **New task**, and **Settings**. On a screen narrower than 768 px, a bar at the bottom has **Home**, **Results**, **New task**, **Saved**, and **More**, which opens **History** and **Settings**. Setup shows neither. See the [usage guide](../usage.md) for their workflows. Unknown browser paths show a “Page not found” message.
 - **Settings → Appearance** offers **Match this computer**, **Light**, and **Dark**. The choice applies at once and is kept in this browser. **Match this computer** follows a change of the system setting.
 - The shell checks server health while it is open and shows a message under the header only when the server does not respond or cannot read its data. The database version is under **Settings → Show technical details**.
 - Server startup checks prerequisites, creates the application data directories, opens its SQLite database, and applies the committed migration. A missing `uv` or Python installation produces a warning; failed Node, pnpm, or `node:sqlite` checks stop startup.

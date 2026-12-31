@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EVIDENCE_LIMIT_NOTE, EVIDENCE_NOT_RECORDED, EVIDENCE_NO_TABLES, EVIDENCE_UNAVAILABLE } from '@automate/core';
 import { EmptyTableNotices, ResultEvidencePanel, type EvidenceState } from '../../../components/evidence/result-evidence-panel';
+import { renderWithClient as render } from '../../support/fake-api';
 import { HOSTILE, artifact, list } from '../artifacts/artifact-fixtures';
 import { evidence, input, output, table } from './evidence-fixtures';
 
@@ -14,7 +15,7 @@ describe('ResultEvidencePanel', () => {
   it('puts the count, the difference, and the changed columns in the file\'s own row, and reads the figure as a sentence', () => {
     show(evidence());
     expect(row().textContent).toContain('10→8 rows');
-    expect(row().querySelector('[aria-hidden="true"]')?.textContent).toBe('10→8 rows');
+    expect([...row().querySelectorAll('[aria-hidden="true"]')].map((part) => part.textContent)).toContain('10→8 rows');
     expect(within(row()).getByText('10 rows in your file, 8 rows in this one.')).toBeTruthy();
     expect(within(row()).getByText('2 fewer than your file.')).toBeTruthy();
     expect(row().textContent).toContain('Added column: days_waiting.');

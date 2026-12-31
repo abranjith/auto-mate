@@ -68,6 +68,7 @@ export function useDeleteTask(taskId: number) {
       client.removeQueries({ queryKey: ['task-uploads', taskId] });
       client.removeQueries({ queryKey: ['home'] });
       void client.invalidateQueries({ queryKey: ['history'] });
+      void client.invalidateQueries({ queryKey: ['results'] });
     },
   });
 }

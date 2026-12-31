@@ -12,7 +12,7 @@
 // ---------------------------------------------------------------------------
 
 import { statSync } from 'node:fs';
-import { ARTIFACT_TYPE_POLICY, ArtifactFileMissingError, ArtifactNotFoundError, ArtifactNotPreviewableError, ArtifactNotTabularError, ArtifactTooLargeToPreviewError, ExecutionNotFoundError, NoArtifactsError, describeDiscrepancies, parseOutputManifest, sanitizeDownloadFilename, type ArtifactListResponse, type ArtifactPreview, type ArtifactType, type ArtifactView, type ContentScan, type TablePage } from '@automate/core';
+import { ARTIFACT_TYPE_POLICY, ArtifactFileMissingError, ArtifactNotFoundError, ArtifactNotPreviewableError, ArtifactNotTabularError, ArtifactTooLargeToPreviewError, ExecutionNotFoundError, NoArtifactsError, describeDiscrepancies, parseOutputManifest, sanitizeDownloadFilename, type ArtifactListResponse, type ArtifactPreview, type ArtifactType, type ArtifactView, type ContentScan, type ExecutionStatus, type FavoriteResponse, type ResultsPage, type TablePage } from '@automate/core';
 import { resolveWithin, type AppPaths } from '../config/app-paths';
 import type { ArtifactConfig } from '../config/env';
 import type { ArtifactRepository, ArtifactRow } from '../db/repositories/artifact-repository';
@@ -24,7 +24,7 @@ import { planArchive, type ZipEntrySource } from './zip-writer';
 
 export interface ArtifactServiceDependencies {
   readonly paths: AppPaths;
-  readonly artifacts: Pick<ArtifactRepository, 'getById' | 'listByExecution'>;
+  readonly artifacts: Pick<ArtifactRepository, 'getById' | 'listAcrossTasks' | 'listByExecution' | 'setFavorite'>;
   readonly scriptRuns: Pick<ScriptRunRepository, 'getByExecution'>;
   readonly executions: Pick<ExecutionRepository, 'getById'>;
   readonly tasks: Pick<TaskRepository, 'getById'>;
@@ -38,7 +38,7 @@ export function toArtifactView(row: ArtifactRow): ArtifactView {
   return {
     id: row.id, executionId: row.executionId, taskId: row.taskId, scriptRunId: row.scriptRunId,
     filename: row.filename, type: row.type as ArtifactType, extension: row.extension, mimeType: row.mimeType,
-    renderMode: row.renderMode as ArtifactView['renderMode'], declared: row.declared, title: row.title, description: row.description,
+    renderMode: row.renderMode as ArtifactView['renderMode'], declared: row.declared, favorite: row.favorite, title: row.title, description: row.description,
     byteSize: row.byteSize, sha256: row.sha256, contentScan: row.contentScan === null ? null : (JSON.parse(row.contentScan) as ContentScan),
     registeredAt: row.registeredAt.toISOString(),
     contentUrl: `/api/artifacts/${row.id}/content`, downloadUrl: `/api/artifacts/${row.id}/download`,
@@ -80,6 +80,33 @@ export class ArtifactService {
       totalBytes: rows.reduce((sum, row) => sum + row.byteSize, 0), discrepancies,
       archiveUrl: rows.length > 0 ? `/api/executions/${executionId}/artifacts/archive` : null,
     };
+  }
+
+  /**
+   * One page of every task's outputs, newest first, each with the task and run it came from.
+   * @param options The page and the filters.
+   */
+  listAll(options: Parameters<ArtifactRepository['listAcrossTasks']>[0]): ResultsPage {
+    const { items, hasMore } = this.deps.artifacts.listAcrossTasks(options);
+    return {
+      items: items.map(({ artifact, taskName, runNumber, status, errorCode }) => ({
+        artifact: toArtifactView(artifact),
+        task: { id: artifact.taskId, name: taskName },
+        run: { id: artifact.executionId, runNumber, status: status as ExecutionStatus, errorCode },
+      })),
+      nextCursor: hasMore ? String(items.at(-1)!.artifact.id) : null,
+      hasMore,
+    };
+  }
+
+  /**
+   * Mark an output, or take the mark away. Allowed whatever became of its run, because it changes nothing the run made.
+   * @throws ArtifactNotFoundError for an unknown id.
+   */
+  setFavorite(id: number, favorite: boolean): FavoriteResponse {
+    const row = this.deps.artifacts.setFavorite(id, favorite);
+    if (!row) throw new ArtifactNotFoundError(id);
+    return { id: row.id, favorite: row.favorite };
   }
 
   /** Declared names neither registered nor still sitting in `output/` (a file that could not register stays there). */

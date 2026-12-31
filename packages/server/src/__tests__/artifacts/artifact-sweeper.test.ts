@@ -105,7 +105,8 @@ describe('deferred scope stays deferred', () => {
 
   it('has no route that deletes an individual artifact', () => {
     const route = readFileSync(path.join(import.meta.dirname, '..', '..', 'routes', 'artifact-route.ts'), 'utf8');
-    expect(route).not.toMatch(/router\.(delete|post|put|patch)\(/);
+    // The only write is the favorite mark, which keeps the output.
+    expect([...route.matchAll(/router\.(?:delete|post|put|patch)\([^,]*/g)].map(([call]) => call)).toEqual(["router.put('/api/artifacts/:id/favorite'"]);
     const all = readdirSync(path.join(import.meta.dirname, '..', '..', 'routes')).map((name) => readFileSync(path.join(import.meta.dirname, '..', '..', 'routes', name), 'utf8')).join('\n');
     expect(all).not.toMatch(/\.delete\(\s*['"]\/api\/artifacts/);
   });

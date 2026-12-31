@@ -46,6 +46,8 @@ export const ArtifactViewSchema = Type.Object({
   mimeType: Type.String(),
   renderMode: RenderModeSchema,
   declared: Type.Boolean(),
+  /** The person marked it to find it again. */
+  favorite: Type.Boolean(),
   title: Nullable(Type.String()),
   description: Nullable(Type.String()),
   byteSize: Count,
@@ -55,6 +57,10 @@ export const ArtifactViewSchema = Type.Object({
   contentUrl: Type.String(),
   downloadUrl: Type.String(),
 });
+
+/** `PUT /api/artifacts/:id/favorite`: the state to set, so repeating a request changes nothing. */
+export const FavoriteRequestSchema = Type.Object({ favorite: Type.Boolean() }, { additionalProperties: false });
+export const FavoriteResponseSchema = Type.Object({ id: Id, favorite: Type.Boolean() });
 
 export const ARTIFACT_DISCREPANCY_KINDS = ['undeclared', 'missing', 'unregistered'] as const;
 /** A difference between what a run declared, produced, and registered, in words. */
@@ -105,5 +111,7 @@ export const ArtifactPreviewSchema = Type.Object({
 
 export type ArtifactIdParams = Static<typeof ArtifactIdParamsSchema>;
 export type TablePageQuery = Static<typeof TablePageQuerySchema>;
+export type FavoriteRequest = Static<typeof FavoriteRequestSchema>;
+export type FavoriteResponse = Static<typeof FavoriteResponseSchema>;
 export type ContentScan = Static<typeof ContentScanSchema>;
 export type ArtifactDiscrepancyKind = (typeof ARTIFACT_DISCREPANCY_KINDS)[number];

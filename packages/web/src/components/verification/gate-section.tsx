@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import type { ApprovalRequest, ApprovalResponse, ArtifactListResponse, ConversationEvent, ExecutionSummary, RunIntentResponse, VerificationReport as Report } from '@automate/core';
 import { decideApproval, getIntent, getVerification } from '../../api/verification-queries';
 import { getArtifacts } from '../../api/artifact-queries';
@@ -36,11 +37,11 @@ function useLoaded<T>(enabled: boolean, key: string, load: () => Promise<T>): Lo
 
 const count = (events: readonly ConversationEvent[], type: ConversationEvent['type']) => events.filter((event) => event.type === type).length;
 
-/** Load registered outputs after a run settles, and again after a later registration receipt. */
+/** Load registered outputs after a run settles, and again after a later registration receipt. They are cached, so a favorite marked elsewhere on the page shows here too. */
 export function useRunArtifacts(execution: ExecutionSummary | null | undefined, events: readonly ConversationEvent[]): ArtifactListResponse | undefined {
   const ran = count(events, 'run_finished');
   const registered = count(events, 'artifacts_registered');
-  return useLoaded(!!execution && ran > 0, `${execution?.id}:${ran}:${registered}`, () => getArtifacts(execution!.id)).value;
+  return useQuery({ queryKey: ['artifacts', execution?.id, ran, registered], queryFn: () => getArtifacts(execution!.id), enabled: !!execution && ran > 0 }).data;
 }
 
 /** The clock behind "so far", ticking only while the script runs. */

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — FEAT-120 Results library
+
+- **Results** lists the files of every task, newest first. Open, download, or go to the run that made a file. See [Results library](docs/features/results-library.md).
+- Search by title, filename, description, or task name, and filter by kind, favorites, and the days a file was made. The page address keeps the search and filters.
+- **A star marks a file as a favorite**, on Results and on the run page. A favorite is still deleted with its task, so the delete dialog now names each one.
+- New routes: `GET /api/artifacts` and `PUT /api/artifacts/:id/favorite`.
+- One migration adds `favorite` to outputs.
+
 ## Unreleased — FEAT-119 Home page
 
 - **Auto-Mate opens on Home.** It lists what waits for you, saved tasks to run again, and recent results, at most three of each, and says when a task is running. See [Home](docs/features/home-page.md).

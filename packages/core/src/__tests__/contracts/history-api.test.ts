@@ -47,7 +47,7 @@ describe('history API contracts', () => {
       [TaskHistoryItemSchema, item], [TaskHistoryPageSchema, { items: [item], nextCursor: '3', hasMore: true }],
       [RunTimelineQuerySchema, { cursor: '4', limit: '50' }], [RunTimelineItemSchema, run], [RunTimelinePageSchema, { items: [run], nextCursor: null, hasMore: false }],
       [RunRecordSchema, record], [RunRecordSchema, { ...record, inputs: [], inputsReadByRun: null, disclosure: null, questions: null, code: null, checks: null, approval: null, scriptRun: null, outputs: null }],
-      [TaskCountsSchema, counts], [DeleteTaskResponseSchema, { taskId: 1, removed: { runs: 2, inputs: 1, outputs: 3 }, filesPendingRemoval: 0 }],
+      [TaskCountsSchema, counts], [TaskCountsSchema, { ...counts, favorites: [{ id: 4, name: 'Totals', runNumber: 2 }] }], [DeleteTaskResponseSchema, { taskId: 1, removed: { runs: 2, inputs: 1, outputs: 3 }, filesPendingRemoval: 0 }],
       [ExecutionSummarySchema, summary], [TaskResponseSchema, { task: { id: 1, name: 'Monthly', description: 'x', createdAt: at, updatedAt: at }, executions: [summary], counts }],
     ] as const;
     for (const [schema, value] of values) {

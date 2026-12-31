@@ -186,7 +186,7 @@ describe('history end to end', () => {
     const config = getServerConfig({}); const artifactConfig = getArtifactConfig({});
     const artifactService = new ArtifactService({ paths: h.store.paths, artifacts, scriptRuns: h.repos.scriptRuns, executions: h.repos.executions, tasks: h.repos.tasks, config: artifactConfig, maxInflatedBytes: 1 << 30 });
     const deletion = new TaskDeletionService({ paths: h.store.paths, tasks: h.repos.tasks, executions: h.repos.executions, registry: h.registry, logger });
-    const app = createApp({ logger, dataRoot: h.store.root, version: 'test', getSchemaVersion: () => '8', paths: h.store.paths, serverConfig: config, history: { history, tasks: h.repos.tasks, deletion, config }, artifacts: { artifacts: artifactService, root: h.store.root, maxTablePageRows: artifactConfig.maxTablePageRows } });
+    const app = createApp({ logger, dataRoot: h.store.root, version: 'test', getSchemaVersion: () => '8', paths: h.store.paths, serverConfig: config, history: { history, tasks: h.repos.tasks, deletion, config }, artifacts: { artifacts: artifactService, root: h.store.root, config, maxTablePageRows: artifactConfig.maxTablePageRows } });
     const server = app.listen(0, '127.0.0.1'); servers.push(server);
     await new Promise<void>((resolve) => server.once('listening', resolve));
     const address = server.address(); if (!address || typeof address === 'string') throw new Error('No test address');

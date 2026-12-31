@@ -4,6 +4,7 @@ import path from 'node:path';
 import { HISTORY_STATUS_GROUPS, type ExecutionStatus } from '@automate/core';
 import { createTempStore, type TempStore } from '../../support/ingestion-fixtures';
 import { captureStatements, plan } from '../../support/captured-statements';
+import { homeRows } from '../../support/home-rows';
 import { TaskRepository } from '../../../db/repositories/task-repository';
 import { ExecutionRepository } from '../../../db/repositories/execution-repository';
 import { HistoryRepository } from '../../../db/repositories/history-repository';
@@ -135,8 +136,19 @@ describe('HistoryRepository', () => {
     const created = f.tasks.createWithExecution('Text only');
     const record = f.history.getRunRecord(created.execution.id);
     expect(record).toMatchObject({ inputs: [], inputsReadByRun: null, disclosure: null, questions: null, code: null, checks: null, approval: null, scriptRun: null, outputs: null, chain: { previous: null, next: [] }, transcript: { lastSeq: 0 } });
-    expect(f.history.taskCounts(created.task.id)).toEqual({ runs: 1, inputs: 0, outputs: 0, openRunId: created.execution.id, savedAs: [] });
+    expect(f.history.taskCounts(created.task.id)).toEqual({ runs: 1, inputs: 0, outputs: 0, openRunId: created.execution.id, savedAs: [], favorites: [] });
     expect(f.history.getRunRecord(999)).toBeUndefined();
+  });
+
+  it('names every favorite of the task, oldest first, with the run people know it by', () => {
+    const f = fixture(); const rows = homeRows(f.store.connection);
+    const task = rows.task('Monthly'); const other = rows.task('Other');
+    const first = rows.run(task, 'completed'); const elsewhere = rows.run(other, 'completed'); const second = rows.run(task, 'completed');
+    for (const [owner, run, name] of [[task, first, 'a.csv'], [other, elsewhere, 'theirs.csv'], [task, second, 'b.csv'], [task, second, 'c.csv'], [task, second, 'plain.csv']] as const) rows.file(owner, run, name);
+    const update = f.store.connection.client.prepare('update artifact set favorite = ?, title = ? where filename = ?');
+    update.run(1, 'Totals', 'a.csv'); update.run(1, null, 'b.csv'); update.run(1, '  ', 'c.csv'); update.run(1, 'Theirs', 'theirs.csv');
+    expect(f.history.taskCounts(task).favorites?.map(({ name, runNumber }) => [name, runNumber])).toEqual([['Totals', 1], ['b.csv', 2], ['c.csv', 2]]);
+    expect(f.history.taskCounts(other).favorites).toEqual([{ id: 2, name: 'Theirs', runNumber: 1 }]);
   });
 
   it('links a guidance retry and a feedback re-run in both directions', () => {

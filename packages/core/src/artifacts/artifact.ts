@@ -13,6 +13,17 @@ export type ArtifactPreview = Static<typeof ArtifactPreviewSchema>;
 export type TablePage = Static<typeof TablePageSchema>;
 export type ArtifactDiscrepancy = Static<typeof ArtifactDiscrepancySchema>;
 
+/**
+ * What an output is called on screen.
+ *
+ * @param artifact The model-written title, if any, and filename.
+ * @returns The title, or the filename when the title is missing or blank.
+ * @example artifactName({ title: null, filename: 'totals.csv' }) // 'totals.csv'
+ */
+export function artifactName({ title, filename }: { readonly title: string | null; readonly filename: string }): string {
+  return title?.trim() ? title : filename;
+}
+
 /** The counts a run records about its outputs. */
 export interface OutputCounts {
   readonly declaredOutputCount: number | null;

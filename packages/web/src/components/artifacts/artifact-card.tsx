@@ -4,10 +4,11 @@
 // only through the sandboxed frame, which keeps its own explicit Show preview.
 
 import { lazy, Suspense, useState, type ReactNode } from 'react';
-import { describeArtifactType, formatBytes, type ArtifactView } from '@automate/core';
+import { artifactName, describeArtifactType, formatBytes, type ArtifactView } from '@automate/core';
 import { ds } from '../../design-system/tokens';
 import { UntrustedText } from '../shared/untrusted-text';
 import { DownloadLink } from './download-controls';
+import { FavoriteButton } from './favorite-button';
 
 const ArtifactFrame = lazy(() => import('./artifact-frame').then((module) => ({ default: module.ArtifactFrame })));
 const ArtifactTable = lazy(() => import('./artifact-table').then((module) => ({ default: module.ArtifactTable })));
@@ -19,7 +20,7 @@ const ArtifactText = lazy(() => import('./artifact-text').then((module) => ({ de
 export const UNDECLARED_SENTENCE = 'The script wrote this but did not list it.';
 
 /** The right viewer for a render mode; the sandboxed ones gate themselves. */
-function Viewer({ artifact }: { artifact: ArtifactView }) {
+function viewerFor(artifact: ArtifactView): ReactNode {
   switch (artifact.renderMode) {
     case 'sandboxed_html':
     case 'sandboxed_pdf': return <ArtifactFrame artifact={artifact} />;
@@ -31,10 +32,15 @@ function Viewer({ artifact }: { artifact: ArtifactView }) {
   }
 }
 
+/** Show a file in the app, loading its viewer first. */
+export function ArtifactViewer({ artifact }: { artifact: ArtifactView }) {
+  return <Suspense fallback={<p className={ds.smallMuted}>Opening the file…</p>}>{viewerFor(artifact)}</Suspense>;
+}
+
 /** One output file as a row: what it is, what was measured about it, and the ways to look at it. */
 export function ArtifactCard({ artifact, facts }: { artifact: ArtifactView; facts?: ReactNode }) {
   const [showing, setShowing] = useState(false);
-  const name = artifact.title || artifact.filename;
+  const name = artifactName(artifact);
   const viewable = artifact.renderMode !== 'download_only';
   return (
     <li className={ds.resultRow}>
@@ -49,10 +55,11 @@ export function ArtifactCard({ artifact, facts }: { artifact: ArtifactView; fact
         <div className={ds.row}>
           {viewable ? <button type="button" className={ds.btnPlainSmall} aria-expanded={showing} aria-label={`${showing ? 'Close' : 'Open'}: ${name}`} onClick={() => setShowing(!showing)}>{showing ? 'Close' : 'Open'}</button> : null}
           <DownloadLink artifact={artifact} />
+          <FavoriteButton artifact={artifact} />
         </div>
       </div>
       {facts}
-      {showing ? <Suspense fallback={<p className={ds.smallMuted}>Opening the file…</p>}><Viewer artifact={artifact} /></Suspense> : null}
+      {showing ? <ArtifactViewer artifact={artifact} /> : null}
     </li>
   );
 }

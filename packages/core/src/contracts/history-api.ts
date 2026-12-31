@@ -8,8 +8,10 @@ const Count = Type.Integer({ minimum: 0 });
 const Nullable = <T extends TSchema>(schema: T) => Type.Union([schema, Type.Null()]);
 const Status = Type.Union(EXECUTION_STATUSES.map((status) => Type.Literal(status)));
 const Trigger = Type.Union([Type.Literal('manual'), Type.Literal('rerun'), Type.Literal('feedback')]);
-const Cursor = Type.String({ pattern: '^[1-9][0-9]*$' });
-const PageLimit = Type.String({ pattern: '^(?:[1-9]|[1-4][0-9]|50)$' });
+/** An opaque position in a newest-first list. */
+export const CursorSchema = Type.String({ pattern: '^[1-9][0-9]*$' });
+/** A page size from 1 to 50, as a query string carries it. */
+export const PageLimitSchema = Type.String({ pattern: '^(?:[1-9]|[1-4][0-9]|50)$' });
 const Reuse = Nullable(Type.Object({ kind: Type.Union([Type.Literal('run'), Type.Literal('replay'), Type.Literal('repair')]), templateId: Nullable(Id), templateName: Type.String(), revisionNumber: Id }));
 /** A run's position among its task's runs, oldest first: the number people see ("Run 2"), never the database id. */
 const RunNumber = Type.Integer({ minimum: 1 });
@@ -18,13 +20,13 @@ const AsOf = Nullable(Type.Object({ at: Type.Integer(), date: Type.String(), tim
 
 /** Query for the task-level History list. All filtering is server-side. */
 export const TaskHistoryQuerySchema = Type.Object({
-  cursor: Type.Optional(Cursor),
-  limit: Type.Optional(PageLimit),
+  cursor: Type.Optional(CursorSchema),
+  limit: Type.Optional(PageLimitSchema),
   status: Type.Optional(Type.Union([Type.Literal('all'), Type.Literal('needs_you'), Type.Literal('running'), Type.Literal('done'), Type.Literal('stopped')])),
   q: Type.Optional(Type.String({ maxLength: HISTORY_SEARCH_MAX_CHARS })),
 }, { additionalProperties: false });
 
-export const RunTimelineQuerySchema = Type.Object({ cursor: Type.Optional(Cursor), limit: Type.Optional(PageLimit) }, { additionalProperties: false });
+export const RunTimelineQuerySchema = Type.Object({ cursor: Type.Optional(CursorSchema), limit: Type.Optional(PageLimitSchema) }, { additionalProperties: false });
 
 export const TaskHistoryItemSchema = Type.Object({
   task: Type.Object({ id: Id, name: Type.String(), createdAt: Type.String() }),
@@ -37,7 +39,7 @@ export const TaskHistoryItemSchema = Type.Object({
 });
 
 export const TaskHistoryPageSchema = Type.Object({
-  items: Type.Array(TaskHistoryItemSchema), nextCursor: Nullable(Cursor), hasMore: Type.Boolean(),
+  items: Type.Array(TaskHistoryItemSchema), nextCursor: Nullable(CursorSchema), hasMore: Type.Boolean(),
 });
 
 export const RunTimelineItemSchema = Type.Object({
@@ -52,7 +54,7 @@ export const RunTimelineItemSchema = Type.Object({
 });
 
 export const RunTimelinePageSchema = Type.Object({
-  items: Type.Array(RunTimelineItemSchema), nextCursor: Nullable(Cursor), hasMore: Type.Boolean(),
+  items: Type.Array(RunTimelineItemSchema), nextCursor: Nullable(CursorSchema), hasMore: Type.Boolean(),
 });
 
 /** A small provenance summary. Payloads remain on their owning feature routes. */
@@ -88,6 +90,8 @@ export const TaskCountsSchema = Type.Object({
   runs: Count, inputs: Count, outputs: Count, openRunId: Nullable(Id),
   /** FEAT-111: names of saved tasks with a revision saved from this task's runs; they survive its deletion. */
   savedAs: Type.Optional(Type.Array(Type.String())),
+  /** FEAT-120: every output the person marked, oldest first; they go with the task. */
+  favorites: Type.Optional(Type.Array(Type.Object({ id: Id, name: Type.String(), runNumber: RunNumber }))),
 });
 
 export const DeleteTaskResponseSchema = Type.Object({
