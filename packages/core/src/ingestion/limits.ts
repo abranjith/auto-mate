@@ -64,6 +64,20 @@ export const PROBE_BYTES = 65_536;
 /** How many leading rows the XLSX header scan inspects before giving up on a header. */
 export const HEADER_SCAN_ROWS = 10;
 
+/**
+ * Evidence that the first row of an all-text table holds headings. Below these
+ * counts a pattern could be chance, so the table stays headerless and the person
+ * is asked.
+ */
+export const HEADER_EVIDENCE = {
+  /** Values a column needs before "they all contain @ (or a digit) and the label does not" counts. */
+  minContrastValues: 5,
+  /** Values a column needs before repetition counts. */
+  minRepetitionValues: 10,
+  /** The largest share of those values that may be distinct. */
+  maxDistinctShare: 0.5,
+} as const;
+
 /** Upload size defaults that the server may override from its environment (D14, provisional). */
 export const UPLOAD_LIMIT_DEFAULTS = {
   /** `AUTOMATE_MAX_UPLOAD_BYTES`: 50 MB per file. */

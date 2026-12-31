@@ -157,3 +157,32 @@ describe('helpers', () => {
     expect(values.every((value) => value >= 0 && value < 1)).toBe(true);
   });
 });
+
+describe('ColumnAccumulator decimal commas', () => {
+  const commas = (values: readonly CellValue[]) => {
+    const column = new ColumnAccumulator('seed');
+    values.forEach((value) => column.push(value));
+    return column.decimalComma();
+  };
+  const repeat = (value: string, count: number) => Array.from({ length: count }, () => value);
+
+  it('reports a column at 99% and stays silent at 98%', () => {
+    expect(commas([...repeat('3,50', 99), 'n/a'])).toEqual({ count: 99, formats: ['decimal'] });
+    expect(commas([...repeat('3,50', 98), 'n/a', 'x'])).toBeNull();
+  });
+
+  it('counts only values with a comma, ignoring empties and surrounding space', () => {
+    expect(commas(['3,50', ' 4,25 ', '12', '7', null, '  '])).toEqual({ count: 2, formats: ['decimal'] });
+  });
+
+  it('stays silent without a comma, for an empty column, and for a column that is already numeric', () => {
+    expect(commas(['1.234', '1.234.567', 'x'])).toBeNull();
+    expect(commas([])).toBeNull();
+    expect(commas([...repeat('12', 199), '3,50'])).toBeNull();
+  });
+
+  it('lists both readings only while every comma value fits both', () => {
+    expect(commas(['1,234', '56,789', '12'])).toEqual({ count: 2, formats: ['decimal', 'thousands'] });
+    expect(commas(['1,234', '56,789', '3,50'])).toEqual({ count: 3, formats: ['decimal'] });
+  });
+});

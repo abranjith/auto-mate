@@ -130,6 +130,21 @@ describe('profileTable', () => {
     expect(profile.headerRowIndex).toBeNull();
   });
 
+  it.each([['typed', true], ['text', true], ['strict', false], [null, false], [undefined, false]] as const)('notes an inferred header for basis %s: %s', async (headerBasis, noted) => {
+    const profile = await profileTable(source([['1', 'x']], ['id', 'name'], { headerBasis }), meta, options);
+    expect(profile.notes.some(({ code }) => code === 'header_inferred')).toBe(noted);
+  });
+
+  it('notes a decimal-comma column by name, count, and readings, and stores no extra column field', async () => {
+    const profile = await profileTable(source([['1', '3,50'], ['2', '4,25'], ['3', '12']], ['id', 'amount']), meta, options);
+    expect(profile.notes).toContainEqual({ code: 'decimal_comma_numbers', column: 'amount', count: 2, formats: ['decimal'] });
+    expect(profile.columns[1]!.inferredType).toBe('string');
+    expect(Object.keys(profile.columns[1]!).sort()).toEqual(Object.keys(profile.columns[0]!).sort());
+    expect(Value.Errors(TableProfileSchema, profile).First()).toBeUndefined();
+    const plain = await profileTable(source([['1', 'a,b'], ['2', 'c']], ['id', 'note']), meta, options);
+    expect(plain.notes).toEqual([]);
+  });
+
   it('widens to the expected width and names the extra columns', async () => {
     const profile = await profileTable(source([['1', '2', '3']], ['id'], { expectedWidth: 3 }), meta, options);
     expect(profile.columns.map(({ name }) => name)).toEqual(['id', 'column_2', 'column_3']);

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { NonPythonEntrypointError } from '@automate/core';
+import { NonPythonEntrypointError, PythonRuntimeUnavailableError } from '@automate/core';
 import { deployLauncher } from '../../execution/launcher-deploy';
 import { ProcessRunner } from '../../execution/process-runner';
 import { UvPythonRunner, outcomeOf } from '../../execution/uv-python-runner';
@@ -72,6 +72,23 @@ describe('UvPythonRunner', () => {
     }
     expect(outcomeOf({ aborted: true, timedOut: false, exitCode: null } as never)).toBe('aborted');
     expect(outcomeOf({ aborted: false, timedOut: true, exitCode: null } as never)).toBe('timed_out');
+  });
+
+  it('throws the typed cause when uv cannot be started, instead of reporting a script result', async () => {
+    const processes = new ProcessRunner();
+    const failed = { exitCode: null, stdout: '', stderr: '', droppedBytes: 0, durationMs: 1, timedOut: false, aborted: false, limitBreached: null, spawnError: new Error('spawn uv ENOENT') } as Awaited<ReturnType<ProcessRunner['run']>>;
+    const run = vi.spyOn(processes, 'run').mockResolvedValue(failed);
+    const launcher = deployLauncher(envDir);
+    const provisioner = { ensureRuntime: vi.fn(), getReadiness: () => ({ ready: true, environment: null }), probeUv: vi.fn(), getLauncherDigest: () => launcher.digest } as never;
+    const runner = new UvPythonRunner({ envDir, provisioner, platform: 'win32', processes });
+    const error = await runner.run(request()).catch((cause: unknown) => cause) as PythonRuntimeUnavailableError;
+    expect(error).toBeInstanceOf(PythonRuntimeUnavailableError);
+    expect(error).toMatchObject({ code: 'PYTHON_RUNTIME_UNAVAILABLE', tool: 'uv' });
+    expect(error.message).not.toContain('ENOENT');
+    run.mockResolvedValue({ ...failed, aborted: true });
+    expect((await runner.run(request())).outcome).toBe('aborted');
+    run.mockResolvedValue({ ...failed, spawnError: null });
+    expect(await runner.run(request())).toMatchObject({ outcome: 'errored', exitCode: null });
   });
 
   it('recognizes a launcher-marked limit but leaves an unmarked reserved exit alone', async () => {

@@ -1,5 +1,6 @@
 import type { Finding } from '../disclosure/ambiguity';
 import type { TableProfile } from '../contracts/upload-api';
+import { findProfiledColumn } from '../ingestion/profiled-column';
 import { type ContractSourceInput, type RecordedRule, type TableSelector } from './input-contract';
 
 export interface TableIndexEntry { readonly profileIndex: number; readonly inputPosition: number; readonly sheetIndex: number; readonly sheetName: string | null; readonly table: TableProfile; readonly selector: TableSelector }
@@ -58,21 +59,41 @@ function matchingEntry(rule: RecordedRule, tableIndex: readonly TableIndexEntry[
 
 /** The classifier key a rule would have on this table; workbook-level findings target `sheet`, as FEAT-105 keys them. */
 function ruleKey(rule: RecordedRule, entry: TableIndexEntry): string {
-  const target = rule.column ?? (rule.kind === 'multiple_sheets' || rule.kind === 'hidden_sheet' ? 'sheet' : entry.sheetIndex);
+  const target = (rule.column === null ? null : findProfiledColumn(entry.table, rule.column)?.name ?? rule.column) ?? (rule.kind === 'multiple_sheets' || rule.kind === 'hidden_sheet' ? 'sheet' : entry.sheetIndex);
   return `${entry.profileIndex}:${target}:${rule.kind}`;
+}
+
+/**
+ * The option value a saved answer stands for, or undefined when it fits none.
+ *
+ * Revisions cannot be edited, and they hold either the option's value or, since
+ * FEAT-112, the label the person read. The header question names a row, so its
+ * label is read by meaning: the same choice may now be about another row.
+ */
+function optionValueOf(answer: string, { options }: Finding): string | undefined {
+  const known = options.find(({ value }) => value === answer) ?? options.find(({ label }) => label === answer);
+  if (known) return known.value;
+  const header = /^Row \d+ is (data|a header)$/.exec(answer)?.[1];
+  const value = header === undefined ? undefined : header === 'data' ? 'data' : 'header';
+  return options.some((option) => option.value === value) ? value : undefined;
 }
 
 /** Reconstruct current classifier keys for semantic rules.
  * @param rules Saved semantic rules.
  * @param newIndex Current input and table order.
+ * @param findings Current findings; when given, answers saved as labels become option values.
  * @returns Current finding keys mapped to saved answers.
  * @example rekeyRules([], [])
  */
-export function rekeyRules(rules: readonly RecordedRule[], newIndex: readonly TableIndexEntry[]): Record<string, string> {
+export function rekeyRules(rules: readonly RecordedRule[], newIndex: readonly TableIndexEntry[], findings: readonly Finding[] = []): Record<string, string> {
+  const byKey = new Map(findings.map((finding) => [finding.findingKey, finding]));
   const result: Record<string, string> = {};
   for (const rule of rules) {
     const entry = matchingEntry(rule, newIndex);
-    if (entry) result[ruleKey(rule, entry)] = rule.answer;
+    if (!entry) continue;
+    const key = ruleKey(rule, entry);
+    const finding = byKey.get(key);
+    result[key] = (finding && optionValueOf(rule.answer, finding)) ?? rule.answer;
   }
   return result;
 }
@@ -109,7 +130,7 @@ export function evaluateRules(rules: readonly RecordedRule[], newFindings: reado
     if (dateConflict === null) result.notNeeded.push(rule);
     else if (dateConflict) result.conflicts.push({ rule, finding: finding ?? dateConflict });
     else if (!finding) result.notNeeded.push(rule);
-    else if (!finding.options.some((option) => option.value === rule.answer)) result.conflicts.push({ rule, finding });
+    else if (optionValueOf(rule.answer, finding) === undefined) result.conflicts.push({ rule, finding });
     else result.applied.push(rule);
   }
   return result;
@@ -124,7 +145,7 @@ export function evaluateRules(rules: readonly RecordedRule[], newFindings: reado
  */
 function unambiguousDateConflict(rule: RecordedRule, entry: TableIndexEntry): Finding | null | undefined {
   if (rule.kind !== 'ambiguous_date_format') return undefined;
-  const column = entry.table.columns.find((item) => item.name === rule.column);
+  const column = rule.column === null ? undefined : findProfiledColumn(entry.table, rule.column);
   const stats = column?.stats?.kind === 'temporal' ? column.stats : null;
   const savedOrder = dayFirstOf(rule.answer);
   const order = stats && !stats.ambiguous ? dayFirstOf(stats.detectedFormat) : null;

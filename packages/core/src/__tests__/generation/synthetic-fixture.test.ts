@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildSyntheticFixture } from '../../generation/synthetic-fixture';
+import { parseDecimalComma, hasThousandsShape } from '../../ingestion/type-inference';
 import { buildDisclosurePayload } from '../../ingestion/disclosure-payload';
 import { column, table, upload } from '../ingestion/profile-fixtures';
 import { REAL_FILE_ROWS, ROW_11_SENTINEL, SALES_SAMPLES, matrixProfile, salesProfile } from './synthetic-profiles';
@@ -28,6 +29,49 @@ describe('buildSyntheticFixture', () => {
   it("uses the file's own headings, so tests meet the same column names as the real run", () => {
     const columns = [column({ name: 'region', originalName: '\tregion' }), column({ position: 1, name: 'amount' }), column({ position: 2, name: 'amount_2', originalName: 'amount' })];
     expect(buildSyntheticFixture(table({ columns, columnCount: 3, sampleRows: [] }), OPTIONS).header).toEqual(['\tregion', 'amount', 'amount']);
+  });
+
+  it('writes a blank heading as blank, and falls back to the name when the profile predates blank headings', () => {
+    const columns = [column({ name: 'column_1', originalName: '' }), column({ position: 1, name: 'column_2', originalName: null })];
+    expect(buildSyntheticFixture(table({ columns, columnCount: 2, sampleRows: [] }), OPTIONS).header).toEqual(['', 'column_2']);
+  });
+
+  const euro = (samples: string[], formats = ['decimal'], notes = true) => table({
+    rowCount: 500, sampleRows: samples.map((cell) => [cell]), notes: notes ? [{ code: 'decimal_comma_numbers', column: 'amount', count: 500, formats }] : [],
+    columns: [column({ inferredType: 'string', isHighCardinality: true, distinctCount: null, topValues: null, stats: { kind: 'string', minLength: 4, maxLength: 8, meanLength: 5 } })],
+  });
+  const invented = (source: ReturnType<typeof euro>) => { const built = buildSyntheticFixture(source, OPTIONS); return columnValues(built.rows, 0, built.sampleRowCount); };
+
+  it('invents decimal-comma numbers for a decimal-comma column, never repeating a sample', () => {
+    const samples = ['3,50', '4,25', '12'];
+    const cells = invented(euro(samples));
+    for (const cell of cells) { expect(cell).toMatch(/^\d+,\d{2}$/); expect(parseDecimalComma(cell)).not.toBeNull(); expect(samples).not.toContain(cell); }
+    expect(cells).toHaveLength(197);
+    expect(invented(euro(samples))).toEqual(cells);
+  });
+
+  it('keeps thousands groups, negative values, and the samples\' decimals', () => {
+    const cells = invented(euro(['-1.234,567', '25.000,125']));
+    for (const cell of cells) expect(cell).toMatch(/^-?\d{1,3}(?:\.\d{3})*,\d{3}$/);
+    expect(cells.some((cell) => cell.includes('.'))).toBe(true);
+    expect(cells.every((cell) => parseDecimalComma(cell) !== null)).toBe(true);
+  });
+
+  it('keeps every invented value ambiguous when both readings fit the real column', () => {
+    const cells = invented(euro(['1,234', '56,789'], ['decimal', 'thousands']));
+    expect(cells.every(hasThousandsShape)).toBe(true);
+  });
+
+  it('has values to invent when there is one sample, none, or only cut ones', () => {
+    for (const samples of [['3,50'], [], ['3,50…']]) expect(invented(euro(samples)).every((cell) => parseDecimalComma(cell) !== null)).toBe(true);
+  });
+
+  it('is byte-identical without the note, whatever other notes a source has', () => {
+    const { rowCount, columns, sampleRows } = euro(['3,50'], undefined, false);
+    const without = { rowCount, columns, sampleRows };
+    const first = serialize(buildSyntheticFixture(without, OPTIONS));
+    expect(serialize(buildSyntheticFixture({ ...without, notes: [{ code: 'mixed_type_column', column: 'amount', count: 2 }] }, OPTIONS))).toBe(first);
+    expect(first).not.toMatch(/\d,\d{2}".*\d,\d{2}"/);
   });
 
   it('keeps integers and decimals inside their bounds at the observed scale', () => {

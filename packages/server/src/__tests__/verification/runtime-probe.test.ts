@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeRuntimeFingerprint } from '@automate/core';
+import { PythonRuntimeUnavailableError, computeRuntimeFingerprint } from '@automate/core';
 import { FakePythonRunner } from '../../execution/testing/fake-python-runner';
 import { PROBE_SCRIPT, UvRuntimeProbe, parseProbe } from '../../verification/runtime-probe';
 
@@ -33,6 +33,13 @@ describe('UvRuntimeProbe', () => {
   });
   it('fails plainly when the environment cannot report itself', async () => {
     await expect(probeWith('Traceback…', 1).probe.probe(signal())).rejects.toThrow(/could not report its version/);
+  });
+  it('surfaces a runner that cannot start, and remembers nothing', async () => {
+    const cause = new PythonRuntimeUnavailableError('uv', 'install it');
+    const runner = new FakePythonRunner([{ onRun: () => { throw cause; } }, { result: { stdout: OUTPUT, exitCode: 0 } }]);
+    const probe = new UvRuntimeProbe({ runner, workingDir: '/data/verify-env', checkerVersions: () => Promise.resolve({}) });
+    await expect(probe.probe(signal())).rejects.toBe(cause);
+    expect((await probe.probe(signal())).detail.pythonVersion).toBe('3.12.4');
   });
   it('parses only the probe shape', () => {
     expect(parseProbe(`warning: something\n${OUTPUT}\n`)?.python).toBe('3.12.4');

@@ -28,6 +28,14 @@ function frequentText(column: ColumnProfile): string {
   return `Most common: ${column.topValues.map(({ value, count }) => `${value} (${count.toLocaleString('en-US')})`).join(', ')}`;
 }
 
+/** How the file's own heading differs from the name shown, or `''` when it does not. */
+function headingText({ name, originalName }: ColumnProfile): string {
+  if (originalName === null) return '';
+  const heading = originalName.trim();
+  if (heading === '') return '(no heading in the file)';
+  return heading === name ? '(the heading has extra spaces in the file)' : `(renamed from ${heading})`;
+}
+
 /** Column names, inferred types, empty-cell counts, distinct counts, and statistics. */
 export function ColumnTable({ columns }: { columns: readonly ColumnProfile[] }) {
   return (
@@ -48,7 +56,7 @@ export function ColumnTable({ columns }: { columns: readonly ColumnProfile[] }) 
               <td className={ds.tableCell}>{column.position + 1}</td>
               <td className={ds.tableCell}>
                 {column.name}
-                {column.originalName !== null ? <span className={ds.statusMuted}> {column.originalName.trim() === column.name ? '(the heading has extra spaces in the file)' : `(renamed from ${column.originalName.trim()})`}</span> : null}
+                {headingText(column) ? <span className={ds.statusMuted}> {headingText(column)}</span> : null}
               </td>
               <td className={ds.tableCell}>{typeText(column)}</td>
               <td className={ds.tableCell}>{(column.nullCount + column.blankCount).toLocaleString('en-US')}</td>

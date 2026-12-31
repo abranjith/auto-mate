@@ -89,7 +89,12 @@ The format is decided from the file's **content**, not its extension. A workbook
 1. **Format.** The first 64 KiB are inspected. A ZIP containing spreadsheet parts is `xlsx`. The legacy OLE2 signature is `.xls` and is refused. Text is `csv`. Anything else is refused.
 2. **Encoding.** A byte-order mark decides it. Otherwise the file is checked as strict UTF-8, over the **whole file** when it is larger than the first 64 KiB, so an accented name on row 40,000 is still decoded correctly. If it is not valid UTF-8, it is read as Windows-1252.
 3. **Dialect.** Comma, semicolon, tab, and pipe are each tried on the first records. The delimiter giving the most consistent number of fields per line wins, ties going to that order. A file where no delimiter splits lines is one column. The quote character and line ending are detected too, and each choice records a confidence.
-4. **Header.** In a CSV, the first non-blank row is a header when every cell is non-empty text, no two cells repeat, and at least one column beneath it is a number, date, or true/false. A file with only one row keeps it as the header. In a workbook, the first 10 rows are scanned for a text row spanning at least two columns and half the table's width, followed by a row with a typed value. Header decisions are cosmetic, so they are made automatically and reported with a confidence.
+4. **Header.** Auto-Mate looks for a row of column headings with three rules, the surest first. In a CSV only the first non-blank row can be the header. In a workbook the first 10 rows are candidates, so a title above the table is skipped, and a header must span at least two columns and half the table's width.
+   1. **Clear headings.** Every cell is non-empty text, none repeats, and at least one column beneath is a number, date, or true/false. A file with only one row keeps it as the header.
+   2. **Incomplete headings above typed data.** Some headings are blank or repeated, but at least half of the columns, and at least two, have one, and a column beneath is a number, date, or true/false.
+   3. **Headings above text only.** The values must look different from the row above them. In at least one column, either 5 or more values all contain `@` or a digit and the heading does not, or 10 or more values repeat so that at most half are distinct. A heading that appears again as a value in its own column rules the row out.
+
+   Rules 2 and 3 record a `header_inferred` finding. Without enough evidence the row stays data and `no_header_detected` is recorded. The review before the run asks which reading is right when no header was found, and also when rule 3 found one.
 
 Workbooks are read with a streaming reader. Memory stays flat as rows grow: a 300,001-row workbook profiles with bounded memory, and a test protects that.
 
@@ -112,7 +117,9 @@ Anything that would change the meaning of your data is recorded as a finding rat
 | `ambiguous_date_format`      | A date column reads equally well as day/month and month/day. Both formats are listed.                       |
 | `mixed_type_column`          | Some values in a column do not fit its type. The count is given.                                            |
 | `duplicate_headers_renamed`  | A repeated column name was renamed (`amount_2`). The original name is kept.                                 |
-| `no_header_detected`         | No header row was found. Columns are named `column_1`, `column_2`, and so on.                               |
+| `no_header_detected`         | No header row was found. Columns are named `column_1`, `column_2`, and so on.                              |
+| `header_inferred`            | A row was read as headings on weaker evidence. The file panel names the row.                               |
+| `decimal_comma_numbers`      | Numbers in a column are written with a comma, as in `3,50`. The column stays text.                         |
 | `row_cap_reached`            | The row scan limit was reached. The row count is a lower bound.                                             |
 | `leading_blank_rows_skipped` | Title or blank rows above the table were skipped.                                                           |
 | `ragged_rows`                | Rows had a different number of values than the rest, often a total or footer row.                           |
@@ -125,6 +132,10 @@ Anything that would change the meaning of your data is recorded as a finding rat
 | `formula_cells`              | The sheet has formulas. Their last saved results were used.                                                 |
 
 Spaces and tabs around a column heading are trimmed from its name. The exact heading is kept, noted in the column list, included in the description sent to the AI provider, and used in the synthetic test data.
+
+**A column with no heading** is named by its position, such as `column_3`, and the file panel says **(no heading in the file)**. The file description and the synthetic test data keep it blank, so generated code sees the same column names in its tests as in your file. (pandas calls such a column `Unnamed: 2`, counting from 0.)
+
+**Numbers written with a comma** are reported, not converted. A column where at least 99% of the values are numbers in this style, such as `3,50` or `1.234,56`, stays text and gets the `decimal_comma_numbers` finding. If its values could also be whole numbers with a thousands comma (`1,234` could mean 1234 or 1.234), the finding says so. The AI is told to convert the column explicitly, and to ask you first when both readings fit. The synthetic test data is written with commas too.
 
 ## Limits
 
@@ -226,7 +237,7 @@ Recorded so the next person does not redo this investigation.
 
 ## Known Limitations
 
-- A CSV whose columns are all text (names, cities, emails) is read as having **no header**, with a `no_header_detected` finding. The header rule needs at least one typed column to tell a header row from data. A CSV whose header repeats a name is treated the same way. Workbooks rename repeated header names instead.
-- Comma decimals (`3,50`) are read as text, not numbers.
+- An all-text CSV with too few rows, or whose values look no different from its headings, is read as having **no header**, with a `no_header_detected` finding. The review asks you before anything runs.
+- A column that mixes styles, such as `12.5` and `3,50`, may not be recognized as numbers with a comma. Say how its numbers are written in your task description.
 - Worksheets are read in the order the file stores them. Each profile records its true position in the workbook.
 - A workbook that stores its sheets before its shared text is spooled to temporary files while reading. Those files are removed afterwards, or when the server exits if reading stops early.

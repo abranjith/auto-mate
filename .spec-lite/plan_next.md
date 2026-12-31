@@ -51,7 +51,7 @@ These are starting targets to confirm, not results:
 
 | ID       | Feature                                                                                                                                   | Spec File | Status          |
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------- | --------------- |
-| FEAT-114 | **Solid baseline** — tests that pass on a fresh checkout on every platform, full CI, known file-reading gaps, and a current backlog       | `features/FEAT-114-solid_baseline/spec.md` | [ ] Not started |
+| FEAT-114 | **Solid baseline** — tests that pass on a fresh checkout on every platform, full CI, known file-reading gaps, and a current backlog       | `features/FEAT-114-solid_baseline/spec.md` | [x] Complete |
 | FEAT-115 | **Install and open like a normal app** — a packaged download with everything it needs, one shortcut to start, and local access protection | `features/FEAT-115-install_and_open/spec.md` | [ ] Not started |
 | FEAT-116 | **Guided first run** — connect an AI provider in the app, then complete a sample task                                                     | `features/FEAT-116-guided_first_run/spec.md` | [ ] Not started |
 | FEAT-117 | **Results a person can judge** — a plain approval screen and evidence of what changed in the data                                         | `features/FEAT-117-results_a_person_can_judge/spec.md` | [ ] Not started |

@@ -60,9 +60,16 @@ export class RuntimeEnvironmentRepository {
     return this.read(() => this.connection.db.select().from(runtimeEnvironment).where(eq(runtimeEnvironment.fingerprint, fingerprint)).get());
   }
 
-  /** The most recently prepared ready row for one kind. */
+  /**
+   * The most recently prepared ready row for one kind.
+   *
+   * `prepared_at` has one-second precision, so the higher id breaks a tie: the
+   * row added later wins. One case stays open: re-preparing an *older* row in
+   * the same second as a newer one still returns the newer. That needs two
+   * different committed locks prepared within one second, which only a test can do.
+   */
   getReady(kind: RuntimeKind): RuntimeEnvironmentRow | undefined {
-    return this.read(() => this.connection.db.select().from(runtimeEnvironment).where(and(eq(runtimeEnvironment.kind, kind), eq(runtimeEnvironment.status, 'ready'))).orderBy(desc(runtimeEnvironment.preparedAt)).get());
+    return this.read(() => this.connection.db.select().from(runtimeEnvironment).where(and(eq(runtimeEnvironment.kind, kind), eq(runtimeEnvironment.status, 'ready'))).orderBy(desc(runtimeEnvironment.preparedAt), desc(runtimeEnvironment.id)).get());
   }
 
   /** Most recent state, including a preparation in progress or a failure. */

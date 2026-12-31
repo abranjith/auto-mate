@@ -24,7 +24,7 @@ Use `pnpm --filter @automate/server test` and `pnpm --filter @automate/server ty
 
 `src/agent/index.ts` is the **only** agent module the rest of the server imports. It exposes `createAgentProvider(deps)`, the `AgentConfigStore`, `probeProviders`, `runAgentSmoke`, and the in-memory `FakeAgentProvider` that later features' tests build on.
 
-`@earendil-works/pi-coding-agent` (pinned exactly at `0.87.1`) may be imported **only** under `src/agent/adapters/pi/`. An ESLint `no-restricted-imports` rule and the source-text scan in `src/__tests__/agent-boundary.test.ts` both enforce that; a deliberate-violation fixture exists so each guard can be proven to fail.
+`@earendil-works/pi-coding-agent` (pinned exactly at `1.12.0`) may be imported **only** under `src/agent/adapters/pi/`. An ESLint `no-restricted-imports` rule and the source-text scan in `src/__tests__/agent-boundary.test.ts` both enforce that; a deliberate-violation fixture exists so each guard can be proven to fail.
 
 The adapter builds its Pi environment against pinned paths under the application data root, with `allowModelNetwork: false`, in-memory settings, and a resource loader that yields zero extensions, skills, prompt templates, themes, and context files. `enumerate()` is the assertable evidence for that claim.
 
@@ -101,7 +101,7 @@ Limits, all provisional against open D14: `AUTOMATE_VERIFICATION_TIMEOUT_MS` (de
 
 Data root additions: `verify-env/` (the checker project) and `runs/{executionId}/` with `input/`, `output/`, and `verify/`. Run directories live for the task's life and are removed by whole-task deletion or the startup orphan sweep.
 
-Endpoints: `GET /api/executions/:id/verification`, `POST /api/executions/:id/verify`, `GET /api/executions/:id/intent`, `POST /api/executions/:id/approval`, `GET /api/executions/:id/run`, and `POST /api/executions/:id/review`. The three POSTs are Origin-guarded, like `abort`. No response contains an absolute path. Errors: `VERIFICATION_NOT_FOUND`, `VERIFICATION_STALE`, `VERIFICATION_BLOCKED`, `EXECUTION_NOT_APPROVED`, `APPROVAL_INTENT_MISMATCH`, `APPROVAL_STALE`, `RUN_NOT_FOUND`, `RUN_OUTPUT_MISSING`, `CHECKER_UNAVAILABLE`, `REVIEW_NOT_PENDING`, and `INPUT_COPY_MISMATCH`.
+Endpoints: `GET /api/executions/:id/verification`, `POST /api/executions/:id/verify`, `GET /api/executions/:id/intent`, `POST /api/executions/:id/approval`, `GET /api/executions/:id/run`, and `POST /api/executions/:id/review`. The three POSTs are Origin-guarded, like `abort`. No response contains an absolute path. Errors: `VERIFICATION_NOT_FOUND`, `VERIFICATION_BLOCKED`, `EXECUTION_NOT_APPROVED`, `APPROVAL_INTENT_MISMATCH`, `APPROVAL_STALE`, `RUN_NOT_FOUND`, `CHECKER_UNAVAILABLE`, `REVIEW_NOT_PENDING`, and `INPUT_COPY_MISMATCH`. A failed real run settles with `SCRIPT_FAILED`, `SCRIPT_LIMIT_EXCEEDED`, `RUN_MANIFEST_MISSING`, `RUN_OUTPUT_MISSING`, or a start failure: the typed cause, or `RUN_START_FAILED` when there is none.
 
 Migration `20260925161513_equal_synch` rebuilds `execution` and `conversation_event`. `migrateDatabase` turns foreign keys off before drizzle opens its transaction: inside a transaction the pragma is ignored, and `DROP TABLE execution` would cascade-delete every child row. The migration ends with a `foreign_key_check` guard that rolls it back on any orphan. Tests use `FakeRuntimeProbe` and `FakeCheckerEnvironment` (`src/verification/testing/`) and `src/__tests__/support/verification-harness.ts`. See [Verification and the Execution Gate](../../docs/features/verification-execution-gate.md).
 
@@ -119,7 +119,7 @@ These nine controls are **provisional against open D14**. Set them before starti
 | --- | ---: | --- |
 | `AUTOMATE_RUNTIME_PREPARE_ON_STARTUP` | `true` | Start non-fatal preparation after the HTTP listener binds. |
 | `AUTOMATE_SCRIPT_RUN_TIMEOUT_MS` | `900000` | Kill a real run after 15 minutes on every platform. |
-| `AUTOMATE_SCRIPT_MEMORY_LIMIT_BYTES` | `4294967296` | Set a 4 GiB `RLIMIT_AS` on macOS/Linux; `0` disables it. No memory cap is enforced on Windows. |
+| `AUTOMATE_SCRIPT_MEMORY_LIMIT_BYTES` | `4294967296` | Set a 4 GiB `RLIMIT_AS` on Linux; `0` disables it. No memory cap is enforced on Windows or macOS. |
 | `AUTOMATE_SCRIPT_MAX_OUTPUT_FILE_BYTES` | `536870912` | Stop a file write past 512 MiB; POSIX also sets `RLIMIT_FSIZE`. `0` disables it. |
 | `AUTOMATE_SCRIPT_MAX_OUTPUT_TOTAL_BYTES` | `1073741824` | Stop when output files total more than 1 GiB; `0` disables it. |
 | `AUTOMATE_SCRIPT_MAX_OUTPUT_FILES` | `200` | Stop when more than 200 files appear; `0` disables it. |
@@ -127,7 +127,7 @@ These nine controls are **provisional against open D14**. Set them before starti
 | `AUTOMATE_RUNTIME_PREPARE_TIMEOUT_MS` | `1800000` | Stop a package sync after 30 minutes. |
 | `AUTOMATE_PYTHON_INSTALL_TIMEOUT_MS` | `600000` | Stop an interpreter download after 10 minutes. |
 
-`--locked`, `--no-sync`, `PYTHONSAFEPATH`, and the pinned interpreter prevent dependency drift and accidental launcher substitution. They are not a network restriction or sandbox. On macOS and Linux, `RLIMIT_AS` is a real memory cap with equal soft and hard values that an unprivileged script cannot lift; Windows enforces no memory cap. Generated code remains unconfined and can read any file the application can. Restricted execution is required before a target-user pilot; the runner technology is still unselected. Run `AUTOMATE_LIVE_PYTHON=1 pnpm --filter @automate/server test live-runtime` on Windows, macOS, and Linux after changing the runtime.
+`--locked`, `--no-sync`, `PYTHONSAFEPATH`, and the pinned interpreter prevent dependency drift and accidental launcher substitution. They are not a network restriction or sandbox. On Linux, `RLIMIT_AS` is a real memory cap with equal soft and hard values that an unprivileged script cannot lift; Windows and macOS enforce no memory cap. Generated code remains unconfined and can read any file the application can. Restricted execution is required before a target-user pilot; the runner technology is still unselected. Run `AUTOMATE_LIVE_PYTHON=1 pnpm --filter @automate/server test live-runtime` on Windows, macOS, and Linux after changing the runtime.
 
 ## Results, outputs, and downloads
 

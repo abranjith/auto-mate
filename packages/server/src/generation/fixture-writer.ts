@@ -115,7 +115,8 @@ export async function writeXlsx(file: string, sheets: readonly FixtureSheet[]): 
   for (const [index, sheet] of sheets.entries()) {
     const worksheet = writer.addWorksheet(sheet.sheetName ?? `Sheet${index + 1}`, { state: sheet.isHidden ? 'hidden' : 'visible' }) as unknown as StreamingSheet;
     const columns = [...sheet.source.columns].sort((left, right) => left.position - right.position);
-    if (sheet.hasHeader) worksheet.addRow([...sheet.table.header]).commit();
+    // A blank heading is an empty cell in the real file, not an empty string.
+    if (sheet.hasHeader) worksheet.addRow(sheet.table.header.map((heading) => (heading === '' ? null : heading))).commit();
     for (const row of sheet.table.rows) worksheet.addRow(row.map((cell, column) => typedCell(cell, columns[column]))).commit();
     await worksheet.commit();
   }

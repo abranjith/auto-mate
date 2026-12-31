@@ -1,7 +1,7 @@
 // D14 defaults are provisional while the remaining operational limits are reviewed.
 /** Real script wall clock: 15 minutes. `AUTOMATE_SCRIPT_RUN_TIMEOUT_MS`. */
 export const SCRIPT_RUN_TIMEOUT_MS = 900_000;
-/** Address space on macOS/Linux: 4 GiB; zero disables it. `AUTOMATE_SCRIPT_MEMORY_LIMIT_BYTES`. */
+/** Address space on Linux: 4 GiB; zero disables it. `AUTOMATE_SCRIPT_MEMORY_LIMIT_BYTES`. */
 export const SCRIPT_MEMORY_LIMIT_BYTES = 4_294_967_296;
 /** Largest output file: 512 MiB. `AUTOMATE_SCRIPT_MAX_OUTPUT_FILE_BYTES`. */
 export const SCRIPT_MAX_OUTPUT_FILE_BYTES = 536_870_912;

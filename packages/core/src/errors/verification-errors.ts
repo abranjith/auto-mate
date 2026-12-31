@@ -14,7 +14,6 @@ const APPROVAL_REASONS: Readonly<Record<'digest' | 'runtime' | 'intent', string>
 };
 
 export class VerificationNotFoundError extends AutoMateError { constructor(executionId: number) { super(ERROR_CODES.VERIFICATION_NOT_FOUND, `Run ${executionId} has not been checked yet.`); } }
-export class VerificationStaleError extends AutoMateError { constructor(readonly changes: readonly string[] = []) { super(ERROR_CODES.VERIFICATION_STALE, changes.length ? `The earlier check no longer applies because ${changes.join('; ')}. The code is being checked again.` : 'The earlier check no longer applies to this code and runtime. The code is being checked again.'); } }
 export class VerificationBlockedError extends AutoMateError { constructor(summary: string) { super(ERROR_CODES.VERIFICATION_BLOCKED, summary); } }
 export class ExecutionNotApprovedError extends AutoMateError { constructor(executionId: number, status?: string) { super(ERROR_CODES.EXECUTION_NOT_APPROVED, status ? `Run ${executionId} is ${status.replace('_', ' ')}, not waiting for your approval.` : `Run ${executionId} has not been approved to run. Review what it will do and choose Run it first.`); } }
 export class ApprovalIntentMismatchError extends AutoMateError { constructor() { super(ERROR_CODES.APPROVAL_INTENT_MISMATCH, 'This page is out of date: what the run will do has changed since it was shown. Reload it and review again before running.'); } }

@@ -60,10 +60,9 @@ describe('docs-examples: locked Python runtime', () => {
     }
   });
 
-  it('keeps the exact Windows capability statement and the access caveat', () => {
+  it('keeps the exact Windows and macOS capability statements and the access caveat', () => {
     const page = read('docs/features/python-runtime-execution.md');
-    const windows = describeRuntimeCapabilities('win32')[2]!;
-    expect(page).toContain(windows);
+    for (const platform of ['win32', 'darwin']) expect(page).toContain(describeRuntimeCapabilities(platform)[2]!);
     expect(page).toMatch(/not.*network restriction/i);
     expect(page).toMatch(/not.*sandbox/i);
   });

@@ -130,7 +130,6 @@ describe('run intent digest', () => {
 describe('verification errors', () => {
   const cases: readonly [AutoMateError, string][] = [
     [new errors.VerificationNotFoundError(1), ERROR_CODES.VERIFICATION_NOT_FOUND],
-    [new errors.VerificationStaleError(['Python changed from 3.12.4 to 3.13.1']), ERROR_CODES.VERIFICATION_STALE],
     [new errors.VerificationBlockedError('blocked'), ERROR_CODES.VERIFICATION_BLOCKED],
     [new errors.ExecutionNotApprovedError(1), ERROR_CODES.EXECUTION_NOT_APPROVED],
     [new errors.ApprovalIntentMismatchError(), ERROR_CODES.APPROVAL_INTENT_MISMATCH],
@@ -148,7 +147,6 @@ describe('verification errors', () => {
     expect(JSON.stringify(error.toJSON())).not.toMatch(/stack|at .+:\d+:\d+/);
   });
   it('names the concrete change', () => {
-    expect(new errors.VerificationStaleError(['Python changed from 3.12.4 to 3.13.1']).message).toContain('Python changed from 3.12.4 to 3.13.1');
     expect(new errors.ReviewNotPendingError(4, 'awaiting_approval').message).toContain('awaiting approval');
   });
 });

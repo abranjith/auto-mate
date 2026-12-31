@@ -19,6 +19,7 @@ function stubRuntimeFactory(status: { configured: boolean; source?: string } = {
     getProviderAuthStatus: () => status,
     getModels: () => [{ id: 'claude-sonnet-5' }],
     getModel: (_provider: string, id: string) => (id === 'claude-sonnet-5' ? { id } : undefined),
+    dispose: () => Promise.resolve(),
   } as unknown as ModelRuntime);
 }
 

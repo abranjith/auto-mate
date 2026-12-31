@@ -19,7 +19,7 @@ function TableDetails({ profile }: { profile: TableProfile }) {
       <p className={ds.hint}>
         {rowsText(profile)} · {profile.columnCount.toLocaleString('en-US')} {profile.columnCount === 1 ? 'column' : 'columns'}
       </p>
-      <ProfileNotes notes={profile.notes} />
+      <ProfileNotes notes={profile.notes} headerRow={(profile.headerRowIndex ?? 0) + 1} />
       {profile.columns.length > 0 ? <ColumnTable columns={profile.columns} /> : null}
       {profile.rowCount > 0 ? (
         <SampleRowsTable columns={profile.columns} rows={profile.sampleRows} />

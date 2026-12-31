@@ -107,6 +107,12 @@ describe('run_tests', () => {
     expect(row).toMatchObject({ status: 'failed', errorCode: 'PYTHON_RUNTIME_UNAVAILABLE' });
   });
 
+  it('settles the attempt when uv disappears after the environment was ready, leaving nothing running', async () => {
+    const h = await harness({ pythonRuns: [{ onRun: () => { throw new PythonRuntimeUnavailableError('uv', 'install it'); } }], steps: (upload) => cycle(upload!.storedFilename) });
+    await h.run().catch(() => undefined);
+    expect(h.repos.attempts.listByExecution(h.execution.id).map(({ status }) => status)).toEqual(['errored']);
+  });
+
   it('settles a timeout as timed_out and still records a filtered diagnostic', async () => {
     const h = await harness({ pythonRuns: [{ result: { outcome: 'timed_out', exitCode: null, stdout: 'collected 3 items\n', stderr: `Traceback (most recent call last):\n  File "main.py", line 2, in <module>\nKeyboardInterrupt: '${TRACEBACK_SENTINEL}'` } }], steps: (upload) => cycle(upload!.storedFilename) });
     await h.run();

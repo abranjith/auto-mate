@@ -141,6 +141,38 @@ describe('contract_inputs', () => {
     const outcome = checkInputs(withVersion(h, { declaredInputs: JSON.stringify([{ fileRole: 'other.csv', requiredColumns: [] }]) }), inputsOf(h));
     expect(outcome.findings[0]).toMatchObject({ ruleCode: 'missing_input', isBlocking: true });
   });
+  describe('when the header was read differently from when the task was saved', () => {
+    const profiled = (h: Harness, names: string[], patch: Partial<ProfiledInput['tables'][number]>): ProfiledInput[] => {
+      const [upload] = inputsOf(h);
+      const table = upload!.tables[0]!;
+      return [{ ...upload!, tables: [{ ...table, columns: names.map((name, position) => ({ ...table.columns[0]!, name, position, inferredType: 'string' as const })), sampleRows: [['North', 'South']], ...patch }] }];
+    };
+    const text = (...names: string[]) => names.map((name) => ({ name, type: 'string' }));
+    it('finds column_N by position once headings are inferred', async () => {
+      const h = await finalized();
+      const outcome = checkInputs(declare(h, text('column_1', 'column_2')), profiled(h, ['name', 'city'], { notes: [{ code: 'header_inferred' }] }));
+      expect(outcome).toMatchObject({ status: 'passed', findings: [] });
+      assertClean(h, outcome);
+    });
+    it('finds real headings in the first sample row of a headerless table', async () => {
+      const h = await finalized();
+      const outcome = checkInputs(declare(h, text('name', 'city')), profiled(h, ['column_1', 'column_2'], { hasHeader: false, notes: [{ code: 'no_header_detected' }], sampleRows: [['name', 'city'], ['North', 'South']] }));
+      expect(outcome).toMatchObject({ status: 'passed', findings: [] });
+      assertClean(h, outcome);
+    });
+    it('still blocks a missing column, without echoing a sample cell', async () => {
+      const h = await finalized();
+      const cases = [
+        profiled(h, ['name', 'city'], { notes: [] }),
+        profiled(h, ['column_1', 'column_3'], { hasHeader: false, notes: [{ code: 'no_header_detected' }] }),
+      ];
+      for (const inputs of cases) {
+        const outcome = checkInputs(declare(h, text('column_2')), inputs);
+        expect(outcome.findings.map(({ ruleCode, isBlocking }) => [ruleCode, isBlocking])).toEqual([['missing_column', true]]);
+        assertClean(h, outcome);
+      }
+    });
+  });
   it('is skipped, non-blocking, with no uploads', async () => {
     const h = await finalized();
     expect(checkInputs(h.final!, [])).toMatchObject({ status: 'skipped', findings: [] });

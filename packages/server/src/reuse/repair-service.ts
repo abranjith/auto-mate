@@ -37,7 +37,8 @@ export class RepairService {
     if (!hasChoices(request.mapping) && !request.mapping.note?.trim()) throw new ValidationError('Add a note explaining what you want repaired.');
     const consent = this.deps.disclosure.verifyAcknowledgement(request.consent.consentId, request.consent.payloadDigest, request.uploadIds);
     const inputs = request.uploadIds.map((id, position) => ({ position, uploadId: id, inputName: checked.contract.inputs[position]?.inputName ?? '', label: this.deps.uploads.getById(id)?.originalFilename ?? '', format: this.deps.uploads.getById(id)?.format as 'csv' | 'xlsx', sourceSha256: this.deps.uploads.getById(id)?.sha256 ?? '', tables: this.deps.profiles.listByUpload(id) }));
-    const seeded = new Map(Object.entries(rekeyRules(checked.contract.rules, buildTableIndex(inputs))));
+    const index = buildTableIndex(inputs);
+    const seeded = new Map(Object.entries(rekeyRules(checked.contract.rules, index, classifyFindings(index.map(({ table }) => table)).required)));
     const decisions = this.deps.preflight.resolveDecisions(request.uploadIds, preflightChoices(request.mapping, inputs.flatMap((input) => input.tables)), undefined, seeded);
     const guidance = renderMappingInstructions(request.mapping, checked.contract);
     this.deps.registry.assertCapacity();

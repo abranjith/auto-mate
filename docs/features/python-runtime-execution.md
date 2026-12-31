@@ -31,9 +31,9 @@ These values are provisional while the broader operating limits are under review
 | Output file size       |                            512 MiB | `RLIMIT_FSIZE` on macOS/Linux; output directory watchdog on every platform. |
 | Total output files     |                              1 GiB | Output directory watchdog on every platform.                                |
 | Number of output files |                                200 | Output directory watchdog on every platform.                                |
-| Script address space   |                              4 GiB | `RLIMIT_AS` on macOS/Linux. **No memory limit is enforced on Windows.**     |
+| Script address space   |                              4 GiB | `RLIMIT_AS` on Linux only.                                                  |
 
-On macOS and Linux, the launcher sets equal soft and hard `RLIMIT_AS` and `RLIMIT_FSIZE` values, so an unprivileged script cannot raise them. The output watchdog checks the output directory at intervals, so a script may pass a file or total-size threshold briefly before it is stopped.
+The launcher sets equal soft and hard values for `RLIMIT_FSIZE` on macOS and Linux, and for `RLIMIT_AS` on Linux, so an unprivileged script cannot raise them. The output watchdog checks the output directory at intervals, so a script may pass a file or total-size threshold briefly before it is stopped.
 
 The run reports `time`, `memory`, `output_bytes`, or `output_files` in `limitBreached` only when the process watchdog confirms a breach or stderr contains the launcher's limit marker paired with the corresponding exit code. Exit codes `93` and `94` without that marker are ordinary script failures: the run keeps the exit code and script stderr, and `limitBreached` remains empty.
 
@@ -77,7 +77,7 @@ All nine runtime settings are provisional. Byte values use bytes and time values
 | ---------------------------------------- | -----------: | ------------------------------------------------ |
 | `AUTOMATE_RUNTIME_PREPARE_ON_STARTUP`    |       `true` | Start preparation after the server listens.      |
 | `AUTOMATE_SCRIPT_RUN_TIMEOUT_MS`         |     `900000` | Script wall-clock timeout.                       |
-| `AUTOMATE_SCRIPT_MEMORY_LIMIT_BYTES`     | `4294967296` | macOS/Linux address-space cap; Windows has none. |
+| `AUTOMATE_SCRIPT_MEMORY_LIMIT_BYTES`     | `4294967296` | Linux address-space cap; Windows and macOS have none. |
 | `AUTOMATE_SCRIPT_MAX_OUTPUT_FILE_BYTES`  |  `536870912` | Largest output file.                             |
 | `AUTOMATE_SCRIPT_MAX_OUTPUT_TOTAL_BYTES` | `1073741824` | Total output directory bytes.                    |
 | `AUTOMATE_SCRIPT_MAX_OUTPUT_FILES`       |        `200` | Output file count.                               |
@@ -91,4 +91,4 @@ Auto-Mate is a single-user local application with no account authentication. The
 
 The lock, pinned interpreter, `--no-sync`, and `PYTHONSAFEPATH` protect against dependency drift and accidental launcher substitution. They are **not** a network restriction or a sandbox. Generated code runs with Auto-Mate's access: it can read other files the application can read and make network calls. The input copy protects the original file from accidental writes through the supplied input path; it does not confine the script. Restricted execution is required before a target-user pilot, and its technology has not been selected.
 
-**No memory limit is enforced on Windows.** On macOS and Linux, `RLIMIT_AS` bounds address space but does not restrict file or network access. Output directory limits are checked while the script runs, at the configured interval, and are not an exact byte-by-byte write barrier. The real-process test is opt-in; the default test suite uses injected process fakes.
+**No memory limit is enforced on Windows.** **No memory limit is enforced on macOS.** On Linux, `RLIMIT_AS` bounds address space but does not restrict file or network access. Output directory limits are checked while the script runs, at the configured interval, and are not an exact byte-by-byte write barrier. The real-process test is opt-in; the default test suite uses injected process fakes.

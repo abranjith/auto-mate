@@ -82,15 +82,30 @@ export interface PiEnvironment {
   enumerate(): PiEnvironmentEnumeration;
 }
 
+/**
+ * Release a runtime: stop its background work and wait for credential writes,
+ * so a sign-in refreshed just before exit is not lost. Never throws, because a
+ * failed cleanup must not fail a run or a status check.
+ *
+ * @param runtime The runtime to release.
+ * @param onError Receives the reason when cleanup fails.
+ * @example await disposeRuntime(runtime, (cause) => logger.warn({ err: cause }, 'cleanup failed'))
+ */
+export async function disposeRuntime(runtime: Pick<ModelRuntime, 'dispose'>, onError: (cause: unknown) => void): Promise<void> {
+  try { await runtime.dispose(); }
+  catch (cause) { onError(cause); }
+}
+
 /** Construct the pinned runtime. Keeping `allowModelNetwork` false means opening a session never quietly fetches a catalog. */
 const defaultCreateModelRuntime: ModelRuntimeFactory = (options) => ModelRuntime.create(options);
 
 /**
  * Normalize Pi's credential-source vocabulary onto Auto-Mate's.
  *
- * Pi quirk: `AuthStatus.configured` is true only for credentials stored in
- * `auth.json`; runtime and environment keys report `configured: false` but
- * carry a `source`. A present source therefore means a usable credential exists.
+ * A stored credential owns its provider even when it does not resolve, for
+ * example a key command that fails. Pi then reports `configured: false` with the
+ * source still `stored`, and requests would fail, so that counts as unavailable.
+ * Every other source is only reported when it resolves.
  *
  * @param runtime The constructed model runtime.
  * @param provider Provider key to resolve.
@@ -109,6 +124,7 @@ export function resolveAuthSource(
   catch { return 'unavailable'; }
   switch (status.source) {
     case 'stored':
+      return status.configured ? stored : 'unavailable';
     case 'runtime':
       return stored;
     case 'environment':
@@ -146,7 +162,10 @@ export async function createPiEnvironment(options: PiEnvironmentOptions): Promis
       compaction: { enabled: true },
       defaultProjectTrust: 'never',
       enableAnalytics: false,
-      enableInstallTelemetry: false,
+      // Warming re-sends the last request to keep a provider's cache alive. It costs money, can fire
+      // while a run waits for a person, and is in no turn's usage, so neither the shown cost nor the
+      // spending limit would count it.
+      cacheWarming: 'off',
       enableSkillCommands: false,
       quietStartup: true,
       sessionDir: options.sessionStagingDir,
@@ -169,7 +188,12 @@ export async function createPiEnvironment(options: PiEnvironmentOptions): Promis
     systemPromptOverride: () => options.systemPrompt,
     appendSystemPromptOverride: () => [],
   });
-  await resourceLoader.reload();
+  try { await resourceLoader.reload(); }
+  catch (cause) {
+    // The caller never sees this runtime, so it is released here; the load failure is the one worth reporting.
+    await disposeRuntime(modelRuntime, () => undefined);
+    throw cause;
+  }
 
   const enumerate = (): PiEnvironmentEnumeration => ({
     agentDir: options.piDir,

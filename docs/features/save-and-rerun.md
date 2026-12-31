@@ -58,6 +58,8 @@ The report has three outcomes: **This file fits the saved task’s recorded shap
 | A saved decision was applied; A saved decision is no longer needed | Check how an earlier choice was used for this file. |
 | There are extra columns; An optional column is missing | These are reported but do not block a saved-code start. |
 
+**How columns are matched.** A column is matched by its name, or by the heading its file actually has. A saved task therefore keeps working when Auto-Mate names a column differently than it did when the task was saved, for example `email` instead of `column_3`. The exact name is tried first, and a column matched either way is not listed as extra. Choices you made about a column follow it to its new name. The answer to the question about column headings also carries over, whichever way the new file is read.
+
 The check compares **shape and recorded choices**, not the meaning of the data. A column still named `Amount` could contain a different measure. Inspect the file, the approval intent, and the outputs before accepting them.
 
 ## Inputs and Outputs

@@ -1,6 +1,7 @@
 import { Type, type Static } from '@sinclair/typebox';
 import type { FileFormat, TableProfile } from '../contracts/upload-api';
 import type { Finding } from '../disclosure/ambiguity';
+import { findProfiledColumn } from '../ingestion/profiled-column';
 import { canonicalStringify } from '../disclosure/canonical-json';
 import { sha256Hex } from '../generation/sha256';
 import { describeRuntimeChange, type RuntimeDetail } from '../verification/runtime-fingerprint';
@@ -30,21 +31,22 @@ function pickTable(selector: TableSelector, tables: readonly TableProfile[]): Ta
 }
 
 function compareColumns(expected: InputContract['inputs'][number]['tables'][number], table: TableProfile, position: number, push: Push): void {
-  const actual = new Map(table.columns.map((column) => [column.name, column]));
+  const matched = new Set<number>();
   for (const column of expected.columns) {
-    const found = actual.get(column.name);
+    const found = findProfiledColumn(table, column.name);
     if (!found) {
       const suggestion = table.columns.find((item) => item.name.trim().toLocaleLowerCase() === column.name.trim().toLocaleLowerCase())?.name ?? null;
       push(column.required ? 'column_missing' : 'optional_column_missing', column.required ? 'blocking' : 'info', position, table.sheetName, column.name, column.declaredType ?? column.sourceType, null, suggestion);
       continue;
     }
+    matched.add(found.position);
     if (found.inferredType === 'empty') push('column_empty', 'advisory', position, table.sheetName, column.name);
     else {
       const match = compareColumnType(column.declaredType ?? column.sourceType, found.inferredType);
       if (match !== 'same') push(match === 'blocking' ? 'type_incompatible' : 'type_changed', match, position, table.sheetName, column.name, column.declaredType ?? column.sourceType, found.inferredType);
     }
   }
-  const extras = table.columns.filter((column) => !expected.columns.some((item) => item.name === column.name));
+  const extras = table.columns.filter((column) => !matched.has(column.position));
   if (extras.length) push('extra_columns', 'info', position, table.sheetName, null, null, String(extras.length));
   if (table.rowCount === 0) push('no_data_rows', 'advisory', position, table.sheetName);
 }

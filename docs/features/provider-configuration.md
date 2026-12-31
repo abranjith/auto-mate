@@ -11,6 +11,7 @@ Auto-Mate talks to an AI coding agent through one narrow, SDK-independent seam, 
 - **One seam.** The rest of the application asks for an agent session through `AgentProvider.open(options)` and gets back a session exposing exactly `run(prompt)`, `subscribe(listener)`, `abort()`, and `close()`. It never sees the provider SDK.
 - **No credential ever reaches the browser.** The API reports whether a provider has a credential and which source it came from. It never returns, renders, or logs a key, and the settings page offers no field to type one.
 - **No ambient configuration.** An Auto-Mate session never picks up your personal Pi settings, extensions, skills, prompt templates, themes, or project instruction files, even when they exist.
+- **No requests while you wait.** Pi can re-send the last request to keep a provider's cache alive. Auto-Mate turns this off, because those requests cost money and would not appear in the run's cost. Pi's analytics are off too.
 - **No tools by default.** Pi's built-in `read`, `write`, `edit`, and `bash` tools are switched off. A session gets exactly the tools the caller registers, and nothing else.
 
 ## The Event Seam
@@ -106,6 +107,18 @@ It changes **the credential file path, and nothing else.**
 
 It does **not** import your personal Pi settings, extensions, skills, prompt templates, themes, or project instruction files. Those are switched off for every Auto-Mate session regardless of which credential file is in use, and a test plants all of them in both a fake `~/.pi` and the project directory to prove the session still sees zero of each.
 
+### How Anthropic conversations are sent
+
+With an Anthropic model, Pi uses message threads: each request sends only the new messages, and Anthropic keeps the earlier part of the conversation between turns. The recipient and the content are the same as when the whole conversation is sent each time.
+
+### After upgrading from an earlier Auto-Mate
+
+Pi 1.12.0 reads the existing files under `~/.automate/pi/` as they are. Check these three points:
+
+- **Azure OpenAI:** the provider is now named `azure`; it was `azure-openai-responses`. Rename its key in `auth.json` and `models.json`, and choose the provider again in Settings.
+- **`kimi-coding`:** a custom base URL in `models.json` must end in `/v1`.
+- **Older models:** some are no longer listed. A saved choice that is gone fails with `AGENT_MODEL_NOT_FOUND` and suggestions before anything is sent. Choose another model in Settings.
+
 ## The Sanitizer and Its Limits
 
 Every payload crossing outward from the SDK — tool inputs and outputs, assistant text, error messages — passes a four-pass sanitizer:
@@ -169,6 +182,8 @@ All errors use the shared envelope with a correlation id that also appears in th
 Other symptoms:
 
 - **The settings page shows no providers.** The server is probably unreachable. Check that `pnpm dev` is running and that <http://127.0.0.1:4317/api/health> responds.
+- **A provider is missing from the list.** Providers that offer no chat model are left out.
+- **A provider with a stored key reads as unavailable.** The key was found but could not be used, for example because its sign-in expired. Sign in again with the Pi CLI.
 - **A provider you configured still reads as not configured.** The environment variable must be set in the environment the *server* starts in, not only in the shell you are reading this from. Restart `pnpm dev` after setting it.
 - **Test connection is slow.** A cold first call to a provider has been measured at about 86 seconds; a warm one at about 24. The request is bounded at three minutes and always closes its session.
 

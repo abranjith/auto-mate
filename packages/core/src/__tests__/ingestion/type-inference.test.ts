@@ -6,6 +6,8 @@ import {
   cellText,
   classifyCell,
   matchTemporal,
+  hasThousandsShape,
+  parseDecimalComma,
   parseNumber,
   type CellValue,
 } from '../../ingestion/type-inference';
@@ -177,5 +179,22 @@ describe('cell helpers', () => {
     expect(parseNumber('10')).toEqual({ value: 10, integer: true });
     expect(parseNumber('1,000')).toBeNull();
     expect(parseNumber('Infinity')).toBeNull();
+  });
+});
+
+describe('parseDecimalComma', () => {
+  it.each([['3,50', 3.5], ['-0,5', -0.5], ['+7,25', 7.25], ['1.234,56', 1234.56], ['1.234.567,8', 1234567.8], ['12', 12], ['0', 0], ['1,234', 1.234], ['1.234', 1234]])('reads %s', (text, value) => {
+    expect(parseDecimalComma(text)).toBe(value);
+  });
+
+  it.each(['', ',5', '3,', '1,234,567', '1,234.50', '€3,50', '3,50 €', '12.34,5', '01,5', '-', 'n/a', '3.5'])('rejects %j', (text) => {
+    expect(parseDecimalComma(text)).toBeNull();
+  });
+});
+
+describe('hasThousandsShape', () => {
+  it('accepts only one to three digits, a comma, and three digits, without a leading zero', () => {
+    expect(['1,234', '-12,345', '999,999'].every(hasThousandsShape)).toBe(true);
+    expect(['0,123', '1234,567', '1,23', '1,2345', '1.234,567', '1234'].some(hasThousandsShape)).toBe(false);
   });
 });

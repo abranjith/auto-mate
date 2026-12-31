@@ -43,6 +43,23 @@ function ambiguousDatesCsv(): string {
   return lines('order_date,units', ...rows);
 }
 
+const names = (profile: TableProfile) => profile.columns.map(({ name }) => name).join();
+const people = Array.from({ length: 12 }, (_, index) => [`Person${'abcdefghijkl'[index]}`, cities[index % 5]!, `p${'abcdefghijkl'[index]}@example.com`]);
+
+/** The FEAT-114 header cases, as rows shared by a CSV and a workbook. */
+const headerCases: { readonly name: string; readonly file: string; readonly rows: (string | number | null)[][]; readonly expect: Extract<Expectation, { tables: number }>; readonly csvNotes?: readonly ProfileNoteCode[] }[] = [
+  // A sheet's header is judged on its own populated cells, so the workbook never needed the looser rule.
+  { name: 'a blank last heading', file: 'blank-heading', rows: [['id', 'city', null], [1, 'Paris', 10], [2, 'Oslo', 20], [3, 'Lima', 30]], csvNotes: ['header_inferred'], expect: { tables: 1, check: ([p]) => {
+    if (names(p!) !== 'id,city,column_3' || p!.columns[2]!.originalName !== '' || p!.rowCount !== 3) throw new Error('blank heading misread');
+  } } },
+  { name: 'only text', file: 'all-text', rows: [['name', 'city', 'email'], ...people], expect: { tables: 1, notes: ['header_inferred'], check: ([p]) => {
+    if (names(p!) !== 'name,city,email' || p!.rowCount !== 12) throw new Error('all-text headings missed');
+  } } },
+  { name: 'a pandas index', file: 'pandas-index', rows: [[null, 'name', 'amount'], [0, 'Ada', 1.5], [1, 'Bo', 2.5], [2, 'Cy', 3.5]], expect: { tables: 1, check: ([p]) => {
+    if (names(p!) !== 'column_1,name,amount' || p!.columns[0]!.originalName !== '' || p!.rowCount !== 3) throw new Error('index column dropped');
+  } } },
+];
+
 /** Every fixture, written into `dir`. The 300,001-row workbook is included only when `large` is true. */
 export async function writeCorpus(dir: string, large: boolean): Promise<Fixture[]> {
   const put = (name: string, content: string | Uint8Array) => {
@@ -55,8 +72,9 @@ export async function writeCorpus(dir: string, large: boolean): Promise<Fixture[
       if (p!.delimiter !== ',' || p!.rowCount !== 1_200) throw new Error('clean CSV misread');
       if (!p!.columns[3]!.isHighCardinality) throw new Error('email column should be high-cardinality');
     } } },
-    { name: 'European semicolon CSV with comma decimals', file: put('european.csv', lines('id;amount;city', '1;3,50;Paris', '2;4,25;Lyon', '3;12,00;Nice')), expect: { tables: 1, check: ([p]) => {
+    { name: 'European semicolon CSV with comma decimals', file: put('european.csv', lines('id;amount;city', '1;3,50;Paris', '2;4,25;Lyon', '3;12,00;Nice')), expect: { tables: 1, notes: ['decimal_comma_numbers'], check: ([p]) => {
       if (p!.delimiter !== ';' || p!.columnCount !== 3) throw new Error('semicolon CSV misread');
+      if (p!.columns[1]!.inferredType !== 'string') throw new Error('decimal commas must stay text');
     } } },
     { name: 'windows-1252 CSV with accented names', file: put('latin1.csv', Buffer.from(lines('id,name', '1,José', '2,Zoë', '3,Françoise'), 'latin1')), expect: { tables: 1, notes: ['encoding_guessed'], check: ([p]) => {
       if (!p!.sampleRows.flat().includes('Françoise')) throw new Error('latin-1 text mis-decoded');
@@ -68,7 +86,9 @@ export async function writeCorpus(dir: string, large: boolean): Promise<Fixture[
       if (p!.rowCount !== 2) throw new Error('embedded newline split a row');
     } } },
     { name: 'CSV with a footer total and trailing blank lines', file: put('footer.csv', footerCsv()), expect: { tables: 1, notes: ['blank_rows', 'mixed_type_column'] } },
-    { name: 'CSV with duplicate header names', file: put('duplicates.csv', lines('amount,amount,city', '1,2,Paris', '3,4,Oslo')), expect: { tables: 1, notes: ['no_header_detected'] } },
+    { name: 'CSV with duplicate header names', file: put('duplicates.csv', lines('amount,amount,city', '1,2,Paris', '3,4,Oslo')), expect: { tables: 1, notes: ['header_inferred', 'duplicate_headers_renamed'], check: ([p]) => {
+      if (names(p!) !== 'amount,amount_2,city' || p!.rowCount !== 2) throw new Error('repeated headings misread');
+    } } },
     { name: 'CSV with no header', file: put('noheader.csv', lines('1,2.5,Paris', '2,3.5,Oslo')), expect: { tables: 1, notes: ['no_header_detected'], check: ([p]) => {
       if (p!.columns[0]!.name !== 'column_1') throw new Error('header-less columns not synthesized');
     } } },
@@ -86,6 +106,12 @@ export async function writeCorpus(dir: string, large: boolean): Promise<Fixture[
     { name: 'legacy .xls', file: put('legacy.xls', new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, ...Array(504).fill(0)])), expect: { error: 'UNSUPPORTED_FILE_FORMAT' } },
     { name: 'executable', file: put('setup.exe', new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0xff, 0xff])), expect: { error: 'UNSUPPORTED_FILE_FORMAT' } },
   ];
+  for (const item of headerCases) {
+    fixtures.push({ name: `CSV with ${item.name}`, file: put(`${item.file}.csv`, lines(...item.rows.map((row) => row.map((cell) => cell ?? '').join(',')))), expect: { ...item.expect, ...(item.csvNotes ? { notes: item.csvNotes } : {}) } });
+    const workbook = path.join(dir, `${item.file}.xlsx`);
+    await writeStreamingWorkbook(workbook, [{ name: 'Data', rows: item.rows }]);
+    fixtures.push({ name: `workbook with ${item.name}`, file: workbook, expect: item.expect });
+  }
   const report = path.join(dir, 'report.xlsx');
   await writeStreamingWorkbook(report, [{ name: 'Report', rows: [['Q3 Sales Report'], [], ['region', 'amount'], ['North', 12.5], ['South', 3]], merges: ['A1:B1'] }]);
   fixtures.push({ name: 'workbook with a title above the header', file: report, expect: { tables: 1, notes: ['leading_blank_rows_skipped', 'merged_cells'], check: ([p]) => {

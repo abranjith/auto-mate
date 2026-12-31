@@ -15,7 +15,7 @@ import { Type } from '@sinclair/typebox';
 import { defineTool, type ToolDefinition } from '@earendil-works/pi-coding-agent';
 import type { AgentAuthSelection, AgentAuthSource, AgentEvent, AgentModelSelection, AgentRunResult } from '@automate/core';
 import type { Logger } from 'pino';
-import { createPiEnvironment, type PiEnvironmentEnumeration } from './environment';
+import { createPiEnvironment, disposeRuntime, type PiEnvironmentEnumeration } from './environment';
 import { PiAgentProvider, type PiAgentProviderOptions } from './provider';
 
 /** Version tag of the smoke prompt, recorded in the report so a run is reproducible. */
@@ -96,6 +96,28 @@ export function createStatusTool(): ToolDefinition {
 }
 
 /**
+ * Build a parallel environment purely for the diagnostic enumeration, then
+ * release it. It shares the session's pinned paths and proves no ambient
+ * resource is active.
+ */
+async function enumerateEnvironment(options: AgentSmokeOptions, cwd: string, auth: AgentAuthSelection): Promise<PiEnvironmentEnumeration> {
+  const environment = await createPiEnvironment({
+    piDir: options.piDir,
+    authPath: options.authPath,
+    modelsPath: options.modelsPath,
+    sessionStagingDir: options.sessionStagingDir,
+    cwd,
+    systemPrompt: SMOKE_SYSTEM_PROMPT,
+    provider: options.model.provider,
+    auth,
+    ...(options.overrides?.createModelRuntime !== undefined ? { createModelRuntime: options.overrides.createModelRuntime } : {}),
+  });
+  const enumeration = environment.enumerate();
+  await disposeRuntime(environment.modelRuntime, () => options.logger.warn({ executionId: options.executionId }, 'agent runtime cleanup failed'));
+  return enumeration;
+}
+
+/**
  * Run the provider smoke check: open, one tool-using prompt, clean close.
  *
  * @param options Pinned paths, the model and credential selection, and the abort signal.
@@ -126,20 +148,9 @@ export async function runAgentSmoke(options: AgentSmokeOptions): Promise<AgentSm
     systemPrompt: SMOKE_SYSTEM_PROMPT,
   });
 
-  // A parallel environment build purely for the diagnostic enumeration. It
-  // shares the same pinned paths as the session's own, and proves no ambient
-  // resource is active.
-  const environment = (await createPiEnvironment({
-    piDir: options.piDir,
-    authPath: options.authPath,
-    modelsPath: options.modelsPath,
-    sessionStagingDir: options.sessionStagingDir,
-    cwd,
-    systemPrompt: SMOKE_SYSTEM_PROMPT,
-    provider: options.model.provider,
-    auth,
-    ...(options.overrides?.createModelRuntime !== undefined ? { createModelRuntime: options.overrides.createModelRuntime } : {}),
-  })).enumerate();
+  let environment: PiEnvironmentEnumeration;
+  try { environment = await enumerateEnvironment(options, cwd, auth); }
+  catch (cause) { await session.close(); throw cause; }
 
   const events: AgentEvent[] = [];
   const unsubscribe = session.subscribe((event) => { events.push(event); options.onEvent?.(event); });

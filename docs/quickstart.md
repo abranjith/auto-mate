@@ -94,4 +94,43 @@ If the browser disconnects, the server-side run continues and the page reconnect
 
 Open **History** at <http://127.0.0.1:5173/history> to find a past task by its name or status. Open the task to see its oldest-first run lineage, including why later runs started; select an earlier run to revisit its result. Each run has a stable `/tasks/<taskId>/runs/<executionId>` URL. Open **How this run was made** for checks and other recorded steps, or **Conversation** for its transcript. Both are collapsed on finished runs. **Show technical details** reveals tool timings and other technical events and remembers your choice in this browser. The latest finished run offers a retry in **Result**; **Delete task** removes the task and its local records and files. A task with an open run must be finished or cancelled before deletion.
 
+## Work on Auto-Mate itself
+
+Run the checks that every pull request runs, from the repository root:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+pnpm lint
+pnpm typecheck
+pnpm test
+```
+
+The **CI** workflow (`.github/workflows/ci.yml`) runs them on Windows, macOS, and Linux, and then fails if a test changed a tracked file. `uv` is not installed there, so a test that needs it belongs in the **Live Python runtime** workflow, which runs when the Python runtime or the code around it changes.
+
+### Line endings
+
+Every text file is stored and checked out with LF line endings on every system; `.gitattributes` sets this, and `pnpm lint` and `pnpm test` check it. A Windows clone made before this rule still has CRLF files, and the check names them. Commit or stash your changes first, then refresh the clone once, because these commands discard uncommitted edits:
+
+```sh
+git rm --cached -r -q .
+git reset --hard
+```
+
+### When the Dependency audit check fails
+
+The check blocks a pull request while a dependency has a **critical** advisory, even when the pull request did not cause it.
+
+1. Upgrade to a fixed version. For a package that another dependency brings in, use `overrides` in `pnpm-workspace.yaml`.
+2. If no fixed version exists, ignore that one advisory in `pnpm-workspace.yaml`, with the reason and a date to look again:
+
+   ```yaml
+   auditConfig:
+     ignoreGhsas:
+       # No fix published; only the test runner uses it. Review by <date>.
+       - GHSA-xxxx-xxxx-xxxx
+   ```
+
+Never lower the audit level or skip the job. Lower-level advisories are listed in the job's log and do not block.
+
 See [Usage](usage.md) for History, API calls, runtime limits, receipts, recovery behavior, and troubleshooting. See [Python Runtime and Script Execution](features/python-runtime-execution.md), [Disclosure Review and Clarification](features/disclosure-review-clarification.md), [Code Generation and Agent Repair Loop](features/code-generation-repair.md), and [Independent Verification and Execution Gate](features/verification-execution-gate.md) for the complete feature behavior.

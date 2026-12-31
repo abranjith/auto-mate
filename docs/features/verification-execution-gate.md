@@ -110,13 +110,13 @@ After **Run it**:
 3. It starts the script's entry point with `AUTOMATE_INPUT_DIR` pointing at the copies and `AUTOMATE_OUTPUT_DIR` pointing at the output folder. The script runs with the same Python runner and environment as the test runs. The page shows **This is running on your computer with the same access this application has.**
 4. The script must write its outputs into the output folder and list them in `manifest.json` there.
 
-**A zero exit code is not acceptance.** A run is treated as finished only when all three of these are true: the script exited with code 0, it wrote a valid `manifest.json`, and every file listed there exists. The run then waits for your review. Otherwise it ends as failed with one of these messages (code `RUN_OUTPUT_MISSING`):
+**A zero exit code is not acceptance.** A run is treated as finished only when all three of these are true: the script exited with code 0, it wrote a valid `manifest.json`, and every file listed there exists. The run then waits for your review. Otherwise it ends as failed. Each kind of failure has its own code and message:
 
-- "The script stopped with an error (exit code 1) before it finished. Its output is shown below."
-- "The script finished but did not say what it produced."
-- "The script said it would produce 2 files, but 1 of them was not written."
-- "The script ran longer than 15 min and was stopped. Nothing it produced has been kept as a result."
-- "The script could not be started: uv or Python is not available, or the Python environment is not prepared."
+- `SCRIPT_FAILED`: "The script stopped with an error (exit code 1) before it finished. Its output is shown below."
+- `RUN_MANIFEST_MISSING`: "The script finished but did not say what it produced."
+- `RUN_OUTPUT_MISSING`: "The script said it would produce 2 files, but 1 of them was not written."
+- `SCRIPT_LIMIT_EXCEEDED`: the message names the time, memory, or output limit that stopped the script. See [Python run limits](../runtime-limits.md).
+- `PYTHON_RUNTIME_UNAVAILABLE`, or `RUN_START_FAILED` when the cause is not known: "The script could not be started: uv or Python is not available, or the Python environment is not prepared."
 
 A result panel shows the outcome in words, the declared outputs with type and size, and the script's output under **Show the script's output**. Output on each of the two streams (normal output and error output) is capped at 1 MiB. When the cap is hit, the first half and the last half are kept, a marker shows where the middle was removed, and the panel says **The output was long, so only its beginning and end were kept.** The script's output can contain values from your file. It is stored in the local database, never written to the application log, and never sent to an AI.
 
@@ -232,13 +232,15 @@ Errors use the standard envelope `{ error: { code, message, correlationId } }`.
 | Code | HTTP status | Meaning |
 | --- | --- | --- |
 | `VERIFICATION_NOT_FOUND` | 404 | The run has not been checked yet. |
-| `VERIFICATION_STALE` | 409 | The earlier check no longer applies to this code and runtime, and the code is being checked again. The message names the concrete changes when known. |
 | `VERIFICATION_BLOCKED` | 409, or a run result | The latest check pass did not allow the run. As a run result, the message is the verdict, for example "This code can't run yet: 1 failing test." |
 | `EXECUTION_NOT_APPROVED` | 409 | The run is not waiting for approval (the message names its actual state), or it has not been approved. |
 | `APPROVAL_INTENT_MISMATCH` | 409 | Your page is out of date. Reload and review again. |
 | `APPROVAL_STALE` | 409, or a run result | The approval no longer applies because the code, the Python environment, or what the run will do changed after you approved. No script was started. |
 | `RUN_NOT_FOUND` | 404 | The script has not been started on your file for this run. |
-| `RUN_OUTPUT_MISSING` | 422, or a run result | The script failed, timed out, could not start, did not write `manifest.json`, or did not write every file it declared. The message says which. |
+| `SCRIPT_FAILED` | 422, or a run result | The script started and stopped with an error. |
+| `RUN_START_FAILED` | 422, or a run result | The script could not be started, for a reason with no code of its own. A missing `uv` or Python is reported as `PYTHON_RUNTIME_UNAVAILABLE`. |
+| `RUN_MANIFEST_MISSING` | 422, or a run result | The script finished without writing a valid `manifest.json`. |
+| `RUN_OUTPUT_MISSING` | 422, or a run result | The script finished, but at least one file it declared was not written. Runs recorded before FEAT-114 use this code for every failed run. |
 | `CHECKER_UNAVAILABLE` | 503 | `uv` is missing or the `ruff`/`bandit` environment could not be prepared. The message gives the install command or the reason. During a check pass, this makes `lint` and `security` show as not run, which blocks. |
 | `REVIEW_NOT_PENDING` | 409 | There is no result waiting for your review. The message names the run's actual state. |
 | `INPUT_COPY_MISMATCH` | 409, or a run result | The copy of your file made for this run did not match the upload, so the script was not started. Upload the file again and start a new run. |

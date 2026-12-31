@@ -16,7 +16,7 @@
 import type { CsvDialectInfo, ColumnProfile, ProfileNote, TableProfile } from '../contracts/upload-api';
 import { NoTabularContentError, TooManyColumnsError } from '../errors/ingestion-errors';
 import { ColumnAccumulator } from './column-accumulator';
-import { isBlankRow, resolveColumnNames } from './header-detection';
+import { isBlankRow, resolveColumnNames, type HeaderBasis } from './header-detection';
 import { SAMPLE_CELL_MAX_CHARS, SAMPLE_ROW_COUNT, TRUNCATION_MARKER } from './limits';
 import { cellText, type CellValue } from './type-inference';
 
@@ -26,6 +26,8 @@ export interface TableSource {
   /** Header cells, already consumed from `rows`; null when the table has none. */
   readonly header: readonly CellValue[] | null;
   readonly headerRowIndex: number | null;
+  /** Which rule found the header. Anything but `strict` is reported as `header_inferred`. */
+  readonly headerBasis?: HeaderBasis | null;
   /** The width the reader expects (the sniffed modal field count), used when wider than the header. */
   readonly expectedWidth?: number;
   /** Title and blank rows the reader skipped above the table. */
@@ -146,9 +148,9 @@ function raggedCount(scan: TableScan, mode: TableSource['raggedMode']): number {
   return scan.dataRows - (scan.fieldCounts.get(modal) ?? 0);
 }
 
-function columnNotes(columns: readonly ColumnProfile[]): ProfileNote[] {
+function columnNotes(columns: readonly ColumnProfile[], accumulators: readonly ColumnAccumulator[]): ProfileNote[] {
   const notes: ProfileNote[] = [];
-  for (const column of columns) {
+  for (const [position, column] of columns.entries()) {
     const stats = column.stats;
     if (stats?.kind === 'temporal' && stats.ambiguous && stats.alternateFormat !== null) {
       notes.push({ code: 'ambiguous_date_format', column: truncateCell(column.name), formats: [stats.detectedFormat, stats.alternateFormat] });
@@ -157,6 +159,8 @@ function columnNotes(columns: readonly ColumnProfile[]): ProfileNote[] {
       const matching = Math.round(column.typeConfidence * column.valueCount);
       notes.push({ code: 'mixed_type_column', column: truncateCell(column.name), count: column.valueCount - matching });
     }
+    const commas = accumulators[position]?.decimalComma();
+    if (commas) notes.push({ code: 'decimal_comma_numbers', column: truncateCell(column.name), count: commas.count, formats: commas.formats });
   }
   return notes;
 }
@@ -166,6 +170,7 @@ function tableNotes(input: { source: TableSource; meta: TableMeta; options: Prof
   const notes: ProfileNote[] = [];
   const add = (condition: boolean, note: ProfileNote) => condition && notes.push(note);
   add(source.header === null, { code: 'no_header_detected' });
+  add(source.header !== null && (source.headerBasis === 'typed' || source.headerBasis === 'text'), { code: 'header_inferred' });
   add(renamed.length > 0, { code: 'duplicate_headers_renamed', count: renamed.length, columns: renamed.slice(0, 20).map(truncateCell) });
   add((source.leadingRowsSkipped ?? 0) > 0, { code: 'leading_blank_rows_skipped', count: source.leadingRowsSkipped ?? 0 });
   add(scan.truncated || facts.truncated === true, { code: 'row_cap_reached', limit: options.maxRows });
@@ -220,7 +225,7 @@ export async function profileTable(source: TableSource, meta: TableMeta, options
     mergedCellCount: facts.mergedCellCount ?? 0,
     formulaCellCount: facts.formulaCellCount ?? 0,
     sampleRows: scan.sample,
-    notes: [...tableNotes({ source, meta, options, scan, renamed, ragged, facts }), ...columnNotes(columns)],
+    notes: [...tableNotes({ source, meta, options, scan, renamed, ragged, facts }), ...columnNotes(columns, scan.columns)],
     columns,
   };
 }

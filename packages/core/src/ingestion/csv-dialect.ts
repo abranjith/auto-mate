@@ -10,7 +10,7 @@
 // visible rather than silent.
 // ---------------------------------------------------------------------------
 
-import { isBlankRow, isHeaderRow, resolveColumnNames } from './header-detection';
+import { isBlankRow, isHeaderRow, resolveColumnNames, type HeaderBasis, type HeaderDecision } from './header-detection';
 
 /** Delimiters sniffed, in tie-break preference order. */
 export const CSV_DELIMITERS = [',', ';', '\t', '|'] as const;
@@ -24,6 +24,8 @@ export interface CsvDialect {
   readonly quoteChar: CsvQuote;
   readonly lineEnding: CsvLineEnding;
   readonly hasHeader: boolean;
+  /** Which rule found the header, or null when there is none. */
+  readonly headerBasis: HeaderBasis | null;
   /** The most common field count: the table's width. */
   readonly columnCount: number;
   /** Header text deduplicated, or `column_1…column_n` when there is no header. */
@@ -175,7 +177,7 @@ export function sniffCsvDialect(text: string, complete = false): CsvDialect {
   const delimiter = sniffDelimiter(text, quote.quoteChar, complete);
   const records = nonBlankRecords(text, delimiter.delimiter, quote.quoteChar, complete);
   const [first, ...rest] = records;
-  const header = first ? isHeaderRow(first, rest.slice(0, HEADER_EVIDENCE_ROWS)) : { isHeader: false, confidence: 0 };
+  const header: HeaderDecision = first ? isHeaderRow(first, rest.slice(0, HEADER_EVIDENCE_ROWS)) : { isHeader: false, confidence: 0, basis: null };
   const columnCount = Math.max(delimiter.columnCount, header.isHeader && first ? first.length : 0);
   const { names } = resolveColumnNames(header.isHeader && first ? first : null, columnCount);
   return {
@@ -183,6 +185,7 @@ export function sniffCsvDialect(text: string, complete = false): CsvDialect {
     quoteChar: quote.quoteChar,
     lineEnding: lineEnding.lineEnding,
     hasHeader: header.isHeader,
+    headerBasis: header.basis,
     columnCount,
     columnNames: names.map(({ name }) => name),
     confidence: {

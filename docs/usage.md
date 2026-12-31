@@ -174,13 +174,13 @@ When a run is stopped by a limit, its **Result** outcome names the limit. Open *
 | ---------------------------------------- | --------------------: | --------------------------------------------------------------------------------------------------- |
 | `AUTOMATE_SCRIPT_RUN_TIMEOUT_MS`         | `900000` (15 minutes) | Wall-clock process-tree termination on every platform.                                              |
 | `AUTOMATE_MAX_RUN_OUTPUT_BYTES`          |  `1048576` per stream | Captured stdout and stderr bytes on every platform; excess text is truncated in the stored record.  |
-| `AUTOMATE_SCRIPT_MEMORY_LIMIT_BYTES`     |  `4294967296` (4 GiB) | Hard `RLIMIT_AS` on macOS and Linux; `0` disables it. **No memory limit is enforced on Windows.**   |
+| `AUTOMATE_SCRIPT_MEMORY_LIMIT_BYTES`     |  `4294967296` (4 GiB) | Hard `RLIMIT_AS` on Linux; `0` disables it. **No memory limit is enforced on Windows.** **No memory limit is enforced on macOS.** |
 | `AUTOMATE_SCRIPT_MAX_OUTPUT_FILE_BYTES`  | `536870912` (512 MiB) | A polling watchdog on every platform, plus hard `RLIMIT_FSIZE` on macOS and Linux; `0` disables it. |
 | `AUTOMATE_SCRIPT_MAX_OUTPUT_TOTAL_BYTES` |  `1073741824` (1 GiB) | Output-directory watchdog on every platform; `0` disables it.                                       |
 | `AUTOMATE_SCRIPT_MAX_OUTPUT_FILES`       |                 `200` | Output-directory watchdog on every platform; `0` disables it.                                       |
 | `AUTOMATE_OUTPUT_WATCH_INTERVAL_MS`      |                `2000` | Milliseconds between output-directory scans.                                                        |
 
-The output watchdog checks while the script runs. On macOS and Linux, the memory and per-file size limits also have hard limits the script cannot raise. A watchdog may observe an overage after its polling interval; the per-file OS limit on macOS/Linux acts sooner. These limits constrain resource use, not file or network access. The generated code has this application's access and can read any file this application can read. `--locked`, `--no-sync`, the pinned interpreter, and `PYTHONSAFEPATH` protect reproducibility and launcher selection; they do not restrict the script's network access or make it a sandbox. Restricted execution is required before a target-user pilot.
+The output watchdog checks while the script runs. The per-file size limit on macOS and Linux, and the memory limit on Linux, are also hard limits the script cannot raise. A watchdog may observe an overage after its polling interval; the per-file OS limit on macOS/Linux acts sooner. These limits constrain resource use, not file or network access. The generated code has this application's access and can read any file this application can read. `--locked`, `--no-sync`, the pinned interpreter, and `PYTHONSAFEPATH` protect reproducibility and launcher selection; they do not restrict the script's network access or make it a sandbox. Restricted execution is required before a target-user pilot.
 
 ## View and download results
 
@@ -381,13 +381,15 @@ Check, approval, run, and review errors include:
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `VERIFICATION_BLOCKED`     | A check blocked the run; the message is the verdict. Retry with guidance.                                                  |
 | `VERIFICATION_NOT_FOUND`   | The run has not been checked yet. Wait for **Checking the code…** to finish.                                               |
-| `VERIFICATION_STALE`       | The earlier check no longer covers this code and runtime; it is being checked again.                                       |
 | `CHECKER_UNAVAILABLE`      | `uv` is missing or `ruff`/`bandit` could not be prepared. Follow the message; the first preparation needs network access.  |
 | `EXECUTION_NOT_APPROVED`   | The run is not waiting for approval; the message names its state. Refresh the task.                                        |
 | `APPROVAL_INTENT_MISMATCH` | The page is out of date. Reload and review the panel again.                                                                |
 | `APPROVAL_STALE`           | The code or Python environment changed after you approved; no script started. Retry with guidance or start the task again. |
 | `INPUT_COPY_MISMATCH`      | The copy of your file did not match the upload; no script started. Upload the file again and start a new task.             |
-| `RUN_OUTPUT_MISSING`       | The script failed, timed out, could not start, or did not write what it declared. Read the message and output, then retry. |
+| `SCRIPT_FAILED`            | The script stopped with an error. Read its output, then retry with guidance.                                               |
+| `RUN_START_FAILED`         | The script could not be started. Check **Settings → Python runtime**, then retry.                                          |
+| `RUN_MANIFEST_MISSING`     | The script finished without saying what it produced. Retry with guidance that names the output you want.                   |
+| `RUN_OUTPUT_MISSING`       | The script did not write every file it declared. Read the message and output, then retry.                                  |
 | `RUN_NOT_FOUND`            | The script has not been started for this run.                                                                              |
 | `REVIEW_NOT_PENDING`       | No result is waiting for your review; the message names the run's state.                                                   |
 
@@ -448,7 +450,7 @@ Set environment variables before `pnpm dev`:
 | `AUTOMATE_SECURITY_TIMEOUT_MS`                               | `120000`       | One `bandit` run.                                                                                                               |
 | `AUTOMATE_SCRIPT_RUN_TIMEOUT_MS`                             | `900000`       | The script's run on your file; the script and everything it started are stopped when it runs out.                               |
 | `AUTOMATE_RUNTIME_PREPARE_ON_STARTUP`                        | `true`         | Begin non-fatal preparation after the API starts listening; `false` leaves preparation to the first task or manual retry.       |
-| `AUTOMATE_SCRIPT_MEMORY_LIMIT_BYTES`                         | `4294967296`   | Hard 4 GiB address-space limit on macOS/Linux; `0` disables it. Windows has no memory limit.                                    |
+| `AUTOMATE_SCRIPT_MEMORY_LIMIT_BYTES`                         | `4294967296`   | Hard 4 GiB address-space limit on Linux; `0` disables it. Windows and macOS have no memory limit.                                    |
 | `AUTOMATE_SCRIPT_MAX_OUTPUT_FILE_BYTES`                      | `536870912`    | Stop files past 512 MiB; POSIX also sets hard `RLIMIT_FSIZE`. `0` disables this cap.                                            |
 | `AUTOMATE_SCRIPT_MAX_OUTPUT_TOTAL_BYTES`                     | `1073741824`   | Stop when the output directory passes 1 GiB; `0` disables this cap.                                                             |
 | `AUTOMATE_SCRIPT_MAX_OUTPUT_FILES`                           | `200`          | Stop when the output directory has more than 200 files; `0` disables this cap.                                                  |
@@ -537,7 +539,11 @@ Question and answer text is persisted for replay but must not be written to appl
 - **`CHECKER_UNAVAILABLE`, or `lint`/`security` shown as not run:** Install `uv` (Auto-Mate never installs it) and make sure the first check pass has network access to download `ruff` and `bandit` into `~/.automate/verify-env/`.
 - **Run it stays disabled:** Tick the advisory-findings confirmation box.
 - **The run stops at a limit:** Read the outcome in **Result** and the [runtime limits](#understand-and-change-runtime-limits), adjust the applicable setting before restarting if appropriate, then retry. A long-running script can be given more time with `AUTOMATE_SCRIPT_RUN_TIMEOUT_MS`. Exit codes 93 and 94 alone are ordinary script failures; Auto-Mate reports a memory or output breach only when the launcher also leaves its matching limit marker.
-- **The run fails with `RUN_OUTPUT_MISSING`:** Read the sentence and **Show the script's output**, then retry with guidance.
+- **The run fails with `SCRIPT_FAILED`:** The script hit an error on your real file. Read **Show the script's output**, then retry with guidance about what is different in the file.
+- **The run fails with `RUN_MANIFEST_MISSING` or `RUN_OUTPUT_MISSING`:** The script finished but did not report, or did not write, everything it should. Retry with guidance that names the output files you want.
+- **The run fails with `RUN_START_FAILED` or `PYTHON_RUNTIME_UNAVAILABLE` after Run it:** The script never started. Install `uv` if it is missing, prepare the environment under **Settings → Python runtime**, then retry.
+- **The columns are named `column_1`, `column_2`:** No header row was found. Answer the heading question in the review, or say in your task description that the first row holds headings.
+- **Amounts such as `3,50` are shown as text:** They are kept as written and the AI is told how to convert them. If a value like `1,234` could be read two ways, say in your task description which one is right.
 - **A retry reports that the approval no longer matches:** The provider, model, or file description changed. Start the task again from **New task** and approve the new review.
 
 ## Current limitations
@@ -546,7 +552,7 @@ Question and answer text is persisted for replay but must not be written to appl
 - Filtered diagnostics are sent only after a failed generated test run, and only when that scope was approved.
 - Generated tests run on synthetic data built from the approved description. Passing them does not prove the script works on your real file.
 - Passing checks and tests on synthetic data is not proof the script works on your real file; the review step exists for that reason.
-- The script runs on a copy of your file, but the copy protects the original only from a buggy script. Time and output limits apply on every platform; macOS and Linux also enforce a hard memory limit. No memory limit is enforced on Windows.
+- The script runs on a copy of your file, but the copy protects the original only from a buggy script. Time and output limits apply on every platform; Linux also enforces a hard memory limit. No memory limit is enforced on Windows or macOS.
 - Output viewers and downloads are available after a run, but the app does not automatically repair a failed run on your file.
 - Interrupted provider sessions, including waiting sessions, cannot resume after a server restart.
 - There is no authentication. The local History page lets you revisit earlier runs and delete a whole task, but it has no individual transcript or output deletion control. A provider may retain material already sent to it.

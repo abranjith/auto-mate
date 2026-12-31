@@ -270,3 +270,68 @@ describe('FEAT-111 state, kinds, clock scan, and code contract', () => {
     expect(RERUNNABLE_TESTS_RULE).toBe('Tests must compute the results they expect from the input they read, never from literal values in the sample rows, so this task can be checked again against another file.');
   });
 });
+
+describe('tasks saved before header rows were inferred (FEAT-114)', () => {
+  const text = (...names: string[]) => names.map((name, position) => col(name, position, 'string'));
+  const before = csvTable(text('column_1', 'column_2', 'column_3'), { hasHeader: false, headerRowIndex: null, notes: [{ code: 'no_header_detected' }], sampleRows: [['name', 'city', 'email'], ['Ada', 'CELL_SENTINEL', 'a@example.com']] });
+  const now = csvTable(text('name', 'city', 'email'), { notes: [{ code: 'header_inferred' }], sampleRows: [['Ada', 'CELL_SENTINEL', 'a@example.com']] });
+  const needs = (...names: string[]) => [{ requiredColumns: names.map((name) => ({ name, type: 'string' as const })) }];
+  const saved = (profile: TableProfile, names: string[], answer?: string): InputContract => {
+    const index = buildTableIndex([{ position: 0, inputName: 'x', label: 'x', format: 'csv', sourceSha256: SHA, tables: [profile] }]);
+    const findings = classifyFindings([profile]).required;
+    const answers: RuleAnswer[] = answer === undefined ? [] : findings.map(({ findingKey, question }) => ({ findingKey, question, answer }));
+    return { ...contractFor([profile], 'csv', needs(...names)), rules: recordRules(answers, findings, index) };
+  };
+
+  it.each(['data', 'header', 'Row 1 is data', 'Row 1 is a header'])('runs a column_N task answered "%s" on the same file, now that its headings are found', (answer) => {
+    const report = check(saved(before, ['column_1', 'column_2', 'column_3'], answer), [{ tables: [now] }]);
+    expect(report.status).toBe('compatible');
+    expect(codes(report)).toEqual(['rule_applied:info']);
+    expect(JSON.stringify(report)).not.toContain('CELL_SENTINEL');
+  });
+
+  it('runs a task saved with real headings on a file that shows too little evidence for them', () => {
+    const report = check(saved(now, ['name', 'email'], 'header'), [{ tables: [before] }]);
+    expect(report.status).toBe('compatible');
+    expect(codes(report)).toEqual(['rule_applied:info']);
+    expect(JSON.stringify(report)).not.toContain('CELL_SENTINEL');
+  });
+
+  it('carries a recorded column decision over to the column\'s new name', () => {
+    const dated = (name: string, extra: Partial<TableProfile>) => csvTable([col('column_1', 0, 'string'), temporal(name, 1, 'DD/MM/YYYY', true)], { ...extra, notes: [...(extra.notes ?? []), { code: 'ambiguous_date_format', column: name, formats: ['DD/MM/YYYY', 'MM/DD/YYYY'] }] });
+    const old = dated('column_2', { hasHeader: true });
+    const contract = { ...saved(old, ['column_2'], 'MM/DD/YYYY'), rules: saved(old, ['column_2'], 'MM/DD/YYYY').rules };
+    const report = check({ ...contract, inputs: contract.inputs }, [{ tables: [dated('when', { notes: [{ code: 'header_inferred' }] })] }]);
+    expect(codes(report)).toContain('rule_applied:info');
+    expect(codes(report)).not.toContain('decision_unrecorded:blocking');
+  });
+
+  it('reads an answer saved as a label as the option it names, on whichever row the headings are now', () => {
+    const contract = saved(before, ['column_1'], 'Row 1 is a header');
+    const moved = { ...now, headerRowIndex: 2 };
+    expect(codes(check(contract, [{ tables: [moved] }]))).toEqual(['rule_applied:info']);
+    const index = buildTableIndex([{ position: 0, inputName: 'x', label: 'x', format: 'csv', sourceSha256: SHA, tables: [moved] }]);
+    expect(rekeyRules(contract.rules, index, classifyFindings([moved]).required)).toEqual({ '0:0:no_header_detected': 'header' });
+    const mixed = csvTable([col('amount', 0, 'string', { isMixedType: true, valueCount: 10, typeConfidence: 0.6 })]);
+    expect(codes(check(saved(mixed, ['amount'], 'Treat the column as text'), [{ tables: [mixed] }]))).toEqual(['rule_applied:info']);
+  });
+
+  it.each(['Row 1 is', 'maybe', '', 'Row x is data'])('still refuses the unknown answer %j', (answer) => {
+    expect(codes(check(saved(before, ['column_1'], answer), [{ tables: [now] }]))).toEqual(['rule_conflict:blocking']);
+  });
+
+  it('still blocks a column that is really missing', () => {
+    expect(codes(check(saved(before, ['column_1', 'column_3'], 'data'), [{ tables: [csvTable(text('name', 'city'), { notes: [{ code: 'header_inferred' }] })] }]))).toContain('column_missing:blocking');
+    expect(codes(check(saved(before, ['column_2'], 'data'), [{ tables: [csvTable(text('name', 'city', 'email'))] }]))).toContain('column_missing:blocking');
+  });
+
+  it('counts a column nobody declared as extra, once', () => {
+    const wider = csvTable(text('name', 'city', 'email', 'phone'), { notes: [{ code: 'header_inferred' }] });
+    expect(check(saved(before, ['column_1', 'column_2', 'column_3'], 'data'), [{ tables: [wider] }]).findings.find(({ code }) => code === 'extra_columns')!.found).toBe('1');
+  });
+
+  it('asks nothing new of a saved task whose file has decimal commas', () => {
+    const euro = { ...now, notes: [...now.notes, { code: 'decimal_comma_numbers' as const, column: 'city', count: 3, formats: ['decimal'] }] };
+    expect(check(saved(before, ['column_1'], 'data'), [{ tables: [euro] }]).status).toBe('compatible');
+  });
+});

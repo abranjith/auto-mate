@@ -170,7 +170,8 @@ export class UploadFileStore {
     const fileName = `${positive(uploadId)}-${sanitizedName}`;
     const target = resolveWithin(directory, fileName);
     // Directly inside the directory, and named exactly as intended: no separator or dot segment survives.
-    if (path.dirname(target) !== directory || path.basename(target) !== fileName) {
+    // A backslash is an ordinary character on macOS and Linux, so it is refused by name on every system.
+    if (fileName.includes('\\') || path.dirname(target) !== directory || path.basename(target) !== fileName) {
       throw new ValidationError('The requested path is outside the application directory.');
     }
     return target;

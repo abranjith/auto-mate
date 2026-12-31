@@ -17,9 +17,11 @@
 // cells are drawn fresh and never repeat one of its sample cells.
 // ---------------------------------------------------------------------------
 
-import type { ColumnStats, InferredType, NumericStats, TemporalStats, TopValue } from '../contracts/upload-api';
+import type { ColumnStats, InferredType, NumericStats, ProfileNote, TemporalStats, TopValue } from '../contracts/upload-api';
 import { SAMPLE_CELL_MAX_CHARS } from '../ingestion/limits';
 import { seededRandom } from '../ingestion/seeded-random';
+import { truncateCell } from '../ingestion/table-profiler';
+import { parseDecimalComma } from '../ingestion/type-inference';
 
 /** The column facts a fixture is built from. `ColumnProfile` and `DisclosedColumn` both satisfy it. */
 export interface SyntheticColumn {
@@ -42,6 +44,8 @@ export interface SyntheticSource {
   readonly rowCount: number;
   readonly columns: readonly SyntheticColumn[];
   readonly sampleRows: readonly (readonly string[])[];
+  /** Profile findings; only `decimal_comma_numbers` changes what is invented. */
+  readonly notes?: readonly ProfileNote[];
 }
 
 /** A built fixture table: header, then the verbatim sample rows, then synthesized rows. */
@@ -135,8 +139,33 @@ function synthesizeValue(random: Random, column: SyntheticColumn, scale: number,
   return synthesizeText(random, 4, 12);
 }
 
+/** How a decimal-comma column's numbers are written, read from its approved sample cells. */
+interface DecimalCommaStyle { readonly low: number; readonly high: number; readonly scale: number; readonly grouped: boolean }
+
+/**
+ * Work out the range and style for invented decimal-comma numbers.
+ *
+ * When both readings fit, every value keeps the ambiguous shape (`1,234`), so a
+ * script's tests meet the same ambiguity as the real file. The range is widened
+ * so a narrow sample still leaves values that are not in it.
+ */
+function decimalCommaStyle(samples: readonly string[], note: ProfileNote): DecimalCommaStyle {
+  if (note.formats?.includes('thousands')) return { low: 1, high: 999.999, scale: 3, grouped: false };
+  const cells = samples.map((cell) => cell.trim()).filter((cell) => parseDecimalComma(cell) !== null);
+  const values = cells.map((cell) => parseDecimalComma(cell)!);
+  const places = cells.map((cell) => cell.split(',')[1]?.length ?? 0);
+  const low = values.length ? Math.min(...values) : 0;
+  return { low, high: Math.max(low + 100, ...values), scale: Math.min(6, Math.max(0, ...places)) || 2, grouped: cells.some((cell) => cell.includes('.')) };
+}
+
+function synthesizeDecimalComma(random: Random, style: DecimalCommaStyle): string {
+  const factor = 10 ** style.scale;
+  const [whole = '0', fraction = ''] = (intBetween(random, Math.ceil(style.low * factor), Math.floor(style.high * factor)) / factor).toFixed(style.scale).split('.');
+  return `${style.grouped ? whole.replace(/\B(?=(?:\d{3})+$)/g, '.') : whole},${fraction}`;
+}
+
 /** Build one column's value generator, honoring its empty-cell rate and cardinality rule. */
-function columnGenerator(column: SyntheticColumn, samples: readonly string[], seed: string, total: number): () => string {
+function columnGenerator(column: SyntheticColumn, samples: readonly string[], seed: string, total: number, commas: ProfileNote | undefined): () => string {
   const values = seededRandom(`${seed}:values:${column.position}`);
   const empties = seededRandom(`${seed}:empties:${column.position}`);
   const missing = column.nullCount + column.blankCount;
@@ -148,11 +177,13 @@ function columnGenerator(column: SyntheticColumn, samples: readonly string[], se
   const forbidden = new Set(column.isHighCardinality ? [...samples, ...bounds] : []);
   const trimmed = samples.map((cell) => cell.trim());
   const literals = [trimmed.find((cell) => /^true$/i.test(cell)) ?? 'true', trimmed.find((cell) => /^false$/i.test(cell)) ?? 'false'];
+  const style = commas ? decimalCommaStyle(samples, commas) : null;
+  const invent = () => (style ? synthesizeDecimalComma(values, style) : synthesizeValue(values, column, scale, literals));
   return () => {
     if (column.inferredType === 'empty' || empties() < emptyRate) return '';
     if (disclosed) return drawWeighted(values, disclosed);
-    let value = synthesizeValue(values, column, scale, literals);
-    for (let tries = 0; forbidden.has(value) && tries < MAX_RESAMPLES; tries += 1) value = synthesizeValue(values, column, scale, literals);
+    let value = invent();
+    for (let tries = 0; forbidden.has(value) && tries < MAX_RESAMPLES; tries += 1) value = invent();
     return forbidden.has(value) ? '' : value;
   };
 }
@@ -177,7 +208,8 @@ export function buildSyntheticFixture(profile: SyntheticSource, options: Synthet
   const width = columns.length;
   const rowCount = Math.max(0, Math.floor(options.rowCount));
   const samples = profile.sampleRows.slice(0, rowCount).map((row) => Array.from({ length: Math.max(width, row.length) }, (_, index) => row[index] ?? ''));
-  const generators = columns.map((column, index) => columnGenerator(column, samples.map((row) => row[index] ?? ''), options.seed, profile.rowCount));
+  const commaNotes = new Map((profile.notes ?? []).filter(({ code }) => code === 'decimal_comma_numbers').map((note) => [note.column, note]));
+  const generators = columns.map((column, index) => columnGenerator(column, samples.map((row) => row[index] ?? ''), options.seed, profile.rowCount, commaNotes.get(truncateCell(column.name))));
   const synthesized = Array.from({ length: rowCount - samples.length }, () => generators.map((next) => next()));
   return { header: columns.map(({ name, originalName }) => originalName ?? name), rows: [...samples, ...synthesized], sampleRowCount: samples.length };
 }

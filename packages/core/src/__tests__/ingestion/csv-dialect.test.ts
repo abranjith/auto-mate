@@ -57,8 +57,10 @@ describe('sniffCsvDialect', () => {
     expect(dialect.confidence.header).toBe(1);
   });
 
-  it('does not detect a header when row 0 has duplicate values', () => {
-    expect(sniffCsvDialect('amount,amount,city\n1,2,Paris\n3,4,Oslo\n', true).hasHeader).toBe(false);
+  it('detects a header with repeated headings above typed columns, and says how it was found', () => {
+    expect(sniffCsvDialect('amount,amount,city\n1,2,Paris\n3,4,Oslo\n', true)).toMatchObject({ hasHeader: true, headerBasis: 'typed', columnNames: ['amount', 'amount_2', 'city'] });
+    expect(sniffCsvDialect('id,city\n1,Paris\n', true).headerBasis).toBe('strict');
+    expect(sniffCsvDialect('1,2\n3,4\n', true).headerBasis).toBeNull();
   });
 
   it('yields column_1…column_n for a header-less file', () => {
