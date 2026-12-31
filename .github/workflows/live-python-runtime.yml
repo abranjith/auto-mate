@@ -9,7 +9,10 @@ on:
       - 'packages/server/src/artifacts/**'
       - 'packages/server/src/db/repositories/**'
       - 'packages/server/src/verification/checks/**'
+      - 'packages/server/src/safeguard/**'
       - 'packages/server/src/__tests__/live-runtime.test.ts'
+      - 'packages/server/src/__tests__/safeguard/**'
+      - 'packages/server/src/__tests__/fixtures/safeguard/**'
       - 'packages/core/src/execution/**'
       - 'pnpm-lock.yaml'
       - '.gitattributes'
@@ -36,7 +39,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @automate/core build
-      - run: pnpm --filter @automate/server test live-runtime
+      - run: pnpm --filter @automate/server test live-runtime live-safeguard
         env:
           AUTOMATE_LIVE_PYTHON: '1'
       # The same locked command the application runs, on a copy, so the checkout stays clean.

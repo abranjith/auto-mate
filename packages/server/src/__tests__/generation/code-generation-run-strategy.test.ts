@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { assemblePromptContext, renderCodeContract } from '@automate/core';
+import { SAFEGUARD_RULES, assemblePromptContext, renderCodeContract, safeguardInstruction } from '@automate/core';
 import { SCRIPT_DEPENDENCY_SET } from '../../execution/dependency-policy';
 import { GENERATION_SYSTEM_PROMPT } from '../../generation/code-generation-run-strategy';
 import { CLARIFICATION_STYLE_RULES } from '@automate/core';
@@ -105,6 +105,7 @@ describe('CodeGenerationRunStrategy', () => {
     const userSection = prompt!.split('\n\n[APPROVED FILE DESCRIPTION]')[0];
     expect(userSection).toBe(`[USER REQUEST]\n${h.task.description}\n\nGroup by month, not by day.`);
     expect(prompt).toContain('added guidance');
+    for (const rule of SAFEGUARD_RULES) expect(prompt, rule).toContain(safeguardInstruction(rule));
     const plain = await harness();
     await plain.run();
     expect(plain.provider.sessions[0]!.prompts[0]).not.toContain('guidance');

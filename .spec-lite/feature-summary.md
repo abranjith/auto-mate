@@ -44,6 +44,17 @@ When a run settles, every file the script wrote — declared in `manifest.json` 
 
 ## Verification & Execution
 
+**FEAT-118 — Safeguards for Unrestricted Runs** _(updated: 2026-12-30 by implement)_
+Source spec: [spec.md](features/FEAT-118-safeguards_for_unrestricted_runs/spec.md)
+
+Before any generated Python starts, the app reads every script and test file as text (`ast` only, nothing imported or run) and refuses to start code that breaks one of six rules: `network_access`, `other_program`, `native_code`, `runtime_code`, `outside_path`, or `unreadable_code`. `SafeguardedPythonRunner` wraps the runner, so the check covers the agent's tests, the app's own test re-run, approved runs, and saved-task reruns and replays. It fails closed: a check that cannot finish starts nothing and reports `CHECKER_UNAVAILABLE`.
+
+- During generation, a block uses up the attempt, records it as `blocked`, and gives the agent the rule and line so it can repair.
+- During verification, `safeguard` is the second of eight checks. A block marks the later six as not run and settles the run as `SAFEGUARD_BLOCKED`.
+- A saved task whose code breaks a rule is blocked on rerun; the page names the saved task as the cause, not the file, and offers **Repair with AI**.
+
+New task shows a notice, until **Got it**, that programs run with the person's own access and cannot be contained, with the rules for the invited pilot. Settings keeps the same text, and a reminder sits above **Run it**. The check lowers the chance of an accident; it is not isolation, and code that gets past it has this application's file and network access.
+
 **FEAT-108 — Locked Python Runtime Execution** _(updated: 2026-12-30 by implement)_
 Source spec: [spec.md](features/FEAT-108-python_runtime_execution/spec.md)
 
@@ -53,18 +64,19 @@ The launcher emits an explicit limit marker when it enforces a memory or file-si
 
 A failed real run settles with the code for its kind: a typed start failure or `RUN_START_FAILED`, `SCRIPT_LIMIT_EXCEEDED`, `SCRIPT_FAILED`, `RUN_MANIFEST_MISSING`, or `RUN_OUTPUT_MISSING` (a declared file is absent). Rows from before FEAT-114 keep `RUN_OUTPUT_MISSING`.
 
-**FEAT-107 — Independent Verification & Execution Gate** _(updated: 2026-09-27 by fix)_
+**FEAT-107 — Independent Verification & Execution Gate** _(updated: 2026-12-30 by implement)_
 Source spec: [spec.md](features/FEAT-107-verification_execution_gate/spec.md)
 
-A finalized script hands off from generation to `verifying`. The app then runs seven checks itself, with no model call:
+A finalized script hands off from generation to `verifying`. The app then runs eight checks itself, with no model call:
 - integrity of the sealed files and reproducible test data;
+- the safeguard check (FEAT-118), which stops the later checks when it blocks;
 - the entrypoint, the declared outputs, and the required input columns against the file's profile;
 - `ruff --isolated` and `bandit` with an app-owned config and ini, run from `~/.automate/verify-env/`;
 - the tests, re-run against rebuilt synthetic data. pytest runs with `--color=no` and its summary is read after stripping ANSI escapes, so an inherited `FORCE_COLOR` (as under `pnpm dev`) cannot turn a passing run into "could not run".
 
 Failing tests, bandit HIGH/HIGH, ruff `E9`/`F6`/`F7`/`F82`/`invalid-syntax`, missing columns, failed contract or integrity checks, and any check that could not run all block, and the run settles `failed` with a readable verdict. Everything else is advisory. Results bind to the code digest and a runtime fingerprint, so a runtime change forces re-checking.
 
-A passing run parks at `awaiting_approval`. The gate shows reads, writes, checks, the runtime, and three fixed caveats, and runs only on **Run it**. The approval binds to the code, the runtime, and the displayed intent's digest; `openGated` re-compares them before anything spawns. The script runs against a verified copy of the file in `runs/{id}/input/`. Exit 0 with a complete manifest parks at `awaiting_review`: accepting completes the run, and rejecting stores the feedback and starts a linked `feedback` retry. Both gates survive a restart and hold no concurrency slot. Six endpoints under `/api/executions/:id/…` serve the flow, and the existing abort cancels every leg. The input copy and checker setup are hygiene, not isolation.
+A passing run parks at `awaiting_approval`. The gate shows reads, writes, checks, the runtime, and fixed caveats, and runs only on **Run it**. The approval binds to the code, the runtime, and the displayed intent's digest; `openGated` re-compares them before anything spawns. The script runs against a verified copy of the file in `runs/{id}/input/`. Exit 0 with a complete manifest parks at `awaiting_review`: accepting completes the run, and rejecting stores the feedback and starts a linked `feedback` retry. Both gates survive a restart and hold no concurrency slot. Six endpoints under `/api/executions/:id/…` serve the flow, and the existing abort cancels every leg. The input copy and checker setup are hygiene, not isolation.
 
 ---
 
@@ -102,10 +114,12 @@ On a retry, earlier answered agent questions for the same task are included as b
 
 ## Code Generation
 
-**FEAT-106 — Code Generation & Agent Repair Loop** _(updated: 2026-09-26 by fix)_
+**FEAT-106 — Code Generation & Agent Repair Loop** _(updated: 2026-12-30 by implement)_
 Source spec: [spec.md](features/FEAT-106-code_generation_repair/spec.md)
 
 For a task with approved files, the agent writes Python and pytest tests through four application-owned tools (`write_script`, `write_test`, `run_tests`, `finalize_script`, beside `request_clarification`) and has no filesystem, shell, or network tool. Files land in the database first; each `run_tests` seals the draft into an immutable `code_version` whose SHA-256 digest covers its file set, projects it to `scripts/{executionId}/attempt-{n}/`, and runs pytest against synthetic fixtures built from the approved disclosure payload — the real upload is never opened. Attempts are capped by `AUTOMATE_MAX_GENERATION_ATTEMPTS` (default 3) counted in the database; wall clock (`AUTOMATE_GENERATION_TIMEOUT_MS`, 10 min) and an off-by-default spend cap also apply, and a refusal is recorded and rendered, never thrown. Test output reaches the model only through FEAT-105's default-deny diagnostic filter as a recorded `diagnostics` transmission; without that consent scope the loop refuses instead of repairing. A run settles `completed` with a final version (tests passing or not — FEAT-107 judges), or `failed`/`aborted` with a plain-English reason; a failed run offers a guidance retry that starts a new linked execution reusing valid consent and prior pre-flight and agent clarification answers.
+
+A draft the safeguard check blocks (FEAT-118) runs no tests: the attempt is recorded as `blocked`, counts toward the cap, and the agent is told the rule and line.
 
 An abort during fixture preparation cancels that work and settles the execution as `aborted` without opening a provider session.
 

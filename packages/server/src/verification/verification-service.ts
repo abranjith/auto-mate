@@ -31,6 +31,7 @@ import {
   type VerificationStatus,
   isSavedCodeRun,
   SAVED_CODE_CHECKS_FAILED,
+  SAVED_CODE_SAFEGUARD_BLOCKED,
   SAVED_CODE_TESTS_FAILED,
 } from '@automate/core';
 import type { Logger } from 'pino';
@@ -210,8 +211,11 @@ export class VerificationService {
     if (current !== 'verifying' && current !== 'awaiting_approval') return;
     if (run.status === 'aborted') { this.deps.state.settle(executionId, 'aborted'); return; }
     const saved = isSavedCodeRun(this.deps.reuse.getByExecution(executionId)?.kind as 'run' | 'replay' | 'repair' | null);
+    const blocked = run.summary ?? 'The code could not be checked, so it cannot run yet.';
     const testFailed = run.checks.some((check) => check.checkKey === 'tests' && check.status === 'failed');
-    const message = saved ? [SAVED_CODE_CHECKS_FAILED, ...(testFailed ? [SAVED_CODE_TESTS_FAILED] : [])].join(' ') : run.summary ?? 'The code could not be checked, so it cannot run yet.';
+    // The application refused this code outright; say that rather than blaming the file or the checks.
+    if (run.checks.some((check) => check.checkKey === 'safeguard' && check.status === 'failed')) { this.deps.state.settle(executionId, 'failed', { code: ERROR_CODES.SAFEGUARD_BLOCKED, message: saved ? SAVED_CODE_SAFEGUARD_BLOCKED : blocked }); return; }
+    const message = saved ? [SAVED_CODE_CHECKS_FAILED, ...(testFailed ? [SAVED_CODE_TESTS_FAILED] : [])].join(' ') : blocked;
     this.deps.state.settle(executionId, 'failed', { code: ERROR_CODES.VERIFICATION_BLOCKED, message });
   }
 

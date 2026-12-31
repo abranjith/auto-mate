@@ -51,6 +51,22 @@ test('rejects an affirmative isolation claim', () => {
   rmSync(root, { recursive: true, force: true });
 });
 
+for (const wording of ['Restricted execution is required before a target-user pilot.', 'A restricted runner is required before the\ntarget-user pilot.', 'Restricted execution is still required before any pilot with target users.', 'Do not use this preview for a target-user pilot.']) {
+  test(`rejects wording that forbids the invited pilot: ${wording.slice(0, 45)}`, () => {
+    const root = fixture(`${wording}\n`);
+    const violations = checkDocErrorCodes(root);
+    assert.equal(violations.length, 1);
+    assert.match(violations[0], /P02/);
+    rmSync(root, { recursive: true, force: true });
+  });
+}
+
+test('accepts the invited pilot position', () => {
+  const root = fixture('This version is for a small invited pilot. Generated code runs with no isolation boundary. A restricted runner is required before the app opens beyond the invited group.\n');
+  assert.deepEqual(checkDocErrorCodes(root), []);
+  rmSync(root, { recursive: true, force: true });
+});
+
 test('rejects an instruction to type an API key into the interface', () => {
   const root = fixture('Paste your API key into the settings form to continue.\n');
   const violations = checkDocErrorCodes(root);

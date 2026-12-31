@@ -4,7 +4,7 @@
 
 Auto-Mate is a local developer preview. You can configure an AI provider, submit a text-only task, or attach CSV/TSV/XLSX files and review the exact bounded description that will be sent before the task is created. For a task with approved files, the agent writes a Python script and its own tests, runs them against synthetic data built from that description, and repairs the script within a limited number of attempts. Auto-Mate then checks the final script itself, asks you before it runs on a copy of your file, and asks whether the result is what you wanted. Runs can pause for clarification and resume after you answer.
 
-> **Developer preview:** Auto-Mate has no enforced execution-isolation or sandbox boundary. The disclosure gate records and constrains approved provider input; it does not constrain what generated code could access on the host. The agent's generated tests, and the approved script's run on a copy of your file, run as Python with this application's own access to your files and network. The copy protects your original only from a buggy script. Passing checks on synthetic data is not proof the script works on your real file. Do not use this preview for a target-user pilot.
+> **Developer preview:** Auto-Mate has no enforced execution-isolation or sandbox boundary. The disclosure gate records and constrains approved provider input; it does not constrain what generated code could access on the host. The agent's generated tests, and the approved script's run on a copy of your file, run as Python with this application's own access to your files and network. The copy protects your original only from a buggy script. Passing checks on synthetic data is not proof the script works on your real file. Auto-Mate reads generated code before each start and refuses code that breaks [its rules](features/verification-execution-gate.md#what-auto-mate-refuses-to-start). That lowers the chance of an accident, but a script can get around it. This version is for a small invited pilot that follows [the pilot rules](features/verification-execution-gate.md#who-may-use-this-version); a restricted runner is planned and is required before the app opens to anyone else.
 
 ## Prerequisites
 
@@ -67,7 +67,7 @@ pnpm dev
 
 For a text-only task:
 
-1. Open **New task** at <http://127.0.0.1:5173/>.
+1. Open **New task** at <http://127.0.0.1:5173/>. On your first visit, read **Before your first task** and select **Got it**.
 2. Enter up to 8,000 characters describing the result you want.
 3. Select **Start task**, or press Ctrl/Cmd+Enter.
 4. Follow the persisted conversation on the task page.

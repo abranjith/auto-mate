@@ -19,6 +19,7 @@ import { watchOutput, type OutputWatchLimits } from './output-watchdog';
 /** The slice of a child process this module uses; `ChildProcess` satisfies it. */
 export interface SpawnedProcess {
   readonly pid?: number | undefined;
+  readonly stdin?: NodeJS.WritableStream | null;
   readonly stdout: NodeJS.ReadableStream | null;
   readonly stderr: NodeJS.ReadableStream | null;
   once(event: 'error', listener: (error: Error) => void): unknown;
@@ -40,6 +41,8 @@ export interface ProcessRequest {
   readonly env?: NodeJS.ProcessEnv;
   readonly timeoutMs: number;
   readonly signal?: AbortSignal;
+  /** Text written to the child's standard input, which is then closed. */
+  readonly stdin?: string;
   readonly outputWatch?: { readonly dir: string; readonly limits: OutputWatchLimits };
 }
 export interface ProcessResult {
@@ -126,6 +129,7 @@ export class ProcessRunner {
     const err = new BoundedCapture(limit);
     child.stdout?.on('data', (chunk: Buffer) => out.push(Buffer.from(chunk)));
     child.stderr?.on('data', (chunk: Buffer) => err.push(Buffer.from(chunk)));
+    if (request.stdin !== undefined) this.writeInput(child, request.stdin);
     return new Promise((resolve) => {
       let timedOut = false;
       let aborted = false;
@@ -149,6 +153,12 @@ export class ProcessRunner {
       child.once('error', (error) => finish(null, error));
       child.once('close', (code) => finish(code, null));
     });
+  }
+
+  /** Deliver standard input and close it. A child that exits without reading breaks the pipe; its `close` event still settles the run. */
+  private writeInput(child: SpawnedProcess, text: string): void {
+    child.stdin?.on('error', (cause: Error) => this.options.logger?.warn({ code: (cause as NodeJS.ErrnoException).code }, 'process input was not fully read'));
+    child.stdin?.end(text);
   }
 
   /** Kill the process and everything it started. Best effort: a tree that already exited is not an error. */

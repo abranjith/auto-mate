@@ -551,7 +551,7 @@ export const generationAttempt = sqliteTable(
     createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
   },
   (table) => [
-    check('generation_attempt_status_check', sql`${table.status} in ('running','passed','failed','errored','timed_out','aborted','refused')`),
+    check('generation_attempt_status_check', sql`${table.status} in ('running','passed','failed','errored','timed_out','aborted','refused','blocked')`),
     check('generation_attempt_refusal_check', sql`${table.refusalReason} is null or ${table.refusalReason} in ('attempt_limit','time_limit','cost_limit','diagnostics_not_granted','runtime_unavailable')`),
     check('generation_attempt_refused_check', sql`(${table.status} = 'refused') = (${table.refusalReason} is not null)`),
     check('generation_attempt_attempt_check', sql`${table.attempt} >= 1`),
@@ -638,7 +638,7 @@ export const verificationCheck = sqliteTable(
     createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
   },
   (table) => [
-    check('verification_check_key_check', sql`${table.checkKey} in ('integrity','contract_entrypoint','contract_inputs','contract_outputs','lint','security','tests')`),
+    check('verification_check_key_check', sql`${table.checkKey} in ('integrity','safeguard','contract_entrypoint','contract_inputs','contract_outputs','lint','security','tests')`),
     check('verification_check_status_check', sql`${table.status} in ('passed','failed','skipped','errored')`),
     uniqueIndex('verification_check_key').on(table.verificationRunId, table.checkKey),
   ],

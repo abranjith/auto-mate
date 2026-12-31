@@ -30,6 +30,7 @@ import { RuntimeEnvironmentRepository } from '../db/repositories/runtime-environ
 import type { CodeWorkspace } from '../generation/code-workspace';
 import type { FixtureService } from '../generation/fixture-service';
 import type { GenerationService } from '../generation/generation-service';
+import type { SafeguardCheck } from '../safeguard/index';
 import { ApprovalService } from './approval-service';
 import { ExecutionStateWriter } from './execution-state-writer';
 import { ReviewService } from './review-service';
@@ -44,7 +45,10 @@ export interface VerificationStackDependencies {
   readonly logger: Logger;
   readonly config: VerificationConfig;
   readonly generationConfig: Pick<GenerationConfig, 'testRunTimeoutMs' | 'uvSyncTimeoutMs'>;
+  /** Must already check generated code before running it: `SafeguardedPythonRunner` in production. */
   readonly runner: PythonRunner;
+  /** The checker behind the recorded `safeguard` check. */
+  readonly safeguard: SafeguardCheck;
   readonly provisioner?: RuntimeProvisioner;
   readonly executions: ExecutionRepository;
   readonly versions: CodeVersionRepository;
@@ -81,7 +85,7 @@ export function createVerificationStack(deps: VerificationStackDependencies) {
   const verifyEnv = new VerifyEnvironment({ verifyEnvDir: paths.verifyEnvDir, provisioner });
   const probe = new UvRuntimeProbe({ runner: deps.runner, workingDir: paths.verifyEnvDir, checkerVersions: async (signal) => { await verifyEnv.ensureVerifyEnvironment(signal); return verifyEnv.probeCheckerVersions(signal); } });
   const checkers = { ensureVerifyEnvironment: (signal: AbortSignal) => verifyEnv.ensureVerifyEnvironment(signal), runTool: verifyEnv.runTool.bind(verifyEnv), bandit: { configPath: verifyEnv.banditConfigPath, iniPath: verifyEnv.banditIniPath } };
-  const pass = { integrity: { project: (id: number) => deps.workspace.project(id), fixtures: deps.fixtureService }, checkers, runner: deps.runner, limits: { lintTimeoutMs: config.lintTimeoutMs, securityTimeoutMs: config.securityTimeoutMs, testRunTimeoutMs: deps.generationConfig.testRunTimeoutMs } };
+  const pass = { integrity: { project: (id: number) => deps.workspace.project(id), fixtures: deps.fixtureService }, safeguard: { safeguard: deps.safeguard, logger }, checkers, runner: deps.runner, limits: { lintTimeoutMs: config.lintTimeoutMs, securityTimeoutMs: config.securityTimeoutMs, testRunTimeoutMs: deps.generationConfig.testRunTimeoutMs } };
   const verification = new VerificationService({ executions: deps.executions, versions: deps.versions, verifications, fixtures: new SyntheticFixtureRepository(connection), uploads: deps.uploads, inputs, reuse, profiles: deps.profiles, probe, pass, paths, state, publish, track, logger, timeoutMs: config.verificationTimeoutMs });
   const intents = new RunIntentService({ executions: deps.executions, versions: deps.versions, verifications, uploads: deps.uploads, inputResolver: inputs, reuse, profiles: deps.profiles });
   const runs = new ScriptRunService({ executions: deps.executions, versions: deps.versions, uploads: deps.uploads, inputs, scriptRuns, runner: deps.runner, probe, provisioner, project: (id) => deps.workspace.project(id), paths, state, publish, track, logger, timeoutMs: config.scriptRunTimeoutMs, maxOutputBytes: config.maxRunOutputBytes, registrar, artifacts });

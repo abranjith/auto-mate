@@ -45,7 +45,7 @@ Checked in the repository on 2026-12-30:
 
 - **DEVIATION — "no process starts when the check blocks" (plan §9).** One process does start: the application's own checker, which only parses text. No process that runs, imports, or collects generated code starts, and no linter or pytest starts either. Tests assert exactly that. Reason: S1.
 - **DEVIATION — wording.** The plan's example says Auto-Mate "can't **fully** contain" the code. That implies some containment, which memory's D03 rule forbids claiming. This spec drops "fully".
-- **OPEN — older saved tasks.** Plan §9 says revisions saved before this plan still run. Plan §2 says the same check applies to every rerun. Both cannot hold for a revision whose script or tests break a rule, for example a test that starts `main.py` through `subprocess`. This spec follows §2: such a rerun is blocked, says the file is not the problem, and offers **Repair with AI**. A revision that breaks no rule runs unchanged. Awaiting confirmation.
+- **RESOLVED (user, 2026-12-30) — older saved tasks.** Plan §9 says revisions saved before this plan still run. Plan §2 says the same check applies to every rerun. Both cannot hold for a revision whose script or tests break a rule, for example a test that starts `main.py` through `subprocess`. This spec follows §2: such a rerun is blocked, says the file is not the problem, and offers **Repair with AI**. A revision that breaks no rule runs unchanged. The user confirmed that breaking existing saved tasks is fine.
 - **RESOLVED (user, 2026-12-30) — memory and P02.** Memory now allows the invited pilot before restricted execution, with these safeguards and pilot rules. Its verification entry still describes seven checks without this gate; update that through `/spec-memorize override` when TASK-008 is done.
 
 ## 2. Data Model (Granular)
@@ -153,7 +153,7 @@ These must **not** be blocked:
 
 Time-boxed to one day for the rule work. It comes first because blocking ordinary work is this feature's main risk.
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Add `SAFEGUARD_RULES`, `SafeguardRule`, and `SafeguardFinding` (`path`, `line`, `column`, `rule`, `name`) to `packages/core/src/verification/safeguard.ts`. `name` is the matched entry from the rule table, such as `subprocess`, or null. It is never text from the script.
   - Write `packages/server/runtime/launcher/automate_safeguard.py`, standard library only. It reads UTF-8 JSON `{"files": [{"path", "content"}]}` from standard input and writes `{"findings": [...], "overflow": n}`, with at most 200 findings, sorted by path and line.
   - Parse each file with `ast.parse(content.encode("utf-8"))` so an encoding line is honoured. `SyntaxError`, `ValueError`, `RecursionError`, and `MemoryError` become `unreadable_code` with the line when known. Walk with `ast.walk`, which does not recurse.
@@ -161,7 +161,7 @@ Time-boxed to one day for the rule work. It comes first because blocking ordinar
   - Never import, compile, or execute the input, and never echo any of it.
   - Add the fixtures: at least three files per rule under `blocked/`, each with `# expect: <rule>` on the offending line, and at least twelve under `allowed/`. The allowed set covers CSV and XLSX reading, group-by, Plotly HTML with an external link in the text, a matplotlib PNG, a jinja2 report, an xlsxwriter workbook, tests using `tmp_path` and `monkeypatch`, `from main import main`, and every "must not be blocked" case in §2.
   - As a one-off check, run it over the generated code already in the developer's own data root. Record only counts per rule in the implementation notes, never code.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - `live-safeguard.test.ts`, skipped unless `AUTOMATE_LIVE_PYTHON=1`, runs the script on the interpreter from `uv python find 3.14.6`, with no package environment.
   - Happy: every `allowed/` file yields no finding.
   - Error: every `blocked/` file yields exactly its marked rule and line.
@@ -169,95 +169,95 @@ Time-boxed to one day for the rule work. It comes first because blocking ordinar
   - Safety: a file that would create a marker file if executed or imported leaves no marker. A sentinel string in a blocked line does not appear in the output.
   - Always-on parity test in `safeguard-checker.test.ts`: the rule names in the Python file equal `SAFEGUARD_RULES`.
   - Add the new paths and test to the live workflow so it runs on Windows, macOS, and Linux.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the server package reference: the checker's input, output, and rules.
+- [x] **Documentation Update**: Invoke **Document** update mode for the server package reference: the checker's input, output, and rules.
 - **Verify**: `AUTOMATE_LIVE_PYTHON=1 pnpm --filter @automate/server test live-safeguard` passes with zero findings on `allowed/` and the exact expected findings on `blocked/`. If an ordinary pattern cannot be allowed without opening a rule, record it as a known gap or a known false alarm and tell the user. Do not extend the time box.
 
 ### TASK-002: Put one gate in front of every run of generated code
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Add an optional `stdin` string to `ProcessRequest` and `SpawnedProcess`. `ProcessRunner` writes and closes it, and a broken pipe settles through the normal close path instead of crashing the server.
   - Add `LOCKED_COMMANDS.runSafeguard(project, script)`: `run --project <env> --no-sync --locked -- python -I <script>`. `-I` ignores environment variables, the current folder, and user packages. Run it with `cwd` set to the script environment, never the generated code's folder, and with `WITHHELD_ENV` names removed.
   - `SafeguardChecker.check(files, signal)` returns `{ status: 'checked', findings, overflow }` or `{ status: 'aborted' }`. Run the file from its source path under `runtime/launcher/`; do not copy it into the environment folder. A missing `uv`, a timeout (`SAFEGUARD_TIMEOUT_MS`, 30 s, injectable), a non-zero exit, cut-off output, or a response that fails its TypeBox schema throws `CheckerUnavailableError`. It never returns "no findings" for a check that did not finish.
   - `SafeguardedPythonRunner implements PythonRunner`. `probe` and `ensureEnvironment` pass through. `run` lets through only an exact match with the application's own `PROBE_SCRIPT`. Otherwise it reads every `.py` file under `workingDir`, checks them, and calls the inner runner only when there are no findings. It throws `SafeguardBlockedError` (`SAFEGUARD_BLOCKED`, carrying the findings) when there are, returns an `aborted` result when cancelled, and treats a folder with no `.py` file as unavailable.
   - In `src/index.ts`, wrap `UvPythonRunner` once and pass only the wrapper to `createGenerationStack` and `createVerificationStack`.
   - Add `FakeSafeguard` with scripted answers. The generation and verification harnesses wrap their fake runner with it, allowing everything by default, and keep exposing the raw runner so existing assertions hold.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - `safeguard-checker.test.ts` over `fakeSpawn`: exact argument vector and `cwd`; files arrive on standard input, not in arguments; findings parse; each failure listed above throws; an aborted signal returns `aborted`; no withheld variable reaches the child.
   - `safeguarded-python-runner.test.ts`: clean code calls the inner runner once with the same request; blocked code never does, for pytest and for a script; a bad `conftest.py`, a helper in `lib/`, and a bad test file each block; the probe passes and any other `-c` text does not; an unavailable checker never reaches the inner runner; no `.py` files is unavailable.
   - `process-runner.test.ts`: input is delivered and closed; a child that exits early does not raise an unhandled error; requests without `stdin` behave as before.
   - `dependency-policy.test.ts`: the new vector, with no forbidden `uv` argument.
   - `execution-invariants.test.ts`: include `src/safeguard/`; assert that `new UvPythonRunner(` appears in production code only in `src/index.ts`, inside the wrapper.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the architecture's execution section.
+- [x] **Documentation Update**: Invoke **Document** update mode for the architecture's execution section.
 - **Verify**: with the real wrapper over `fakeSpawn`, a script that imports `requests` produces one spawn, the checker's, and no pytest or launcher spawn.
 
 ### TASK-003: Block the agent's tests before they run, and let it repair
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Add `blocked` to `ATTEMPT_STATUSES`. Generate the one migration for this feature, which widens both CHECK constraints in §2.
   - In `RunTestsExecutor.test`, catch `SafeguardBlockedError` from `runner.run`, settle the attempt as `blocked`, and publish `test_run_finished` with outcome `blocked` and the distinct `safeguardRules`. The version stays `sealed` with `tests_passed` null, because it was never tested. An unavailable checker keeps today's path: settle `errored` and rethrow.
   - Return `{ outcome: 'blocked', problems: [{ file, line, rule, instruction }], attemptsRemaining, message }` to the agent, at most 20 problems and a count of the rest. `instruction` comes from core and says what to do instead, for example "Do not start another program. Import `main` from the script and call it." All of it is application text plus the agent's own file name, so it is not a diagnostic transmission. No process output exists to filter.
   - `countUsed` already counts every row that is not `refused`, so a blocked attempt uses one. Do not add a second limit. If all attempts are used, the existing `GENERATION_ATTEMPTS_EXHAUSTED` ending applies.
   - `describeAttempt`: "Attempt 1: not run, because the code tried to do something Auto-Mate blocks."
   - Web: show the sentence and the rule names in plain words. Do not load failure details or the test-data note, since no tests ran.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - `run-tests-tool.test.ts`: a block starts no Python, settles `blocked`, returns the file, line, and rule, and sends no `diagnostics` transmission; a repaired second attempt passes and the run finalizes as attempt 2; three blocks end as exhausted; the count survives a rebuilt budget; an unavailable checker settles `errored`; cancelling during the check settles `aborted`.
   - Privacy: a sentinel path literal in the blocked code appears in no tool result, event, or log line. The log has rule names and counts only.
   - `attempt.test.ts`, `conversation-event.test.ts`: the new status validates; older events without `safeguardRules` still validate.
   - `migration-safeguards.test.ts`: apply all earlier migrations, insert attempts, checks, and findings, migrate, and find every row, id, index, and foreign key intact; the new values insert and an unknown one is refused; a second migrate is a no-op.
   - `generation-components.test.tsx`: a blocked attempt renders its sentence and does not request diagnostics.
-- [ ] **Documentation Update**: Invoke **Document** update mode for code generation and repair.
+- [x] **Documentation Update**: Invoke **Document** update mode for code generation and repair.
 - **Verify**: in the generation harness, an agent whose first test file imports `subprocess` and whose second imports `main` ends in `verifying`. The raw runner records exactly one request.
 - **Depends on**: TASK-002
 
 ### TASK-004: Add the check to verification and explain a block
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Add `safeguard` to `CHECK_KEYS` after `integrity`, to `BLOCKING_CHECK_KEYS`, and to `CHECK_NOUNS` ("blocked action"). `isBlockingFinding` already returns true for it.
   - `checks/safeguard-check.ts` calls `SafeguardChecker.check` on the version's stored files, after integrity has proved they match the digest, and maps findings through `resolveFinding` and `capFindings`. Messages come from `describeSafeguardFinding`.
   - In `runVerificationPass`, run it second. When it fails or errors, stop the pass: every later check is `skipped` with "Not run: the code was stopped by the safeguard check." An unavailable checker is `errored`, which blocks.
   - In `VerificationService.applyVerdict`, when this check is `failed`, settle the execution with `SAFEGUARD_BLOCKED`. Other blocks keep `VERIFICATION_BLOCKED`.
   - `describeRunFailure`: handle `SAFEGUARD_BLOCKED` before the script-run and check branches. Headline "Auto-Mate stopped this code before it ran.", the stored message as detail, then **See what the checks found** when the recorded checks are blocked, and **Try again**.
   - `verification-report.tsx`: label it "The code stays within what Auto-Mate allows". Passes recorded before this feature still show their seven checks.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - `gate-policy.test.ts`, `verification-contracts.test.ts`, `verification-repositories.test.ts`: eight keys in order; the safeguard key blocks when failed, errored, or missing.
   - `verification-service.test.ts`: clean code passes all eight; a finding settles `failed` with `SAFEGUARD_BLOCKED`, stores rule, file, and line, and starts no ruff, bandit, or pytest; an unavailable checker blocks as `errored`; cancelling during the check settles `aborted`; tampered code still stops at integrity and never reaches this check.
   - `run-failure.test.ts`: the new outcome with and without blocked checks; no rule name, file path, or code in the headline or detail.
   - `verification-components.test.tsx`: the new row, and an older seven-check report.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the verification and execution gate: eight checks, the rule table, and the new error code.
+- [x] **Documentation Update**: Invoke **Document** update mode for the verification and execution gate: eight checks, the rule table, and the new error code.
 - **Verify**: a finalized version that contains `import ctypes` never reaches **Run it**. The report shows one blocked action with its line, and six checks marked not run.
 - **Depends on**: TASK-003
 
 ### TASK-005: Cover saved tasks and already-approved runs
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - `ScriptRunService.spawn` must stop collapsing every failure into "uv or Python is not available". For `SafeguardBlockedError` and `CheckerUnavailableError`, settle the run row `errored` and the execution `failed` with that error's own code and message. No output is registered. When a run row carries `CHECKER_UNAVAILABLE`, `describeRunFailure` shows that stored message instead of the generic script-run outcome.
   - This covers a run approved, or waiting for approval, before the update: its old seven-check pass stands as history, but the wrapper still refuses to start it.
   - Add `SAVED_CODE_SAFEGUARD_BLOCKED` to `reuse/wording.ts`: "This saved task does something Auto-Mate now blocks, so it was not run. Your file is not the problem. You can ask the AI to repair the task." Use it instead of `SAVED_CODE_CHECKS_FAILED` when the safeguard check blocked. The existing **Repair with AI** link already appears for a finished saved-task run.
   - Nothing is needed in `ReuseRunService`: both `start` and `replay` go through verification and the wrapper. Do not scan revisions at startup and do not change or delete them.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - `script-run-service.test.ts`: blocked code settles with `SAFEGUARD_BLOCKED` and zero inner runs; an unavailable checker says so; an ordinary missing runtime keeps today's message.
   - `reuse-run-service.test.ts`: a clean revision runs with the same digest and opens no provider session; a blocked revision fails with the new sentence on both `run` and `replay`, and the revision's rows are unchanged; tests failing on new data keep today's wording.
   - `safeguards-e2e.test.ts`: with a seven-check pass inserted for a waiting run, approving it starts no script.
-- [ ] **Documentation Update**: Invoke **Document** update mode for save and rerun.
+- [x] **Documentation Update**: Invoke **Document** update mode for save and rerun.
 - **Verify**: rerun a saved task whose test starts `main.py` through `subprocess`. The run page names the saved task as the cause, not the file, and **Repair with AI** opens.
 - **Depends on**: TASK-004
 
 ### TASK-006: Tell the agent the rules up front
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Add `SAFEGUARD_CONTRACT_RULE` to `code-contract.ts` as a numbered rule, built from the same per-rule instructions the blocked result uses. It says Auto-Mate reads the script and tests before running either and will not run code that breaks a rule.
   - Extend rule 4: put the work in a `main()` function behind `if __name__ == "__main__":`, and have tests import it and call it. Never start the script as a separate program. For a missing-file case, use a name inside `tmp_path`.
   - No new prompt source: this stays `application_text` inside `assemblePromptContext`.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - `code-contract.test.ts`: every rule's instruction is present; the `main()` guidance is present; the text has no absolute path; output is unchanged for the same input.
   - `code-generation-run-strategy.test.ts`: update the snapshot and confirm a retry and a saved-task repair both receive the rule.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the generation rules in the code generation page.
+- [x] **Documentation Update**: Invoke **Document** update mode for the generation rules in the code generation page.
 - **Verify**: with a real provider, run five ordinary tasks (totals, filtering, an Excel report, a chart, a two-file join). Record how many attempts were blocked and by which rule. Any block on a pattern the contract did not mention is fixed in the contract or the rule table before this task closes.
 - **Depends on**: TASK-003
 
 ### TASK-007: Say it plainly in the app
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Core constants, the only source of the wording:
     - `UNRESTRICTED_RUN_NOTICE`: "Auto-Mate writes small programs and runs them on your computer with the same access you have. It checks each one first and stops the ones that try something risky, but it can't contain them. A program that gets past the check could still read, change, or send your other files."
     - `UNRESTRICTED_RUN_REMINDER`: "This runs on your computer with the same access you have. Auto-Mate checks it first, but can't contain it."
@@ -265,28 +265,28 @@ Time-boxed to one day for the rule work. It comes first because blocking ordinar
   - Replace the third sentence of `RUN_INTENT_CAVEATS` with the reminder. The first two stay. A waiting approval opened before the update then no longer matches its digest, and the existing reload handling applies.
   - `UnrestrictedRunNotice` shows the notice and the rules. On **New task** it appears directly under the page title, above the composer (UX-042), until the person selects **Got it**, remembered in this browser with the same storage pattern as `use-technical-details.ts`. On **Settings** it is always available, in the fold **What runs on your computer** (UX-042). The reminder at approval is never folded (UX-035). It uses `ds` tokens and a real heading and list.
   - It does not disable the composer. It names no provider and offers no key field; that is FEAT-116.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - `safeguard.test.ts`: the reminder and notice each say the code can't be contained and do not say "fully", "safe", "secure", "sandbox", or "isolated"; there are four pilot rules.
   - `unrestricted-run-notice.test.tsx`, with `reactStrictMode: true`: first visit shows it; **Got it** hides it and a new mount stays hidden; Settings still has it, inside its fold; storage that throws leaves the page working; keyboard use works.
   - `verification-contracts.test.ts`: change the assertion that expects "without an isolation boundary" to expect the reminder; the "not a security boundary" sentence stays.
   - `verification-components.test.tsx`, `approval-service.test.ts`: the three caveats render word for word; a digest made with the old sentence is refused as out of date.
   - **E2E** (journey "Attach a file → review what is sent → approve → accept the result → download it", shared with FEAT-117): whichever feature is implemented second adds or extends the Playwright test, with scripted AI answers, and asserts that the reminder is visible before **Run it**. Playwright is not in the repository yet, so the feature that lands first checks the journey by hand.
-- [ ] **Documentation Update**: Invoke **Document** update mode for New task, Settings, and the approval gate.
+- [x] **Documentation Update**: Invoke **Document** update mode for New task, Settings, and the approval gate.
 - **Verify**: in a fresh browser profile, open **New task**, read the notice, select **Got it**, attach a file, approve what is sent, see the reminder above **Run it**, accept the result, and download it. Repeat at phone width: nothing is cut off.
 - **Depends on**: TASK-004
 
 ### TASK-008: Make the docs state the pilot position, and keep them there
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Replace "do not use for a pilot" and "restricted execution is required before a pilot" wording in `README.md`, `docs/quickstart.md`, `docs/usage.md`, `docs/runtime-limits.md`, `docs/features/verification-execution-gate.md` (two places), `code-generation-repair.md`, `disclosure-review-clarification.md`, `python-runtime-execution.md`, and `packages/server/README.md`. Leave the "pre-pilot" access token lines in `docs/architecture.md` and `docs/features/execution-history.md` to FEAT-115, which owns them.
   - The new position, in each document's own words: a small invited pilot may use this version under the pilot rules (P02); generated code still runs with no isolation boundary; the safeguard check lowers accidents and can be got around; the restricted runner is planned later and is required before opening the app beyond the invited group.
   - Put the pilot rules, the rule table, and the known gaps in the verification page, and link to them from the README and quickstart.
   - Extend `scripts/check-doc-error-codes.mjs` to reject the old wording, for example "required before a target-user pilot" or "do not use this preview for a target-user pilot".
   - Add the change to `CHANGELOG.md`. In `TODO.md`, note on the "Outbound network access is not enforced anywhere" item that a source check now exists and enforcement still waits for FEAT-123. Do not close it.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - `check-doc-error-codes.test.mjs`: old wording fails; the new wording passes; an affirmative isolation claim still fails.
   - `verification/docs-examples.test.ts`: the page contains all eight check keys, every rule name, the notice, the reminder, and all four pilot rules word for word; it still never calls a hygiene measure a boundary.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the README, quickstart, usage guide, runtime limits, architecture, and the affected feature pages.
+- [x] **Documentation Update**: Invoke **Document** update mode for the README, quickstart, usage guide, runtime limits, architecture, and the affected feature pages.
 - **Verify**: `pnpm lint` passes, and `grep -rniE "pilot" README.md docs packages/*/README.md` shows no sentence that forbids the invited pilot and none that claims isolation.
 - **Depends on**: TASK-005, TASK-006, TASK-007
 
@@ -305,13 +305,24 @@ Time-boxed to one day for the rule work. It comes first because blocking ordinar
 
 ## 8. State Tracking
 
-- [ ] TASK-001: Prove the checker on real Python code
-- [ ] TASK-002: Put one gate in front of every run of generated code
-- [ ] TASK-003: Block the agent's tests before they run, and let it repair
-- [ ] TASK-004: Add the check to verification and explain a block
-- [ ] TASK-005: Cover saved tasks and already-approved runs
-- [ ] TASK-006: Tell the agent the rules up front
-- [ ] TASK-007: Say it plainly in the app
-- [ ] TASK-008: Make the docs state the pilot position, and keep them there
+- [x] TASK-001: Prove the checker on real Python code
+- [x] TASK-002: Put one gate in front of every run of generated code
+- [x] TASK-003: Block the agent's tests before they run, and let it repair
+- [x] TASK-004: Add the check to verification and explain a block
+- [x] TASK-005: Cover saved tasks and already-approved runs
+- [x] TASK-006: Tell the agent the rules up front
+- [x] TASK-007: Say it plainly in the app
+- [x] TASK-008: Make the docs state the pilot position, and keep them there
 
 Legend: [ ] Not started | [/] In progress | [x] Completed
+
+### Implementation Notes (2026-12-30)
+
+- **TASK-006, Verify waived by the user (2026-12-30)**: the five real-provider tasks were not run, so how often the check blocks harmless code is unmeasured. Code, tests, and docs are done.
+- **TASK-007, Verify partly run, the rest waived by the user (2026-12-30)**: checked in Chrome on seeded data, in dark theme at 320 and 1280 px and light at 390 and 1280 px: the notice, **Got it** and reload, the Settings section, the reminder above **Run it** (dark only), and the blocked report (dark only). Not checked: attaching a file through to accepting and downloading a result, which needs a provider.
+- **One-off over the developer's own generated code (read only)**: 9 code folders, 17 files; 2 folders blocked, both by `other_program`.
+- **Speed**: 755 library files took 28.6 s in total, the slowest 0.75 s; a file of about 297 KB took 1.1 s.
+- **Known behavior**: a lone `"/"` is allowed as ordinary text but blocked when passed to a call that takes a path. `importlib.util.spec_from_file_location` is blocked in tests, as specified.
+- **Design tokens**: `--warning` and `--outline` were added to `theme.css` for the notice.
+- **Platforms**: the live suite passed on Windows (23 passed, 1 skipped). macOS and Linux are left to the CI workflow.
+- **Test suite**: 2246 passed, 26 skipped, no failed test, but two workers crashed (exit 3221226505), so `generation-route.test.ts` and `history-route.test.ts` did not count in that run. Alone they pass, 21 of 21, three times. One worker crashed the same way before this feature. Cause not investigated.

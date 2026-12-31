@@ -74,6 +74,22 @@ describe('ProcessRunner', () => {
     expect(result.stdout.endsWith('1 failed, 2 passed in 0.10s\n')).toBe(true);
   });
 
+  it('delivers standard input and closes it, and leaves it open and untouched when none was given', async () => {
+    const fake = fakeSpawn((_command, args) => ({ exitCode: 0, until: args[0] === 'read' ? new Promise((resolve) => setImmediate(resolve)) : Promise.resolve() }));
+    const runner = new ProcessRunner({ spawn: fake.spawn });
+    await runner.run({ command: 'uv', args: ['read'], timeoutMs: 1000, stdin: '{"files":["é"]}' });
+    await runner.run({ command: 'uv', args: ['plain'], timeoutMs: 1000 });
+    expect(fake.calls.map((call) => call.input())).toEqual(['{"files":["é"]}', null]);
+  });
+
+  it('settles normally when the child exits without reading its input', async () => {
+    const warn = vi.fn();
+    const fake = fakeSpawn(() => ({ breakInput: true, exitCode: 2 }));
+    const result = await new ProcessRunner({ spawn: fake.spawn, logger: { warn } }).run({ command: 'uv', args: [], timeoutMs: 1000, stdin: 'secret' });
+    expect(result).toMatchObject({ exitCode: 2, spawnError: null, timedOut: false });
+    expect(warn).toHaveBeenCalledWith({ code: 'EPIPE' }, 'process input was not fully read');
+  });
+
   it('logs a failed tree kill instead of throwing or swallowing it', async () => {
     const fake = fakeSpawn(() => ({ hang: true }));
     const warn = vi.fn();

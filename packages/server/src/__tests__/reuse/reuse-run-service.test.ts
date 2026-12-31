@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { ExecutionLimitReachedError, SAVED_CODE_CHECKS_FAILED, SAVED_CODE_TESTS_FAILED, describeRunState } from '@automate/core';
+import { ExecutionLimitReachedError, SAVED_CODE_CHECKS_FAILED, SAVED_CODE_SAFEGUARD_BLOCKED, SAVED_CODE_TESTS_FAILED, describeRunState } from '@automate/core';
 import { ReuseRunService } from '../../reuse/index';
 import type { FakePythonRunner } from '../../execution/testing/fake-python-runner';
 import type { VerificationHarness } from '../support/verification-harness';
@@ -132,6 +132,30 @@ describe('CompatibilityService: the runtime', () => {
     h.store.connection.client.prepare("update upload set profile_status = 'profiling' where id = ?").run(upload.id);
     const report = s.compatibility.checkStaged(template.template.id, { uploadIds: [upload.id], timeZone: 'UTC' }).report;
     expect(report).toMatchObject({ status: 'incompatible', findings: expect.arrayContaining([expect.objectContaining({ code: 'file_not_analyzed', severity: 'blocking' })]) });
+  });
+});
+
+describe('ReuseRunService and code Auto-Mate now blocks', () => {
+  it('blames the saved task and not the file, on a run and on a replay, and leaves the revision alone', async () => {
+    const rule = { active: false };
+    const { h, s, template } = await saved({ safeguard: (files) => (rule.active ? { findings: [{ path: files[0]!.path, line: 1, column: 1, rule: 'other_program', name: 'subprocess' }] } : {}) });
+    const revision = () => ['template_revision', 'template_revision_file'].map((table) => h.store.connection.client.prepare(`SELECT * FROM ${table}`).all());
+    const stored = revision();
+    const upload = await stageSimilar(h, 'next.csv', reorderedCsv());
+    const good = await runSavedToCompletion(h, s, template.template.id, upload.id);
+    rule.active = true;
+    const sessions = h.provider.sessions.length;
+    const pythonRuns = (h.runner as FakePythonRunner).requests.length;
+    const replay = s.runs.replay(good.execution.id);
+    await h.settledPhases(replay.id);
+    const second = await stageSimilar(h, 'after.csv', reorderedCsv());
+    const checked = s.compatibility.checkStaged(template.template.id, { uploadIds: [second.id], timeZone: 'UTC' });
+    const run = s.runs.start(template.template.id, { uploadIds: [second.id], compatibilityDigest: checked.digest, asOf: checked.asOf, timeZone: 'UTC' });
+    await h.settledPhases(run.execution.id);
+    for (const id of [replay.id, run.execution.id]) expect(h.repos.executions.getById(id)).toMatchObject({ status: 'failed', errorCode: 'SAFEGUARD_BLOCKED', errorMessage: SAVED_CODE_SAFEGUARD_BLOCKED });
+    expect((h.runner as FakePythonRunner).requests).toHaveLength(pythonRuns);
+    expect(h.provider.sessions).toHaveLength(sessions);
+    expect(revision()).toEqual(stored);
   });
 });
 

@@ -100,6 +100,26 @@ describe('TestRunResult', () => {
   });
 });
 
+describe('a blocked attempt', () => {
+  const blocked: TestRun = { ...failedRun, outcome: 'blocked', testsTotal: null, testsPassed: null, testsFailed: null, droppedLineCount: null, manifestPresent: null, safeguardRules: ['network_access', 'other_program', 'outside_path'] };
+
+  it('says what was stopped in plain words and asks for no failure details or test data', () => {
+    const loadAttempts = vi.fn();
+    const loadFixtures = vi.fn();
+    const { container } = render(<TestRunEvent event={blocked} executionId={2} loadAttempts={loadAttempts} loadFixtures={loadFixtures} />, { reactStrictMode: true });
+    expect(screen.getByText('Attempt 1: not run, because the code tried to do something Auto-Mate blocks.')).toBeTruthy();
+    expect(screen.getByText("It tried to use the network, start another program, and use a place outside this run's own folders.")).toBeTruthy();
+    expect(screen.getByText('2 of 3 attempts left.')).toBeTruthy();
+    expect(container.textContent).not.toMatch(/_access|_program|real file/);
+    expect(loadAttempts).not.toHaveBeenCalled();
+    expect(loadFixtures).not.toHaveBeenCalled();
+  });
+
+  it('moves progress on to the rewrite', () => {
+    expect(generationPhase([sealed, blocked])).toEqual({ attempt: 2, phase: 'rewriting the script to do what Auto-Mate allows' });
+  });
+});
+
 describe('FixtureNote', () => {
   it('states the synthetic row count, the approved sample rows, and that the real file was not read', () => {
     render(<FixtureNote fixtures={[fixture]} />);

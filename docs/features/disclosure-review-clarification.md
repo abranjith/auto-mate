@@ -134,7 +134,7 @@ Each original agent question can have one follow-up, and that follow-up can have
 
 ## Limitations
 
-- This milestone runs generated code without an enforced isolation boundary. The disclosure gate limits and records data sent through the provider prompt; it does not prevent generated code from reaching other files or resources available to the host process. A restricted runner is required before the target-user pilot.
+- This milestone runs generated code without an enforced isolation boundary. The disclosure gate limits and records data sent through the provider prompt; it does not prevent generated code from reaching other files or resources available to the host process. This version is for a small invited pilot that follows [the pilot rules](verification-execution-gate.md#who-may-use-this-version); a restricted runner is required before the app opens to anyone else.
 - Consent protects against accidental drift such as a stale browser tab, changed payload, or changed model. It is not protection against a person who can edit the local database.
 - The current product has no consent-revocation screen. The server and persistence layer understand revoked consent, but revocation is not exposed in this UI.
 - Clarification answers carry forward within the same task's retries. A separate new task does not inherit answered agent questions or pre-flight choices from an earlier task.

@@ -200,4 +200,9 @@ export const ds = {
   ruleList: 'm-0 flex list-disc flex-col gap-2 pl-5 text-sm',
   revisionItem: 'rounded-lg border border-[var(--border)] p-3 text-sm',
   keepsNote: 'border-l-2 border-[var(--accent)] pl-3 text-sm leading-relaxed',
+  // The first-use notice and its fold in Settings (FEAT-118).
+  subheading: 'text-base font-semibold',
+  firstUseNotice: 'mb-4 flex flex-col gap-3 border-l-[3px] border-[var(--warning)] pl-4 leading-relaxed',
+  btnNotice: 'min-h-11 self-start rounded-lg border border-[var(--outline)] px-4 py-2 text-[var(--text)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]',
+  foldBody: 'mt-4 flex flex-col gap-3 leading-relaxed',
 } as const;

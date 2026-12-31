@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { AutoMateError, type AgentConfig, type ConnectionTestResponse, type ProviderCatalogResponse } from '@automate/core';
+import { AutoMateError, PILOT_RULES, UNRESTRICTED_RUN_NOTICE, type AgentConfig, type ConnectionTestResponse, type ProviderCatalogResponse } from '@automate/core';
 import { messageFor, useAgentConfig, useProviderCatalog, useTestConnection, useUpdateAgentConfig } from '../../api/agent-queries';
 import { Route } from '../../routes/settings';
 
@@ -64,6 +64,15 @@ describe('settings page', () => {
     expect(screen.getByLabelText('Provider')).toHaveProperty('value', 'anthropic');
     expect(screen.getByLabelText('Model')).toHaveProperty('value', 'claude-sonnet-5');
     expect(screen.getByLabelText('Reasoning effort')).toHaveProperty('value', 'high');
+  });
+
+  it('keeps what runs on this computer in its fold, even after the first-use notice was dismissed', () => {
+    localStorage.setItem('automate.unrestrictedRunNoticeSeen', '1');
+    renderSettings();
+    const fold = screen.getByText('What runs on your computer').closest('details');
+    expect(fold?.open).toBe(false);
+    for (const text of [UNRESTRICTED_RUN_NOTICE, ...PILOT_RULES]) expect(fold?.contains(screen.getByText(text)), text).toBe(true);
+    localStorage.clear();
   });
 
   it('filters the model list to the selected provider', async () => {

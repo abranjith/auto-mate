@@ -48,6 +48,7 @@ export function describeAttempt(attempt: AttemptSummaryInput): string {
     case 'errored': return `${label}: the tests could not start, for example because of an import or syntax error.`;
     case 'timed_out': return `${label}: the tests ran past their time limit and were stopped.`;
     case 'aborted': return `${label}: stopped before the tests finished.`;
+    case 'blocked': return `${label}: not run, because the code tried to do something Auto-Mate blocks.`;
     case 'running': return `${label}: running.`;
     case 'refused': return `${label} was not run because ${REFUSALS[attempt.refusalReason ?? 'attempt_limit']}.`;
   }

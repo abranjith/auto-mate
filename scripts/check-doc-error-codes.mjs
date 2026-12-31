@@ -22,6 +22,12 @@ const KEY_ENTRY_CLAIMS = [
   /enter (?:your |the )?api key (?:in|into|on) the (?:page|form|ui|interface|settings)/i,
 ];
 
+/** Wording from before the invited pilot was allowed under FEAT-118's rules (P02). */
+const RETIRED_PILOT_WORDING = [
+  /(?:required|needed) before (?:a|any|the) (?:target-user |user )?pilot/i,
+  /do not use (?:this|the) (?:preview|version|build|app) for (?:a|any|the) (?:target-user |user )?pilot/i,
+];
+
 /** Collect every Markdown file that documents behavior. */
 function collectMarkdown(root, collected = []) {
   for (const entry of readdirSync(root, { withFileTypes: true })) {
@@ -43,7 +49,7 @@ function definedCodes(root) {
  * Check the documentation set against the code.
  *
  * @param root Repository root.
- * @returns Violations: error codes documented but not defined, isolation claims this milestone cannot make, and instructions to type a key into the interface.
+ * @returns Violations: error codes documented but not defined, isolation claims this milestone cannot make, wording that forbids the invited pilot, and instructions to type a key into the interface.
  */
 export function checkDocErrorCodes(root) {
   const codes = definedCodes(root);
@@ -60,6 +66,10 @@ export function checkDocErrorCodes(root) {
         violations.push(`${where}: "${sentence.trim().slice(0, 90)}…" uses isolation wording without denying the guarantee (D03)`);
       }
     }
+    const flowing = markdown.replace(/\s+/g, ' ');
+    for (const pattern of RETIRED_PILOT_WORDING) {
+      if (pattern.test(flowing)) violations.push(`${where}: forbids the invited pilot, which may run under the pilot rules (P02)`);
+    }
     for (const pattern of KEY_ENTRY_CLAIMS) {
       if (pattern.test(markdown)) violations.push(`${where}: instructs a reader to type an API key into the interface`);
     }
@@ -70,5 +80,5 @@ export function checkDocErrorCodes(root) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const violations = checkDocErrorCodes(process.cwd());
   if (violations.length) { console.error(violations.join('\n')); process.exitCode = 1; }
-  else console.log('Documented error codes exist, and no doc claims isolation or key entry.');
+  else console.log('Documented error codes exist, and no doc claims isolation, forbids the invited pilot, or asks for a key.');
 }

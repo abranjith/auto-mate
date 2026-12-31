@@ -421,7 +421,7 @@ One `run_tests` call. The attempt limit is a count over this table.
 | `code_version_id` | INTEGER | FK → code_version.id | — | Version tested; NULL when refused first |
 | `attempt` | INTEGER | NOT NULL | — | Attempt number |
 | `call_id` | TEXT | — | — | Tool call |
-| `status` | TEXT | NOT NULL | `'running'` | Outcome. FEAT-118 adds `blocked`: the safeguard stopped it before any generated code ran |
+| `status` | TEXT | NOT NULL | `'running'` | Outcome. `blocked` means the safeguard stopped it before any generated code ran |
 | `refusal_reason` | TEXT | — | — | Set only when `refused` |
 | `tests_total` | INTEGER | — | — | Tests found |
 | `tests_passed` | INTEGER | — | — | Tests passed |
@@ -503,7 +503,7 @@ One check in a pass. Every check has a row, even when skipped.
 |---|---|---|---|---|
 | `id` | INTEGER | PK AUTOINCREMENT | — | Primary key |
 | `verification_run_id` | INTEGER | NOT NULL, FK → verification_run.id | — | Pass it belongs to |
-| `check_key` | TEXT | NOT NULL | — | Which check. FEAT-118 adds `safeguard` |
+| `check_key` | TEXT | NOT NULL | — | Which check, including `safeguard` |
 | `status` | TEXT | NOT NULL | — | Outcome |
 | `is_blocking` | INTEGER | NOT NULL | — | Policy at the time, kept so later policy changes do not rewrite history |
 | `summary` | TEXT | NOT NULL | — | Plain summary |
@@ -1052,7 +1052,7 @@ The application is not public, so **existing data does not have to be preserved*
 
 | Feature | Change | Migration |
 |---|---|---|
-| FEAT-118 | `blocked` and `safeguard` | Rebuilds `generation_attempt` and `verification_check` |
+| FEAT-118 (built) | `blocked` and `safeguard` | `20261231023051_safeguards` rebuilds `generation_attempt` and `verification_check` |
 | FEAT-117 | `result_evidence`; `assumptions` on two tables | Adds only, plus trigger `template_revision_assumptions_immutable` |
 | FEAT-119 | `manual_minutes` | Adds only |
 | FEAT-120 | `favorite` | Adds only |

@@ -55,7 +55,7 @@ These are starting targets to confirm, not results:
 | FEAT-115 | **Install and open like a normal app** — a packaged download with everything it needs, one shortcut to start, and local access protection | `features/FEAT-115-install_and_open/spec.md` | [ ] Not started |
 | FEAT-116 | **Guided first run** — connect an AI provider in the app, then complete a sample task                                                     | `features/FEAT-116-guided_first_run/spec.md` | [ ] Not started |
 | FEAT-117 | **Results a person can judge** — a plain approval screen and evidence of what changed in the data                                         | `features/FEAT-117-results_a_person_can_judge/spec.md` | [ ] Not started |
-| FEAT-118 | **Safeguards for unrestricted runs** — block risky code, tell people the truth about the risk, and set pilot rules                        | `features/FEAT-118-safeguards_for_unrestricted_runs/spec.md` | [ ] Not started |
+| FEAT-118 | **Safeguards for unrestricted runs** — block risky code, tell people the truth about the risk, and set pilot rules                        | `features/FEAT-118-safeguards_for_unrestricted_runs/spec.md` | [x] Complete |
 | FEAT-119 | **Home page** — what needs attention, recent results, saved tasks, and real usage numbers                                                 | `features/FEAT-119-home_page/spec.md` | [ ] Not started |
 | FEAT-120 | **Results library** — browse and search outputs across all tasks                                                                          | `features/FEAT-120-results_library/spec.md` | [ ] Not started |
 | FEAT-121 | **Easier saved tasks** — rename, restore an earlier version, and change settings without AI                                               | `features/FEAT-121-easier_saved_tasks/spec.md` | [ ] Not started |
@@ -317,7 +317,7 @@ No overrides — see memory. Memory's rule on plain, everyday English for questi
 - **Updates:** start a new version on data created by the previous one, including after a failed migration.
 - **Frames:** in a real browser, a hostile report and a hostile mini app try to reach the network, navigate away, read the main app's data, and read another app's data. Every attempt must fail.
 - **Mini apps:** saved data survives reload, restart, and a new version; oversized and malformed messages are refused.
-- **Existing saved tasks:** revisions saved before this plan still run.
+- **Existing saved tasks:** revisions saved before this plan still run, unless their code breaks a FEAT-118 safeguard rule. Those are blocked and offered **Repair with AI** (user, 2026-12-30).
 - **Small screens:** check the main journey at phone width.
 
 ### Key Journeys (web UI only)

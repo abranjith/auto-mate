@@ -28,6 +28,7 @@ import { RuntimeEnvironmentRepository } from './db/repositories/runtime-environm
 import { TemplateRepository } from './db/repositories/template-repository';
 import { ExecutionReuseRepository } from './db/repositories/execution-reuse-repository';
 import { SaveService, CompatibilityService, ReuseRunService, RepairService } from './reuse/index';
+import { SafeguardChecker, SafeguardedPythonRunner } from './safeguard/index';
 import { createVerificationStack } from './verification/index';
 import {
   ProfileService,
@@ -105,7 +106,9 @@ async function start(): Promise<void> {
     environments.failInterrupted();
     const processes = new ProcessRunner({ maxCaptureBytes: Math.max(MAX_CAPTURE_BYTES, verificationConfig.maxRunOutputBytes * 2), logger });
     const provisioner = new RuntimeProvisioner({ scriptEnvDir: paths.envDir, verifyEnvDir: paths.verifyEnvDir, environments, processes, prepareTimeoutMs: runtimeConfig.prepareTimeoutMs, pythonInstallTimeoutMs: runtimeConfig.pythonInstallTimeoutMs });
-    const runner = new UvPythonRunner({ envDir: paths.envDir, provisioner, processes, memoryLimitBytes: runtimeConfig.memoryLimitBytes, maxOutputFileBytes: runtimeConfig.maxOutputFileBytes, maxOutputTotalBytes: runtimeConfig.maxOutputTotalBytes, maxOutputFiles: runtimeConfig.maxOutputFiles, outputWatchIntervalMs: runtimeConfig.outputWatchIntervalMs });
+    // FEAT-118: generated code is read before it starts. Only this wrapper reaches the stacks below.
+    const safeguard = new SafeguardChecker({ envDir: paths.envDir, processes });
+    const runner = new SafeguardedPythonRunner(new UvPythonRunner({ envDir: paths.envDir, provisioner, processes, memoryLimitBytes: runtimeConfig.memoryLimitBytes, maxOutputFileBytes: runtimeConfig.maxOutputFileBytes, maxOutputTotalBytes: runtimeConfig.maxOutputTotalBytes, maxOutputFiles: runtimeConfig.maxOutputFiles, outputWatchIntervalMs: runtimeConfig.outputWatchIntervalMs }), safeguard, logger);
     const probed: { pythonVersion: string | null } = { pythonVersion: null };
     const generation = createGenerationStack({
       connection, paths, logger, config: generationConfig, runner, disclosure, inner, preflight, tasks, executions,
@@ -117,7 +120,7 @@ async function start(): Promise<void> {
     });
     // FEAT-107: verification, the approval gate, the real run, and the review. No provider session is opened here.
     const verification = createVerificationStack({
-      connection, paths, logger, config: verificationConfig, generationConfig, runner, provisioner, executions,
+      connection, paths, logger, config: verificationConfig, generationConfig, runner, safeguard, provisioner, executions,
       versions: generation.versions, uploads: uploadRows, profiles: uploadProfiles,
       workspace: generation.workspace, fixtureService: generation.fixtureService, generation: generation.service,
       registry: () => registryRef.current!,

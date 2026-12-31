@@ -10,6 +10,7 @@ import { AutoMateError } from '../../errors/automate-error';
 import { ERROR_CODES } from '../../errors/error-codes';
 import * as errors from '../../errors/verification-errors';
 import { ApprovalRequestSchema, ApprovalResponseSchema, ReviewRequestSchema, ReviewResponseSchema, RunIntentResponseSchema, ScriptRunSchema, VerificationReportSchema } from '../../contracts/verification-api';
+import { UNRESTRICTED_RUN_REMINDER } from '../../verification/safeguard';
 import { seededRandom } from '../../ingestion/seeded-random';
 import * as barrel from '../../index';
 
@@ -121,8 +122,8 @@ describe('run intent digest', () => {
     expect(buildIntentDigest(intent)).toBe(buildIntentDigest(structuredClone(intent)));
     expect(buildIntentDigest({ ...intent, advisoryCount: 1 })).not.toBe(buildIntentDigest(intent));
   });
-  it('states the no-isolation caveat and never calls the copy a boundary', () => {
-    expect(RUN_INTENT_CAVEATS.join(' ')).toMatch(/without an isolation boundary/);
+  it('ends with the reminder that the code is not contained and never calls the copy a boundary', () => {
+    expect(RUN_INTENT_CAVEATS[2]).toBe(UNRESTRICTED_RUN_REMINDER);
     expect(RUN_INTENT_CAVEATS.join(' ')).toMatch(/not a security boundary/);
   });
 });
@@ -174,6 +175,6 @@ describe('verification wire contracts', () => {
   });
   it('exports the surface from the package barrel', () => {
     expect(typeof barrel.decideGate).toBe('function');
-    expect(barrel.CHECK_KEYS).toHaveLength(7);
+    expect(barrel.CHECK_KEYS).toHaveLength(8);
   });
 });

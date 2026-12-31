@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Writable } from 'node:stream';
 import pino from 'pino';
-import { PythonRuntimeUnavailableError, RuntimePrepareFailedError, describeLimitBreach } from '@automate/core';
+import { CheckerUnavailableError, PythonRuntimeUnavailableError, RuntimePrepareFailedError, describeLimitBreach } from '@automate/core';
 import type { FakePythonRun } from '../../execution/testing/fake-python-runner';
 import { ScriptRunService } from '../../execution/script-run-service';
 import { sha256File } from '../../execution/input-stager';
@@ -72,6 +72,19 @@ describe('ScriptRunService', () => {
     const row = await approveAndRun(h);
     expect(row?.status).toBe(status);
     expect(h.repos.executions.getById(h.execution.id)).toMatchObject({ status: 'failed', errorCode: code, errorMessage: message });
+  });
+
+  it.each([
+    ['blocked code', { findings: [{ path: 'main.py', line: 1, column: 1, rule: 'network_access' as const, name: 'socket' }] }, 'SAFEGUARD_BLOCKED', 'The code tries to do something Auto-Mate blocks, so it was not started.'],
+    ['code that could not be checked', { error: new CheckerUnavailableError('safeguard', '', 'The check did not finish.') }, 'CHECKER_UNAVAILABLE', 'The check did not finish.'],
+  ])('never starts %s, says why, and registers no output', async (_name, answer, errorCode, errorMessage) => {
+    // Checks before this one: generation's tests, the recorded check, and verification's tests.
+    const h = await atGate(producing(['totals.csv']), { safeguard: [{}, {}, {}, answer] });
+    const before = requests(h).length;
+    expect(await approveAndRun(h)).toMatchObject({ status: 'errored', exitCode: null, producedOutputCount: null });
+    expect(h.repos.executions.getById(h.execution.id)).toMatchObject({ status: 'failed', errorCode, errorMessage });
+    expect(requests(h)).toHaveLength(before);
+    expect(count(h, 'artifact')).toBe(0);
   });
 
   it('stores the exit code of a failing run', async () => {

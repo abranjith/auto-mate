@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { CHECK_KEYS, computeRuntimeFingerprint, type ConversationEvent } from '@automate/core';
+import { CHECK_KEYS, CheckerUnavailableError, computeRuntimeFingerprint, type ConversationEvent } from '@automate/core';
+import type { FakeSafeguard, FakeSafeguardAnswer } from '../../safeguard/testing/fake-safeguard';
 import { createVerificationHarness, type VerificationHarness, type VerificationHarnessOptions } from '../support/verification-harness';
 
 const FIXTURES = path.join(import.meta.dirname, '..', 'fixtures', 'verification');
@@ -18,14 +19,14 @@ const count = (h: VerificationHarness, table: string) => (h.store.connection.cli
 const banditHigh = () => JSON.stringify({ errors: [], results: [{ test_id: 'B602', issue_severity: 'HIGH', issue_confidence: 'HIGH', filename: 'main.py', line_number: 7, col_offset: 4, issue_text: 'subprocess call with shell=True identified, security issue.' }] });
 
 describe('VerificationService', () => {
-  it('verifies a clean version with seven checks and parks the execution at the approval gate', async () => {
+  it('verifies a clean version with eight checks and parks the execution at the approval gate', async () => {
     const h = await harness();
     const row = await h.runToGate();
     expect(row.status).toBe('awaiting_approval');
     const run = h.repos.verifications.getWithChecks(h.repos.verifications.getLatest(h.execution.id)!.id)!;
     expect(run.status).toBe('passed');
     expect(run.checks.map(({ checkKey }) => checkKey)).toEqual([...CHECK_KEYS]);
-    expect(run.checks.map(({ status }) => status)).toEqual(['passed', 'passed', 'passed', 'passed', 'passed', 'passed', 'passed']);
+    expect(run.checks.map(({ status }) => status)).toEqual(CHECK_KEYS.map(() => 'passed'));
     const states = events(h, 'state_changed').map((event) => `${(event as { from: string }).from}>${(event as { to: string }).to}`);
     expect(states.slice(-2)).toEqual(['generating>verifying', 'verifying>awaiting_approval']);
     const seqs = h.transcript().map(({ seq }) => seq);
@@ -89,11 +90,14 @@ describe('VerificationService', () => {
     h.store.connection.client.prepare("UPDATE code_file SET content = content || '# tampered' WHERE path = 'main.py'").run();
     await h.settledPhases(h.execution.id);
     // The hand-off already verified; tamper and verify a fresh runtime to force a new pass.
+    const reads = (h.safeguard as FakeSafeguard).calls.length;
     h.probe.upgrade({ uvVersion: 'uv 0.12.0' });
     await h.verification.verify(h.execution.id, { fresh: true });
     const run = h.repos.verifications.getWithChecks(h.repos.verifications.getLatest(h.execution.id)!.id)!;
     expect(new Set(run.checks.map(({ checkKey }) => checkKey))).toEqual(new Set(CHECK_KEYS));
     expect(run.checks.find(({ checkKey }) => checkKey === 'integrity')?.status).toBe('failed');
+    // The tampered code was never read again.
+    expect((h.safeguard as FakeSafeguard).calls).toHaveLength(reads);
     expect(run.checks.filter(({ status }) => status === 'skipped').map(({ checkKey }) => checkKey)).toEqual(CHECK_KEYS.slice(1));
     expect(h.repos.executions.getById(h.execution.id)?.status).toBe('failed');
   });
@@ -118,6 +122,44 @@ describe('VerificationService', () => {
     expect(h.repos.verifications.getLatest(h.execution.id)).toMatchObject({ status: 'aborted' });
     expect(h.repos.executions.getById(h.execution.id)?.status).toBe('aborted');
     expect(h.checkers.calls.map(({ tool }) => tool)).toEqual(['ruff']);
+  });
+
+  /** Generation's own check is clean; `answer` is what verification's check gets. */
+  const atVerification = (answer: FakeSafeguardAnswer) => [{}, answer];
+  const latestChecks = (h: VerificationHarness) => h.repos.verifications.getWithChecks(h.repos.verifications.getLatest(h.execution.id)!.id)!;
+  const pythonRuns = (h: VerificationHarness) => (h.runner as unknown as { requests: unknown[] }).requests.length;
+
+  it('settles SAFEGUARD_BLOCKED on a finding, stores where it is, and runs nothing else', async () => {
+    const h = await harness({ safeguard: atVerification({ findings: [{ path: 'main.py', line: 2, column: 8, rule: 'native_code', name: 'ctypes' }] }) });
+    const row = await h.runToGate();
+    expect(row).toMatchObject({ status: 'failed', errorCode: 'SAFEGUARD_BLOCKED', errorMessage: "This code can't run yet: 1 blocked action." });
+    const run = latestChecks(h);
+    expect(run).toMatchObject({ status: 'failed', blockingCount: 1 });
+    expect(run.findings).toMatchObject([{ checkKey: 'safeguard', ruleCode: 'native_code', filePath: 'main.py', line: 2, isBlocking: true, message: 'This would load code that is not Python (ctypes), which Auto-Mate blocks.' }]);
+    expect(run.checks.map(({ status }) => status)).toEqual(['passed', 'failed', ...Array<string>(6).fill('skipped')]);
+    expect(run.checks.at(-1)!.summary).toBe('Not run: the code was stopped by the safeguard check.');
+    expect(h.checkers.calls).toHaveLength(0);
+    expect(pythonRuns(h)).toBe(1);
+    expect(count(h, 'execution_approval')).toBe(0);
+  });
+
+  it('blocks as errored when the code could not be checked', async () => {
+    const h = await harness({ safeguard: atVerification({ error: new CheckerUnavailableError('safeguard', '', 'Nothing was started.') }) });
+    expect(await h.runToGate()).toMatchObject({ status: 'failed', errorCode: 'VERIFICATION_BLOCKED' });
+    expect(latestChecks(h).checks[1]).toMatchObject({ checkKey: 'safeguard', status: 'errored', summary: 'Nothing was started.' });
+    expect([h.checkers.calls.length, pythonRuns(h)]).toEqual([0, 1]);
+  });
+
+  it('settles aborted when stopped during the safeguard check', async () => {
+    let started!: () => void;
+    const checking = new Promise<void>((resolve) => { started = resolve; });
+    const h = await harness({ safeguard: (_files, call) => { if (call === 0) return {}; started(); return { waitUntil: new Promise(() => undefined) }; } });
+    void h.run();
+    await checking;
+    await h.registry.abort(h.execution.id);
+    expect(latestChecks(h)).toMatchObject({ status: 'aborted' });
+    expect(h.repos.executions.getById(h.execution.id)?.status).toBe('aborted');
+    expect(h.checkers.calls).toHaveLength(0);
   });
 
   it('announces counts and the summary, and never a finding message', async () => {

@@ -50,6 +50,8 @@ export const LOCKED_COMMANDS = {
   runScript: (project: string, launcher: string, entrypoint: string): readonly string[] => ['run', '--project', project, '--no-sync', '--locked', '--', 'python', launcher, entrypoint],
   runTests: (project: string): readonly string[] => ['run', '--project', project, '--no-sync', '--locked', '--', 'python', '-m', 'pytest', '-q'],
   runChecker: (project: string, tool: CheckerTool, args: readonly string[]): readonly string[] => ['run', '--project', project, '--no-sync', '--locked', '--', tool, ...args],
+  /** `-I` ignores environment variables, the current folder, and user packages. */
+  runSafeguard: (project: string, script: string): readonly string[] => ['run', '--project', project, '--no-sync', '--locked', '--', 'python', '-I', script],
   inspect: (project: string, script: string): readonly string[] => ['run', '--project', project, '--no-sync', '--locked', '--', 'python', '-c', script],
 } as const;
 

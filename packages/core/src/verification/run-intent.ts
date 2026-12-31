@@ -15,6 +15,7 @@
 import { canonicalStringify } from '../disclosure/canonical-json';
 import { sha256Hex } from '../generation/sha256';
 import type { ArtifactType } from '../contracts/generation-api';
+import { UNRESTRICTED_RUN_REMINDER } from './safeguard';
 import type { CheckKey, CheckStatus } from './verification';
 import type { AsOf } from '../reuse/as-of';
 import type { CompatibilityReport } from '../reuse/compatibility';
@@ -23,7 +24,7 @@ import type { CompatibilityReport } from '../reuse/compatibility';
 export const RUN_INTENT_CAVEATS = [
   'The checks and tests ran on synthetic rows shaped like your file, not on your file itself. Passing them is evidence about the code\'s shape, not proof it will work on your data.',
   'The script is handed a copy of your file, so the original is not the file it opens. The copy guards against a buggy script; it is not a security boundary.',
-  'This preview runs generated code without an isolation boundary, with the same access this application has. Nothing here prevents it from reaching other files on this computer.',
+  UNRESTRICTED_RUN_REMINDER,
 ] as const;
 
 /** One input the script will read. `originalFilename` is a display label, never a path. */

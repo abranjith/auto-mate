@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { renderMappingInstructions, type InputContract, type RepairMapping } from '@automate/core';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SAFEGUARD_RULES, renderMappingInstructions, safeguardInstruction, type InputContract, type RepairMapping } from '@automate/core';
 import type { VerificationHarness } from '../support/verification-harness';
 import { MAIN_PY } from '../support/generation-harness';
 import { acceptedHarness, enqueueGeneration, reuseServices, rows, runSavedToCompletion, stageSimilar, type ReuseServices } from '../support/reuse-harness';
@@ -95,6 +95,8 @@ describe('RepairService.repairExecution: repair after a saved-code run', () => {
     expect(created.execution).toMatchObject({ taskId: run.task.id, trigger: 'rerun', retryOfExecutionId: run.execution.id, asOfDate: source.asOfDate, asOfTimezone: source.asOfTimezone, asOfSource: 'copied' });
     expect(h.repos.consents.findLiveForTask(run.task.id)?.id).toBe(consent.consentId);
     expect(h.repos.reuse.getByExecution(created.execution.id)).toMatchObject({ kind: 'repair', templateId: template.template.id });
+    await vi.waitFor(() => expect(h.provider.sessions.at(-1)!.prompts[0]).toContain('Round the totals.'));
+    for (const rule of SAFEGUARD_RULES) expect(h.provider.sessions.at(-1)!.prompts[0], rule).toContain(safeguardInstruction(rule));
     expect(() => s.repairs.repairExecution(run.execution.id, { consent, note: 'Again' })).toThrow(expect.objectContaining({ code: 'REPLAY_NOT_AVAILABLE' }));
     await h.settledPhases(created.execution.id);
   });

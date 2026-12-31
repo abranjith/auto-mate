@@ -19,6 +19,7 @@ describe('describeAttempt', () => {
     [attempt({ attempt: 3, status: 'errored' }), 'Attempt 3: the tests could not start, for example because of an import or syntax error.'],
     [attempt({ attempt: 1, status: 'timed_out' }), 'Attempt 1: the tests ran past their time limit and were stopped.'],
     [attempt({ attempt: 1, status: 'aborted' }), 'Attempt 1: stopped before the tests finished.'],
+    [attempt({ attempt: 1, status: 'blocked' }), 'Attempt 1: not run, because the code tried to do something Auto-Mate blocks.'],
     [attempt({ attempt: 1, status: 'running' }), 'Attempt 1: running.'],
   ])('describes %o', (input, expected) => {
     expect(describeAttempt(input)).toBe(expected);

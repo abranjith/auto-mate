@@ -14,6 +14,8 @@ export const VERIFICATION_TIMEOUT_MS = 300_000;
 export const LINT_TIMEOUT_MS = 60_000;
 /** D14: wall clock for one `bandit` run (2 minutes). Provisional. `AUTOMATE_SECURITY_TIMEOUT_MS`. */
 export const SECURITY_TIMEOUT_MS = 120_000;
+/** Wall clock for one safeguard check (30 seconds). A check that does not finish blocks the run. */
+export const SAFEGUARD_TIMEOUT_MS = 30_000;
 /** D14: bytes of stdout and of stderr kept from one real run (1 MiB each), head and tail. Provisional. `AUTOMATE_MAX_RUN_OUTPUT_BYTES`. */
 export const MAX_RUN_OUTPUT_BYTES = 1_048_576;
 /** D07: characters a person may write when rejecting a result. Provisional. `AUTOMATE_MAX_REVIEW_FEEDBACK_CHARS`. */

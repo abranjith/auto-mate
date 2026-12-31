@@ -108,9 +108,11 @@ interface RunFailure { readonly code: string; readonly message: string }
 /** How a settled process maps to a run status. Success and a person's own stop have no failure. */
 interface Verdict { readonly status: SettleRun['status']; readonly failure: RunFailure | null }
 /** The process never ran. `code` is the typed cause when there is one. */
-interface StartFailure { readonly startFailureCode: string }
+interface StartFailure { readonly startFailureCode: string; readonly startFailureMessage: string }
 
-const NOT_STARTED = 'The script could not be started: uv or Python is not available, or the Python environment is not prepared.'
+const NOT_STARTED = 'The script could not be started: uv or Python is not available, or the Python environment is not prepared.';
+/** Refusals that happened before Python started and carry their own sentence (FEAT-118). */
+const EXPLAINED_REFUSALS: readonly string[] = [ERROR_CODES.SAFEGUARD_BLOCKED, ERROR_CODES.CHECKER_UNAVAILABLE];
 
 const sha = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
 
@@ -197,7 +199,7 @@ export class ScriptRunService {
     } catch (cause) {
       const startFailureCode = cause instanceof AutoMateError ? cause.code : ERROR_CODES.RUN_START_FAILED;
       this.deps.logger.warn({ executionId, code: startFailureCode }, 'script run could not start');
-      return { startFailureCode };
+      return { startFailureCode, startFailureMessage: cause instanceof AutoMateError && EXPLAINED_REFUSALS.includes(cause.code) ? cause.message : NOT_STARTED };
     }
   }
 
@@ -241,7 +243,7 @@ export class ScriptRunService {
   /** Name the outcome and, when it is not a success, which kind of failure it was. */
   private verdict(result: PythonRunResult | StartFailure, outputs: OutputInspection): Verdict {
     const failed = (code: string, message: string, status: Verdict['status'] = 'failed'): Verdict => ({ status, failure: { code, message } });
-    if ('startFailureCode' in result) return failed(result.startFailureCode, NOT_STARTED, 'errored');
+    if ('startFailureCode' in result) return failed(result.startFailureCode, result.startFailureMessage, 'errored');
     if (result.outcome === 'aborted') return { status: 'aborted', failure: null };
     const breach = this.breach(result);
     if (breach) return failed(ERROR_CODES.SCRIPT_LIMIT_EXCEEDED, describeLimitBreach(breach), result.outcome === 'timed_out' ? 'timed_out' : 'failed');

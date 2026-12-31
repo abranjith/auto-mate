@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MANIFEST_FILENAME, SYNTHETIC_DATA_WARNING, renderCodeContract, type CodeContractContext } from '../../generation/code-contract';
+import { SAFEGUARD_RULES, safeguardInstruction } from '../../verification/safeguard';
 import { ARTIFACT_TYPES } from '../../contracts/generation-api';
 
 const DEPENDENCIES = ['pandas', 'openpyxl', 'plotly', 'pytest'];
@@ -51,6 +52,15 @@ describe('renderCodeContract', () => {
     expect(renderCodeContract(context)).toContain('You have 3 test runs.');
     expect(renderCodeContract({ ...context, attemptLimit: 1 })).toContain('You have 1 test run.');
     expect(renderCodeContract(context)).toContain('When run_tests refuses, or the tests pass, call finalize_script once');
+  });
+
+  it('states every safeguard rule in the words a blocked test run uses, and how to test without another program', () => {
+    const text = renderCodeContract(context);
+    for (const rule of SAFEGUARD_RULES) expect(text, rule).toContain(safeguardInstruction(rule));
+    expect(text).toContain('will not run code that breaks one of these rules');
+    expect(text).toContain('in a main() function behind `if __name__ == "__main__":`');
+    expect(text).toContain('Never start the script as a separate program.');
+    expect(text).toContain('To test a missing file, use a name inside tmp_path.');
   });
 
   it('contains no absolute filesystem path', () => {

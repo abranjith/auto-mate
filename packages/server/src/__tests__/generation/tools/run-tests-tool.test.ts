@@ -2,13 +2,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PythonRuntimeUnavailableError } from '@automate/core';
+import { CheckerUnavailableError, PythonRuntimeUnavailableError, safeguardInstruction } from '@automate/core';
+import { blockText } from '../../../safeguard/testing/fake-safeguard';
 import { parsePytestReport, stripAnsi } from '../../../generation/pytest-report';
 import { PYTEST_ARGS, RunTestsExecutor } from '../../../generation/tools/run-tests-tool';
 import { GenerationBudget } from '../../../generation/generation-budget';
 import { GenerationRun } from '../../../generation/generation-run';
 import type { FakePythonRunner } from '../../../execution/testing/fake-python-runner';
-import { createGenerationHarness, writeSteps, type GenerationHarness, type HarnessOptions } from '../../support/generation-harness';
+import { createGenerationHarness, finalizeStep, writeSteps, type GenerationHarness, type HarnessOptions } from '../../support/generation-harness';
 import { TRACEBACK_SENTINEL } from '../../support/generation-fixtures';
 import type { FakeAgentStep } from '../../../agent/testing/fake-agent-provider';
 
@@ -142,6 +143,82 @@ describe('run_tests', () => {
     h.workspace.putFile(execution.id, { path: 'main.py', role: 'script', content: 'a = 2\n' });
     await expect(executor.execute(execution.id, 'same-call')).rejects.toThrow();
     expect(h.repos.attempts.listByExecution(execution.id)).toHaveLength(1);
+  });
+});
+
+const BAD_TEST = `import subprocess\n\ndef test_run():\n    subprocess.run(["python", "main.py"], cwd="/home/${TRACEBACK_SENTINEL}")\n`;
+const badTest: FakeAgentStep = { call: { tool: 'write_test', args: { path: 'test_main.py', content: BAD_TEST } } };
+const blockedCycle = (input: string) => [writeSteps(input)[0]!, badTest, RUN];
+const statuses = (h: GenerationHarness) => h.repos.attempts.listByExecution(h.execution.id).map(({ status }) => status);
+const inner = (h: GenerationHarness) => (h.runner as FakePythonRunner).requests;
+
+describe('run_tests and the safeguard check', () => {
+  it('starts nothing for blocked code, and tells the agent the file, line, rule, and what to do instead', async () => {
+    const logLines: string[] = [];
+    const h = await harness({ logLines, safeguard: blockText('import subprocess'), steps: (upload) => blockedCycle(upload!.storedFilename) });
+    await h.run();
+    expect(inner(h)).toHaveLength(0);
+    const [attempt] = h.repos.attempts.listByExecution(h.execution.id);
+    expect(attempt).toMatchObject({ status: 'blocked', testsTotal: null, exitCode: null, diagnosticDigest: null, settledAt: expect.any(Date) });
+    expect(h.repos.versions.getById(attempt!.codeVersionId!)).toMatchObject({ status: 'sealed', testsPassed: null });
+    expect(h.repos.transmissions.listByExecution(h.execution.id).map(({ kind }) => kind)).toEqual(['context']);
+    const result = details(h.provider.sessions[0]!.toolResults.find(({ tool }) => tool === 'run_tests')!.output);
+    expect(result).toEqual({ outcome: 'blocked', problems: [{ file: 'test_main.py', line: 1, rule: 'other_program', instruction: safeguardInstruction('other_program') }], moreProblems: 0, attemptsRemaining: 2, message: expect.stringContaining('call run_tests again. 2 attempts left.') });
+    expect(h.transcript().find(({ type }) => type === 'test_run_finished')).toMatchObject({ outcome: 'blocked', safeguardRules: ['other_program'], attemptsRemaining: 2, droppedLineCount: null });
+    // The agent wrote the sentinel itself; nothing the application produced from the block may repeat it.
+    expect(JSON.stringify([result, h.transcript().filter(({ type }) => type === 'test_run_finished'), h.repos.attempts.listByExecution(h.execution.id)])).not.toContain(TRACEBACK_SENTINEL);
+    const logged = logLines.filter((line) => line.includes('safeguard check'));
+    expect(logged).toHaveLength(1);
+    expect(JSON.parse(logged[0]!)).toMatchObject({ executionId: h.execution.id, stage: 'tests', outcome: 'blocked', rules: { other_program: 1 }, fileCount: 2 });
+    expect(logLines.join('')).not.toMatch(new RegExp(`${TRACEBACK_SENTINEL}|test_main\\.py|import subprocess`));
+  });
+
+  it('lets the agent repair the test and finalize the second attempt', async () => {
+    const h = await harness({ safeguard: blockText('import subprocess'), steps: (upload) => [...blockedCycle(upload!.storedFilename), ...cycle(upload!.storedFilename), finalizeStep(upload!.storedFilename)] });
+    const row = await h.run();
+    expect(statuses(h)).toEqual(['blocked', 'passed']);
+    expect(inner(h)).toHaveLength(1);
+    expect(h.repos.versions.findFinal(h.execution.id)).toMatchObject({ attempt: 2, testsPassed: true });
+    expect(row.status).toBe('completed');
+  });
+
+  it('counts every block, so three of them use up the attempts', async () => {
+    const h = await harness({ safeguard: () => ({ findings: [{ path: 'main.py', line: 1, column: 1, rule: 'network_access', name: 'socket' }] }), steps: (upload) => [1, 2, 3].flatMap((round) => [...writeSteps(upload!.storedFilename, `# ${round}\nx = 1\n`), RUN]) });
+    const row = await h.run();
+    expect(statuses(h)).toEqual(['blocked', 'blocked', 'blocked']);
+    expect(inner(h)).toHaveLength(0);
+    expect(row).toMatchObject({ status: 'failed', errorCode: 'GENERATION_ATTEMPTS_EXHAUSTED' });
+    expect(details(h.provider.sessions[0]!.toolResults.at(-1)!.output).message).toContain('No attempts are left.');
+    // The count lives in the rows, so a budget rebuilt after a restart sees the same number.
+    expect(new GenerationBudget({ executionId: h.execution.id, attempts: h.repos.attempts, executions: h.repos.executions, limits: h.limits }).remaining()).toBe(0);
+  });
+
+  it('lists at most 20 problems and counts the rest', async () => {
+    const findings = Array.from({ length: 25 }, (_, index) => ({ path: 'main.py', line: index + 1, column: 1, rule: 'outside_path' as const, name: null }));
+    const h = await harness({ safeguard: [{ findings, overflow: 5 }], steps: (upload) => cycle(upload!.storedFilename) });
+    await h.run();
+    const result = details(h.provider.sessions[0]!.toolResults.at(-1)!.output);
+    expect(result.problems).toHaveLength(20);
+    expect(result.moreProblems).toBe(10);
+  });
+
+  it('settles errored, and starts nothing, when the code could not be checked', async () => {
+    const h = await harness({ safeguard: [{ error: new CheckerUnavailableError('safeguard', '') }], steps: (upload) => cycle(upload!.storedFilename) });
+    await h.run().catch(() => undefined);
+    expect(statuses(h)).toEqual(['errored']);
+    expect(inner(h)).toHaveLength(0);
+  });
+
+  it('settles aborted when the person stops the run during the check', async () => {
+    let checking!: () => void;
+    const started = new Promise<void>((resolve) => { checking = resolve; });
+    const h = await harness({ safeguard: () => { checking(); return { waitUntil: new Promise(() => undefined) }; }, steps: (upload) => cycle(upload!.storedFilename) });
+    const settled = h.run();
+    await started;
+    await h.registry.abort(h.execution.id);
+    expect(await settled).toMatchObject({ status: 'aborted' });
+    expect(statuses(h)).toEqual(['aborted']);
+    expect(inner(h)).toHaveLength(0);
   });
 });
 

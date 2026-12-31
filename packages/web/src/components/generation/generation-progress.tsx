@@ -13,6 +13,7 @@ export function generationPhase(events: readonly ConversationEvent[]): { attempt
   if (last.type === 'code_version_sealed') return { attempt: last.attempt, phase: 'running its tests' };
   if (last.outcome === 'passed') return { attempt: last.attempt, phase: 'tests passed; choosing the final version' };
   if (last.outcome === 'refused') return { attempt: last.attempt, phase: 'no more test runs; choosing the final version' };
+  if (last.outcome === 'blocked') return { attempt: last.attempt + 1, phase: 'rewriting the script to do what Auto-Mate allows' };
   return { attempt: last.attempt + 1, phase: 'repairing the script' };
 }
 

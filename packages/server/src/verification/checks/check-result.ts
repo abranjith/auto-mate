@@ -1,4 +1,4 @@
-// Shared shapes for the seven checks (FEAT-107). Each check returns one of
+// Shared shapes for the eight checks (FEAT-107). Each check returns one of
 // these; `VerificationService` collects them and the repository writes them in
 // one transaction. Findings carry VERSION-RELATIVE paths only: they are
 // rendered in a browser and stored in a row an export will carry.

@@ -23,6 +23,8 @@ import { GenerationAttemptRepository } from '../../db/repositories/generation-at
 import { SyntheticFixtureRepository } from '../../db/repositories/synthetic-fixture-repository';
 import { ClarificationService, DisclosureRunStrategy, DisclosureService, createClarificationTool } from '../../disclosure/index';
 import { FakePythonRunner, type FakePythonRun, type FakePythonRunnerOptions } from '../../execution/testing/fake-python-runner';
+import { SafeguardedPythonRunner, type SafeguardCheck } from '../../safeguard/index';
+import { FakeSafeguard, type FakeSafeguardScript } from '../../safeguard/testing/fake-safeguard';
 import { CodeGenerationRunStrategy } from '../../generation/code-generation-run-strategy';
 import { CodeWorkspace } from '../../generation/code-workspace';
 import { FixtureService } from '../../generation/fixture-service';
@@ -59,6 +61,8 @@ export interface HarnessOptions {
   readonly runnerOptions?: FakePythonRunnerOptions;
   /** A runner, or a factory given the temporary data paths (for a real runner over a fake spawn). */
   readonly runner?: PythonRunner | ((paths: TempStore['paths'], connection: TempStore['connection']) => PythonRunner);
+  /** FEAT-118: scripted safeguard answers, or a checker; allows everything by default. */
+  readonly safeguard?: FakeSafeguardScript | SafeguardCheck;
   readonly limits?: Partial<BudgetLimits>;
   readonly scopeDiagnostics?: boolean;
   /** Files to attach; defaults to one sentinel CSV. Pass `[]` for a text-only task. */
@@ -91,10 +95,13 @@ export async function createGenerationHarness(options: HarnessOptions = {}) {
   const clarificationService = new ClarificationService({ clarifications: repos.clarifications, executions: repos.executions, events: repos.events, maxAgentClarifications: 3, maxWaitingExecutions: 5, waitingCount: () => registryRef.current?.waitingCount() ?? 0, publish, logger });
   const inner = new DisclosureRunStrategy({ disclosure, transmissions: repos.transmissions, uploads: repos.uploads, clarifications: repos.clarifications, executions: repos.executions, clarificationTool: createClarificationTool(clarificationService), publish });
   const runner = typeof options.runner === 'function' ? options.runner(store.paths, c) : options.runner ?? new FakePythonRunner(options.pythonRuns ?? [], options.runnerOptions);
+  const safeguard = options.safeguard && 'check' in options.safeguard ? options.safeguard : new FakeSafeguard(options.safeguard);
+  // `runner` stays the raw one for assertions; the stacks only ever see the wrapped one, as in production.
+  const safeguarded = new SafeguardedPythonRunner(runner, safeguard, logger);
   const runs = new GenerationRuns();
   const workspace = new CodeWorkspace({ versions: repos.versions, attempts: repos.attempts, paths: store.paths, logger });
   const fixtureService = new FixtureService({ uploads: repos.uploads, profiles: repos.profiles, fixtures: repos.fixtures, paths: store.paths, logger });
-  const tools = new GenerationTools({ workspace, versions: repos.versions, attempts: repos.attempts, executions: repos.executions, runs, runner, consent: disclosure, diagnostics: inner, transmissions: repos.transmissions, fixturesDir: (id) => fixtureService.fixturesDir(id), publish, logger, uploads: repos.uploads, profiles: repos.profiles });
+  const tools = new GenerationTools({ workspace, versions: repos.versions, attempts: repos.attempts, executions: repos.executions, runs, runner: safeguarded, consent: disclosure, diagnostics: inner, transmissions: repos.transmissions, fixturesDir: (id) => fixtureService.fixturesDir(id), publish, logger, uploads: repos.uploads, profiles: repos.profiles });
   const limits = { ...DEFAULT_BUDGET_LIMITS, ...options.limits };
   const strategy = new CodeGenerationRunStrategy({ inner, disclosure, uploads: repos.uploads, profiles: repos.profiles, executions: repos.executions, versions: repos.versions, attempts: repos.attempts, fixtures: fixtureService, runs, tools, logger, limits, platform: 'linux', pythonVersion: () => '3.12.4', ...(options.onHandOff ? { handOffToVerification: true } : {}) });
   const upload = uploads[0] ?? null;
@@ -119,7 +126,7 @@ export async function createGenerationHarness(options: HarnessOptions = {}) {
       config.port = address.port;
       return { base: `http://127.0.0.1:${address.port}`, config };
     },
-    store, repos, disclosure, consent, inner, runner, runs, workspace, fixtureService, tools, strategy, provider, registry, model, upload, uploads, limits, clarificationService,
+    store, repos, disclosure, consent, inner, runner, safeguard, safeguarded, runs, workspace, fixtureService, tools, strategy, provider, registry, model, upload, uploads, limits, clarificationService,
     task: created.task as TaskRow,
     execution: created.execution as ExecutionRow,
     /** Start the task's first execution and wait for it to settle. */

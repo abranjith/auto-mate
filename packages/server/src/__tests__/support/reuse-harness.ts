@@ -11,7 +11,7 @@ import { UploadFileStore, UploadService, ProfileService } from '../../ingestion/
 import { SaveService, CompatibilityService, ReuseRunService, RepairService } from '../../reuse/index';
 import type { FakePythonRun } from '../../execution/testing/fake-python-runner';
 import { createVerificationHarness, type VerificationHarness } from './verification-harness';
-import { finalizeStep, writeSteps } from './generation-harness';
+import { finalizeStep, writeSteps, type HarnessOptions } from './generation-harness';
 import { stageProfiledUpload, sentinelCsv } from './generation-fixtures';
 
 /** A real run that writes one declared output, so settle registers an artifact. */
@@ -40,9 +40,9 @@ export type ReuseServices = ReturnType<typeof reuseServices>;
  * A harness whose first run was generated, verified, approved, run, and accepted.
  * Python runs are scripted generously so later reruns also produce an output.
  */
-export async function acceptedHarness(options: { readonly extraRuns?: readonly FakePythonRun[]; readonly script?: string } = {}): Promise<VerificationHarness> {
+export async function acceptedHarness(options: { readonly extraRuns?: readonly FakePythonRun[]; readonly script?: string; readonly safeguard?: HarnessOptions['safeguard'] } = {}): Promise<VerificationHarness> {
   const pythonRuns = [{}, {}, PRODUCING, ...(options.extraRuns ?? []), ...Array.from({ length: 12 }, (_, index) => (index % 2 ? PRODUCING : {}))];
-  const h = await createVerificationHarness({ pythonRuns, onApproved: () => undefined, ...(options.script ? { script: options.script } : {}) });
+  const h = await createVerificationHarness({ pythonRuns, onApproved: () => undefined, ...(options.script ? { script: options.script } : {}), ...(options.safeguard ? { safeguard: options.safeguard } : {}) });
   await h.runToGate();
   await h.approve();
   await h.scriptRun.run(h.execution.id, new AbortController().signal);

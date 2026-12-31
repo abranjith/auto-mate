@@ -41,12 +41,19 @@ function run(overrides: Partial<ScriptRun> = {}): ScriptRun {
 const approved: ApprovalResponse = { outcome: 'approved', approvalId: 1, runtimeChanges: [], status: 'executing' };
 
 describe('VerificationReport', () => {
-  it('renders seven checks in policy order with badges matching is_blocking', () => {
+  it('renders eight checks in policy order with badges matching is_blocking', () => {
     const { container } = render(<VerificationReport report={report()} />);
     const rows = [...container.querySelectorAll('[data-check]')];
     expect(rows.map((row) => row.getAttribute('data-check'))).toEqual([...CHECK_KEYS]);
     for (const row of rows) expect(within(row as HTMLElement).getByText(row.getAttribute('data-check') === 'tests' ? 'Blocking' : 'Advisory')).toBeTruthy();
     expect(screen.getByText(/Checked against Python 3.12.4 on Linux \(x64\)/)).toBeTruthy();
+  });
+  it('names the safeguard check, and shows an older report with its seven checks', () => {
+    const { container, rerender } = render(<VerificationReport report={report()} />);
+    expect(container.querySelector('[data-check="safeguard"]')?.textContent).toContain('The code stays within what Auto-Mate allows');
+    const older = report();
+    rerender(<VerificationReport report={{ ...older, checks: older.checks.filter(({ checkKey }) => checkKey !== 'safeguard') }} />);
+    expect([...container.querySelectorAll('[data-check]')].map((row) => row.getAttribute('data-check'))).toEqual(CHECK_KEYS.filter((key) => key !== 'safeguard'));
   });
   it('reads as a sentence when blocked and offers no way to run', () => {
     render(<VerificationReport report={report({ status: 'failed', blockingCount: 2, summary: "This code can't run yet: 1 high-severity security finding and 1 failing test." })} />);

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — FEAT-118 Safeguards for unrestricted runs
+
+- Auto-Mate reads generated code before every start and refuses to start it when it uses the network, starts another program, loads native code, builds code while running, or names a place outside the run's own folders. This covers the agent's tests, the test re-run, the approved script, and every rerun of a saved task. The check lowers the chance of an accident; it is not a security boundary, and its [known gaps](docs/features/verification-execution-gate.md#what-auto-mate-refuses-to-start) are listed.
+- A blocked test run is an attempt with the status `blocked`. The agent is told the file, line, rule, and what to do instead, and can repair it.
+- The check report has an eighth check, `safeguard`, and a run can end with the new code `SAFEGUARD_BLOCKED`. One migration widens two database constraints.
+- **Older saved tasks** that break a rule, for example a test that starts the script as a separate program, are no longer rerun. The run page says the file is not the problem and offers **Repair with AI**.
+- **New task** shows what runs on your computer and the four pilot rules until you select **Got it**. **Settings → What runs on your computer** always has them. The approval panel's third caveat is now a short reminder, so an approval page left open during the update has to be reloaded.
+- The docs now say who may use this version: a small invited pilot, under [the pilot rules](docs/features/verification-execution-gate.md#who-may-use-this-version).
+
 ## Unreleased — FEAT-114 Solid baseline
 
 - Column headings are found in ordinary tables: all-text tables, and tables with blank or repeated headings. When the reading is unsure, the review asks whether the row holds data or headings.

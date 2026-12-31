@@ -14,18 +14,20 @@ type TestRunFinished = Extract<ConversationEvent, { type: 'test_run_finished' }>
 export function TestRunEvent({ event, executionId, loadAttempts = getAttempts, loadFixtures = getFixturesOnce }: { event: TestRunFinished; executionId?: number; loadAttempts?: (id: number) => Promise<GenerationAttemptListResponse>; loadFixtures?: (id: number) => Promise<readonly SyntheticFixture[]> }) {
   const [diagnostics, setDiagnostics] = useState<string | null>(null);
   const [fixtures, setFixtures] = useState<readonly SyntheticFixture[]>();
-  const failed = event.outcome !== 'passed' && event.outcome !== 'refused' && event.outcome !== 'aborted';
+  // A refused or blocked attempt ran no tests, so it has no failure text and used no test data.
+  const ran = event.outcome !== 'refused' && event.outcome !== 'blocked';
+  const failed = ran && event.outcome !== 'passed' && event.outcome !== 'aborted';
   useEffect(() => {
     if (executionId === undefined) return;
     let live = true;
     if (failed) void loadAttempts(executionId).then((result) => { if (live) setDiagnostics(result.attempts.find(({ id }) => id === event.attemptId)?.diagnostics ?? null); }, () => undefined);
-    if (event.outcome !== 'refused') void loadFixtures(executionId).then((result) => { if (live) setFixtures(result); }, () => undefined);
+    if (ran) void loadFixtures(executionId).then((result) => { if (live) setFixtures(result); }, () => undefined);
     return () => { live = false; };
-  }, [executionId, event.attemptId, event.outcome, failed, loadAttempts, loadFixtures]);
+  }, [executionId, event.attemptId, event.outcome, failed, ran, loadAttempts, loadFixtures]);
   return (
     <div>
       <TestRunResult event={event} diagnostics={diagnostics} />
-      {event.outcome !== 'refused' ? <FixtureNote {...(fixtures ? { fixtures } : {})} /> : null}
+      {ran ? <FixtureNote {...(fixtures ? { fixtures } : {})} /> : null}
     </div>
   );
 }

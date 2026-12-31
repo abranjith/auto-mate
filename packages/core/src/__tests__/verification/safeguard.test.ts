@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import { SafeguardBlockedError } from '../../errors/verification-errors';
+import { ERROR_CODES } from '../../errors/error-codes';
+import { PILOT_RULES, SAFEGUARD_RULES, UNRESTRICTED_RUN_NOTICE, UNRESTRICTED_RUN_REMINDER, describeSafeguardFinding, describeSafeguardRule, safeguardInstruction, safeguardRulesOf } from '../../verification/safeguard';
+
+describe('safeguard wording', () => {
+  it.each([['the notice', UNRESTRICTED_RUN_NOTICE], ['the reminder', UNRESTRICTED_RUN_REMINDER]])('%s says the code cannot be contained and promises nothing more', (_name, text) => {
+    expect(text).toMatch(/can't contain/);
+    expect(text).not.toMatch(/\b(?:fully|safe|safely|secure|sandbox|isolated)\b/i);
+  });
+  it('has four pilot rules and no more', () => {
+    expect(PILOT_RULES).toHaveLength(4);
+    expect(Object.isFrozen(PILOT_RULES)).toBe(true);
+  });
+  it.each(SAFEGUARD_RULES)('words %s for a person and for the agent without its rule name', (rule) => {
+    for (const text of [describeSafeguardRule(rule), safeguardInstruction(rule), describeSafeguardFinding({ rule, name: null })]) {
+      expect(text.length).toBeGreaterThan(10);
+      expect(text).not.toContain(rule);
+    }
+  });
+  it('gives every rule its own words', () => {
+    expect(new Set(SAFEGUARD_RULES.map(describeSafeguardRule)).size).toBe(SAFEGUARD_RULES.length);
+    expect(new Set(SAFEGUARD_RULES.map(safeguardInstruction)).size).toBe(SAFEGUARD_RULES.length);
+  });
+});
+
+describe('describeSafeguardFinding', () => {
+  it('names the matched entry when there is one', () => {
+    expect(describeSafeguardFinding({ rule: 'other_program', name: 'subprocess' })).toBe('This would start another program (subprocess), which Auto-Mate blocks.');
+    expect(describeSafeguardFinding({ rule: 'other_program', name: null })).toBe('This would start another program, which Auto-Mate blocks.');
+  });
+  it('says an unreadable file was not checked', () => {
+    expect(describeSafeguardFinding({ rule: 'unreadable_code', name: null })).toBe('Python cannot read this file, so it could not be checked and will not be run.');
+  });
+});
+
+describe('safeguardRulesOf', () => {
+  it('lists each broken rule once, in policy order', () => {
+    expect(safeguardRulesOf([{ rule: 'outside_path' }, { rule: 'network_access' }, { rule: 'outside_path' }])).toEqual(['network_access', 'outside_path']);
+    expect(safeguardRulesOf([])).toEqual([]);
+  });
+});
+
+describe('SafeguardBlockedError', () => {
+  it('carries the findings and keeps them out of its message', () => {
+    const findings = [{ path: 'main.py', line: 3, column: 1, rule: 'native_code' as const, name: 'ctypes' }];
+    const error = new SafeguardBlockedError(findings, 4);
+    expect(error).toMatchObject({ code: ERROR_CODES.SAFEGUARD_BLOCKED, findings, overflow: 4 });
+    expect(error.message).not.toMatch(/main\.py|ctypes|native_code/);
+    expect(new SafeguardBlockedError([]).overflow).toBe(0);
+  });
+});

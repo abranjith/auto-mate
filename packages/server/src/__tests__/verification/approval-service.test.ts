@@ -67,6 +67,14 @@ describe('ApprovalService.decide', () => {
     expect(h.approved).toEqual([]);
   });
 
+  it('refuses a digest made with the caveat the reminder replaced', async () => {
+    const h = await atGate();
+    const { intent } = h.intents.buildRunIntent(h.execution.id);
+    const old = buildIntentDigest({ ...intent, caveats: [...intent.caveats.slice(0, 2), 'The script runs on this computer without an isolation boundary.'] });
+    await expect(h.approval.decide(h.execution.id, { intentDigest: old, decision: 'approved', acknowledgedWarnings: true })).rejects.toBeInstanceOf(ApprovalIntentMismatchError);
+    expect(h.approved).toEqual([]);
+  });
+
   it('requires acknowledgement when advisory findings exist', async () => {
     const h = await atGate({ checkers: (tool) => (tool === 'ruff' ? { exitCode: 1, stdout: advisoryRuff() } : {}) });
     await expect(h.approve(h.execution.id, false)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });

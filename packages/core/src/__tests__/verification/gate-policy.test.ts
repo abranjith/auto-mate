@@ -58,6 +58,12 @@ describe('decideGate', () => {
   it('blocks on a failed tests check', () => {
     expect(decideGate(withCheck('tests', 'failed'), []).reasons).toEqual(['tests']);
   });
+  it('runs the safeguard check second and blocks when it failed, errored, or is missing', () => {
+    expect(CHECK_KEYS).toEqual(['integrity', 'safeguard', 'contract_entrypoint', 'contract_inputs', 'contract_outputs', 'lint', 'security', 'tests']);
+    expect(isBlockingFinding({ checkKey: 'safeguard', ruleCode: 'network_access', severity: 'high', confidence: null })).toBe(true);
+    for (const status of ['failed', 'errored'] as const) expect(decideGate(withCheck('safeguard', status), []), status).toMatchObject({ allowed: false, reasons: ['safeguard'] });
+    expect(decideGate(allPassed().filter(({ checkKey }) => checkKey !== 'safeguard'), []).reasons).toEqual(['safeguard']);
+  });
   it('allows a skipped check', () => {
     expect(decideGate(withCheck('contract_inputs', 'skipped'), []).allowed).toBe(true);
   });

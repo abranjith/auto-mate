@@ -26,7 +26,7 @@ export const ARTIFACT_TYPES = ['csv', 'plotly-html', 'html', 'image', 'markdown'
 export const ArtifactTypeSchema = Type.Union(ARTIFACT_TYPES.map((type) => Type.Literal(type)));
 
 /** Every `generation_attempt.status`. `errored` is pytest failing to start; `failed` is tests that ran and did not pass. */
-export const ATTEMPT_STATUSES = ['running', 'passed', 'failed', 'errored', 'timed_out', 'aborted', 'refused'] as const;
+export const ATTEMPT_STATUSES = ['running', 'passed', 'failed', 'errored', 'timed_out', 'aborted', 'refused', 'blocked'] as const;
 /** Why the application refused a `run_tests` call. A refusal is a recorded outcome, never an error. */
 export const REFUSAL_REASONS = ['attempt_limit', 'time_limit', 'cost_limit', 'diagnostics_not_granted', 'runtime_unavailable'] as const;
 /** How a generation phase ended, as recorded in the `generation_settled` event. */

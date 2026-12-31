@@ -1,13 +1,14 @@
 // ---------------------------------------------------------------------------
-// One verification pass (FEAT-107 TASK-009): the seven checks, in order,
+// One verification pass (FEAT-107 TASK-009): the eight checks, in order,
 // under one wall clock and one AbortSignal threaded into every spawn.
 //
-//   integrity → contract_entrypoint → contract_inputs → contract_outputs
-//             → lint → security → tests
+//   integrity → safeguard → contract_entrypoint → contract_inputs
+//             → contract_outputs → lint → security → tests
 //
 // The pass stops early ONLY when integrity fails — checking code whose bytes
-// do not match its digest would produce results bound to nothing — or when
-// it is aborted or times out. Every check that did not run is returned as
+// do not match its digest would produce results bound to nothing — when the
+// safeguard check does not pass (FEAT-118), so nothing else touches that code,
+// or when it is aborted or times out. Every check that did not run is returned as
 // `skipped` with the reason, so the written key set always equals CHECK_KEYS.
 // This module decides nothing about the gate; `decideGate` does.
 // ---------------------------------------------------------------------------
@@ -22,6 +23,7 @@ import { erroredOutcome, toNewCheck, type CheckOutcome } from './checks/check-re
 import { checkEntrypoint, checkInputs, checkOutputs, type ProfiledInput } from './checks/contract-checks';
 import { runIntegrityCheck, type IntegrityDependencies } from './checks/integrity-check';
 import { runLintCheck } from './checks/lint-check';
+import { runSafeguardCheck, type SafeguardCheckDependencies } from './checks/safeguard-check';
 import { runSecurityCheck, type BanditConfig } from './checks/security-check';
 import { runTestCheck } from './checks/test-check';
 import type { ToolRunner } from './checks/static-check';
@@ -45,6 +47,7 @@ export interface PassInputs {
 
 export interface PassDependencies {
   readonly integrity: IntegrityDependencies;
+  readonly safeguard: SafeguardCheckDependencies;
   readonly checkers: CheckerEnvironment;
   readonly runner: PythonRunner;
   readonly limits: { readonly lintTimeoutMs: number; readonly securityTimeoutMs: number; readonly testRunTimeoutMs: number };
@@ -82,7 +85,7 @@ async function staticChecks(deps: PassDependencies, versionDir: string, ledger: 
 /**
  * Run every check in order.
  * @param signal Aborts on a person's cancel or the pass's wall clock; each spawn receives it.
- * @returns Seven checks — those that did not run are `skipped` with the reason — and whether the pass was cut short.
+ * @returns Eight checks — those that did not run are `skipped` with the reason — and whether the pass was cut short.
  */
 export async function runVerificationPass(deps: PassDependencies, inputs: PassInputs, signal: AbortSignal): Promise<PassResult> {
   const ledger = new CheckLedger();
@@ -90,6 +93,10 @@ export async function runVerificationPass(deps: PassDependencies, inputs: PassIn
   const integrity = await runIntegrityCheck(deps.integrity, inputs.version, inputs.fixtures, fixtureDir);
   ledger.record('integrity', integrity.outcome);
   if (!integrity.versionDir || !integrity.fixtures) return { checks: ledger.complete('Not run: the code or its test data did not match what was recorded.'), interrupted: false };
+  const safeguard = signal.aborted ? null : await runSafeguardCheck(deps.safeguard, inputs.executionId, inputs.version, signal);
+  if (!safeguard || signal.aborted) return { checks: ledger.complete('Not run: checking was stopped first.'), interrupted: true };
+  ledger.record('safeguard', safeguard);
+  if (safeguard.status !== 'passed') return { checks: ledger.complete('Not run: the code was stopped by the safeguard check.'), interrupted: false };
   ledger.record('contract_entrypoint', checkEntrypoint(inputs.version));
   ledger.record('contract_inputs', checkInputs(inputs.version, inputs.uploads));
   ledger.record('contract_outputs', checkOutputs(inputs.version));

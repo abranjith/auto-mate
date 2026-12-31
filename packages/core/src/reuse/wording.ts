@@ -7,6 +7,8 @@ export const REUSE_INTENT_CAVEAT = 'This is the saved code, unchanged. It was ch
 export const REPAIR_INSTRUCTIONS_PREFACE = 'Adapt the saved task for the new file using these choices:';
 /** A saved-code run whose checks blocked on the new file (FEAT-107's gate, reworded for reuse). */
 export const SAVED_CODE_CHECKS_FAILED = 'The saved task’s checks failed on your new file.';
+/** A saved-code run stopped by the safeguard check (FEAT-118). The file is not at fault, so it says so. */
+export const SAVED_CODE_SAFEGUARD_BLOCKED = 'This saved task does something Auto-Mate now blocks, so it was not run. Your file is not the problem. You can ask the AI to repair the task.';
 /** Added when the saved code's own tests were among the blocking checks. */
 export const SAVED_CODE_TESTS_FAILED = 'Its own tests failed on data shaped like your new file. This usually means the file differs in a way the saved task can’t handle.';
 export const REPLAY_LIMITS ='Run again exactly reuses the code, input files, and as-of date. It runs on today’s locked runtime, so a changed Python or package version can change the result.';

@@ -1,14 +1,14 @@
 // ---------------------------------------------------------------------------
 // Verification views (FEAT-107 TASK-001).
 //
-// Browser-safe shapes for one verification pass, its seven checks, and the
+// Browser-safe shapes for one verification pass, its eight checks, and the
 // concrete findings. `summarizeVerification` is the ONE place the plain-English
 // verdict is worded, so the API, the transcript, and the UI cannot disagree.
 // It names counts, never rule codes, and never a path.
 // ---------------------------------------------------------------------------
 
 /** The fixed set of checks every settled pass records, in the order they run and render. */
-export const CHECK_KEYS = ['integrity', 'contract_entrypoint', 'contract_inputs', 'contract_outputs', 'lint', 'security', 'tests'] as const;
+export const CHECK_KEYS = ['integrity', 'safeguard', 'contract_entrypoint', 'contract_inputs', 'contract_outputs', 'lint', 'security', 'tests'] as const;
 export type CheckKey = (typeof CHECK_KEYS)[number];
 
 export const CHECK_STATUSES = ['passed', 'failed', 'skipped', 'errored'] as const;
@@ -59,6 +59,7 @@ const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ?
 
 const CHECK_NOUNS: Readonly<Record<CheckKey, string>> = {
   integrity: 'integrity problem',
+  safeguard: 'blocked action',
   contract_entrypoint: 'entry point problem',
   contract_inputs: 'input problem',
   contract_outputs: 'output declaration problem',

@@ -3,9 +3,10 @@ import { ds } from '../../design-system/tokens';
 import { FindingList } from './finding-list';
 import { RuntimeNote } from './runtime-note';
 
-/** Plain names for the seven checks, in policy order. */
+/** Plain names for the eight checks, in policy order. */
 export const CHECK_LABELS: Readonly<Record<CheckKey, string>> = {
   integrity: 'The code and its test data match what was recorded',
+  safeguard: 'The code stays within what Auto-Mate allows',
   contract_entrypoint: 'The script has a starting point',
   contract_inputs: 'Every column the script needs is in your file',
   contract_outputs: 'The script says clearly what it will produce',

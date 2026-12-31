@@ -29,7 +29,8 @@ describe('repository-owned dependency policy', () => {
     expect(LOCKED_COMMANDS.runScript(project, 'C:/env/automate_launch.py', 'main.py')).toEqual(['run', '--project', project, '--no-sync', '--locked', '--', 'python', 'C:/env/automate_launch.py', 'main.py']);
     expect(LOCKED_COMMANDS.runTests(project)).toEqual(['run', '--project', project, '--no-sync', '--locked', '--', 'python', '-m', 'pytest', '-q']);
     expect(LOCKED_COMMANDS.runChecker(project, 'ruff', ['check', '--isolated'])).toEqual(['run', '--project', project, '--no-sync', '--locked', '--', 'ruff', 'check', '--isolated']);
-    for (const args of [LOCKED_COMMANDS.prepare(project), LOCKED_COMMANDS.runScript(project, 'launcher', 'main.py'), LOCKED_COMMANDS.runTests(project), LOCKED_COMMANDS.runChecker(project, 'bandit', [])]) {
+    expect(LOCKED_COMMANDS.runSafeguard(project, 'C:/app/automate_safeguard.py')).toEqual(['run', '--project', project, '--no-sync', '--locked', '--', 'python', '-I', 'C:/app/automate_safeguard.py']);
+    for (const args of [LOCKED_COMMANDS.runSafeguard(project, 'checker'), LOCKED_COMMANDS.prepare(project), LOCKED_COMMANDS.runScript(project, 'launcher', 'main.py'), LOCKED_COMMANDS.runTests(project), LOCKED_COMMANDS.runChecker(project, 'bandit', [])]) {
       expect(args).toContain('--locked');
       expect(args).not.toContain('lock');
       for (const forbidden of FORBIDDEN_UV_ARGS) expect(args).not.toContain(forbidden);

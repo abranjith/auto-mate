@@ -42,6 +42,7 @@ describe('conversation contract', () => {
       { seq: 11, type: 'code_version_sealed', codeVersionId: 1, attempt: 1, digest: 'a'.repeat(64), files: [{ path: 'main.py', role: 'script', byteSize: 84, lineCount: 4 }], at },
       { seq: 12, type: 'test_run_finished', attemptId: 1, attempt: 1, outcome: 'failed', refusalReason: null, testsTotal: 3, testsPassed: 2, testsFailed: 1, droppedLineCount: 14, attemptsRemaining: 2, attemptLimit: 3, manifestPresent: false, at },
       { seq: 13, type: 'test_run_finished', attemptId: 2, attempt: 4, outcome: 'refused', refusalReason: 'attempt_limit', testsTotal: null, testsPassed: null, testsFailed: null, droppedLineCount: null, attemptsRemaining: 0, attemptLimit: 3, manifestPresent: null, at },
+      { seq: 13, type: 'test_run_finished', attemptId: 3, attempt: 1, outcome: 'blocked', refusalReason: null, testsTotal: null, testsPassed: null, testsFailed: null, droppedLineCount: null, attemptsRemaining: 2, attemptLimit: 3, manifestPresent: null, safeguardRules: ['network_access', 'other_program'], at },
       { seq: 14, type: 'generation_settled', outcome: 'finalized', codeVersionId: 1, digest: 'a'.repeat(64), attemptsUsed: 2, attemptLimit: 3, summary: 'Chose attempt 2 of 3.', at },
       { seq: 15, type: 'generation_settled', outcome: 'exhausted', codeVersionId: null, digest: null, attemptsUsed: 3, attemptLimit: 3, summary: 'Used all 3 attempts.', at },
       { seq: 16, type: 'verification_finished', verificationRunId: 1, codeVersionId: 1, status: 'passed', blockingCount: 0, advisoryCount: 1, summary: 'No blocking problems found; 1 advisory finding to review.', runtimeDescription: 'Python 3.12.4 on Linux (x64)', at },
@@ -58,6 +59,12 @@ describe('conversation contract', () => {
     expectTypeOf<ConversationEvent['type']>().toEqualTypeOf<
       AgentEvent['type'] | 'user_prompt' | 'state_changed' | 'clarification_requested' | 'clarification_answered' | 'disclosure_sent' | 'code_version_sealed' | 'test_run_finished' | 'generation_settled' | 'verification_finished' | 'approval_decided' | 'run_finished' | 'review_decided' | 'runtime_prepared' | 'artifacts_registered' | 'task_saved' | 'reuse_started'
     >();
+  });
+
+  it('refuses a safeguard rule it does not know', () => {
+    const blocked = { seq: 1, type: 'test_run_finished', attemptId: 1, attempt: 1, outcome: 'blocked', refusalReason: null, testsTotal: null, testsPassed: null, testsFailed: null, droppedLineCount: null, attemptsRemaining: 2, attemptLimit: 3, manifestPresent: null, safeguardRules: ['network_access'], at };
+    expect(Value.Check(ConversationEventSchema, blocked)).toBe(true);
+    expect(Value.Check(ConversationEventSchema, { ...blocked, safeguardRules: ['import socket'] })).toBe(false);
   });
 
   it('keeps code and diagnostic text out of every generation event by construction', () => {

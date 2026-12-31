@@ -20,12 +20,16 @@ import {
   AutoMateError,
   ERROR_CODES,
   RunTestsArgsSchema,
+  SafeguardBlockedError,
+  safeguardInstruction,
+  safeguardRulesOf,
   TEST_RUN_TIMEOUT_MS,
   type AgentToolDefinition,
   type AttemptStatus,
   type PythonRunResult,
   type PythonRunner,
   type RefusalReason,
+  type SafeguardRule,
   type UnnumberedConversationEvent,
 } from '@automate/core';
 import type { Logger } from 'pino';
@@ -61,9 +65,16 @@ export interface RunTestsToolDependencies extends GenerationToolDependencies {
   readonly testRunTimeoutMs?: number;
 }
 
+/** Problems listed to the agent for one blocked attempt; the rest are counted. */
+const MAX_BLOCKED_PROBLEMS = 20;
+/** One place that broke a safeguard rule, and what to do instead. */
+export interface BlockedProblem { readonly file: string; readonly line: number | null; readonly rule: SafeguardRule; readonly instruction: string }
+
 /** What the model gets back from one call. */
 export type RunTestsResult =
-  | { readonly outcome: Exclude<AttemptStatus, 'running' | 'refused'>; readonly testsTotal: number | null; readonly testsPassed: number | null; readonly testsFailed: number | null; readonly diagnostics: string | null; readonly droppedLineCount: number | null; readonly attemptsRemaining: number; readonly manifestPresent: boolean | null; readonly message: string }
+  | { readonly outcome: Exclude<AttemptStatus, 'running' | 'refused' | 'blocked'>; readonly testsTotal: number | null; readonly testsPassed: number | null; readonly testsFailed: number | null; readonly diagnostics: string | null; readonly droppedLineCount: number | null; readonly attemptsRemaining: number; readonly manifestPresent: boolean | null; readonly message: string }
+  /** FEAT-118: nothing ran. Every word is the application's, plus the agent's own file name, so nothing here needs the diagnostic filter. */
+  | { readonly outcome: 'blocked'; readonly problems: readonly BlockedProblem[]; readonly moreProblems: number; readonly attemptsRemaining: number; readonly message: string }
   | { readonly outcome: 'refused'; readonly refusalReason: RefusalReason; readonly attemptsRemaining: number; readonly message: string };
 
 const FINALIZE = 'Do not call run_tests again. Call finalize_script with your best version now.';
@@ -85,7 +96,7 @@ export function createRunTestsTool(deps: RunTestsToolDependencies): AgentToolDef
   };
 }
 
-/** Runs one `run_tests` call in the fixed order: budget, consent, runtime, seal, run, filter, settle. */
+/** Runs one `run_tests` call in the fixed order: budget, consent, runtime, seal, run (which reads the code first), filter, settle. */
 export class RunTestsExecutor {
   constructor(private readonly deps: RunTestsToolDependencies) {}
 
@@ -120,6 +131,7 @@ export class RunTestsExecutor {
     let result: PythonRunResult;
     try { result = await this.deps.runner.run({ executionId, workingDir: this.deps.workspace.attemptDir(version), args: PYTEST_ARGS, env: { AUTOMATE_INPUT_DIR: this.deps.fixturesDir(executionId), AUTOMATE_OUTPUT_DIR: outputDir, ...executionAsOfEnvironment(this.deps.executions.getById(executionId)!) }, timeoutMs: this.deps.testRunTimeoutMs ?? TEST_RUN_TIMEOUT_MS, signal: run.signal }); }
     catch (cause) {
+      if (cause instanceof SafeguardBlockedError) return this.block(run, version, attempt.id, cause);
       this.deps.attempts.settle(attempt.id, { status: 'errored' });
       throw cause;
     }
@@ -131,6 +143,18 @@ export class RunTestsExecutor {
     this.deps.publish(executionId, { type: 'test_run_finished', attemptId: attempt.id, attempt: version.attempt, outcome: result.outcome, refusalReason: null, testsTotal: settled.testsTotal, testsPassed: settled.testsPassed, testsFailed: settled.testsFailed, droppedLineCount: settled.droppedLineCount, attemptsRemaining: remaining, attemptLimit: run.budget.limits.maxAttempts, manifestPresent: settled.manifestPresent, at: new Date().toISOString() });
     this.deps.logger.info({ executionId, attempt: version.attempt, outcome: result.outcome, testsTotal: settled.testsTotal, testsFailed: settled.testsFailed, durationMs: result.durationMs }, 'generation attempt settled');
     return { outcome: result.outcome, testsTotal: settled.testsTotal, testsPassed: settled.testsPassed, testsFailed: settled.testsFailed, diagnostics: consumed.filtered, droppedLineCount: settled.droppedLineCount, attemptsRemaining: remaining, manifestPresent: settled.manifestPresent, message: nextStep(result.outcome, remaining) };
+  }
+
+  /** Settle an attempt whose code was read and not started. It counts, so a blocked loop still ends; the version stays untested. */
+  private block(run: GenerationRun, version: CodeVersionWithFiles, attemptId: number, blocked: SafeguardBlockedError): RunTestsResult {
+    const executionId = run.executionId;
+    this.deps.attempts.settle(attemptId, { status: 'blocked' });
+    const remaining = run.budget.remaining();
+    const safeguardRules = safeguardRulesOf(blocked.findings);
+    this.deps.publish(executionId, { type: 'test_run_finished', attemptId, attempt: version.attempt, outcome: 'blocked', refusalReason: null, testsTotal: null, testsPassed: null, testsFailed: null, droppedLineCount: null, attemptsRemaining: remaining, attemptLimit: run.budget.limits.maxAttempts, manifestPresent: null, safeguardRules, at: new Date().toISOString() });
+    this.deps.logger.warn({ executionId, attempt: version.attempt, outcome: 'blocked', rules: safeguardRules }, 'generation attempt settled');
+    const problems = blocked.findings.slice(0, MAX_BLOCKED_PROBLEMS).map(({ path: file, line, rule }) => ({ file, line, rule, instruction: safeguardInstruction(rule) }));
+    return { outcome: 'blocked', problems, moreProblems: blocked.findings.length - problems.length + blocked.overflow, attemptsRemaining: remaining, message: `Nothing was run, because this code does something Auto-Mate blocks. ${remaining > 0 ? `Rewrite the listed files as instructed and call run_tests again. ${attemptsLeft(remaining)}` : `No attempts are left. ${FINALIZE}`}` };
   }
 
   /**
@@ -185,8 +209,11 @@ export function manifestPresent(outputDir: string): boolean {
   catch { return false; }
 }
 
+/** "2 attempts left." */
+const attemptsLeft = (remaining: number) => `${remaining} attempt${remaining === 1 ? '' : 's'} left.`;
+
 function nextStep(outcome: RunTestsResult['outcome'], remaining: number): string {
   if (outcome === 'passed') return 'All tests passed. If the script is complete, call finalize_script.';
   if (outcome === 'aborted') return 'The run was stopped.';
-  return remaining > 0 ? `Fix the problem shown in the filtered diagnostics, rewrite the files, and call run_tests again. ${remaining} attempt${remaining === 1 ? '' : 's'} left.` : `No attempts are left. ${FINALIZE}`;
+  return remaining > 0 ? `Fix the problem shown in the filtered diagnostics, rewrite the files, and call run_tests again. ${attemptsLeft(remaining)}` : `No attempts are left. ${FINALIZE}`;
 }

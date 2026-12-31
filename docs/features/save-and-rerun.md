@@ -41,6 +41,8 @@ On a saved-code run, **Run again exactly** starts a linked run with that run's c
 
 If you retry an AI run of the same task, Auto-Mate carries earlier answered agent questions into the new AI request. It uses readable choice labels and your typed answers, places a retained follow-up directly after its parent with a **Follow-up** prefix, and keeps the latest answer when question wording repeats. This carried context is limited to 4,000 characters. A saved-code run has no AI request, so it does not use this context.
 
+**When a saved task does something Auto-Mate now blocks.** Every rerun and replay is read before it starts, with [the same rules](verification-execution-gate.md#what-auto-mate-refuses-to-start) as new code. A task saved before those rules existed may break one, for example because its test starts the script as a separate program. The run then stops and says: "This saved task does something Auto-Mate now blocks, so it was not run. Your file is not the problem. You can ask the AI to repair the task." Choose **Repair with AI**. The saved revision itself is not changed.
+
 ## Understanding the fit check
 
 The report has three outcomes: **This file fits the saved task’s recorded shape**, **This file fits, with warnings to review**, or **This file needs choices or repair before it can run**. A blocking finding prevents a saved-code start. Warnings allow a start but may affect the result. Information records an observation or a remembered decision.

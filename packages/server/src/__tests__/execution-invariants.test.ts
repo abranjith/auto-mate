@@ -21,8 +21,17 @@ function files(dir: string): string[] {
 }
 
 describe('execution boundaries', () => {
-  it('keeps shell and inline uv argument vectors out of execution and verification', () => {
-    for (const dir of ['execution', 'verification']) for (const file of files(path.join(source, dir))) expect(failures(readFileSync(file, 'utf8'), path.basename(file)), file).toEqual([]);
+  it('keeps shell and inline uv argument vectors out of execution, verification, and the safeguard', () => {
+    for (const dir of ['execution', 'verification', 'safeguard']) for (const file of files(path.join(source, dir))) expect(failures(readFileSync(file, 'utf8'), path.basename(file)), file).toEqual([]);
+  });
+
+  it('builds the unrestricted runner in one place, inside the safeguard wrapper', () => {
+    const production = files(source).filter((file) => !file.startsWith(path.join(source, '__tests__')) && !file.endsWith('.test.ts'));
+    const builders = production.filter((file) => readFileSync(file, 'utf8').includes('new UvPythonRunner('));
+    expect(builders.map((file) => path.relative(source, file))).toEqual(['index.ts']);
+    const composition = readFileSync(builders[0]!, 'utf8');
+    expect(composition.match(/new UvPythonRunner\(/g)).toHaveLength(1);
+    expect(composition).toContain('new SafeguardedPythonRunner(new UvPythonRunner(');
   });
 
   it('proves the source scan catches unsafe examples', () => {

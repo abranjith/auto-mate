@@ -48,7 +48,7 @@ function atGate(s: ReturnType<typeof setup>) {
 }
 
 describe('VerificationRepository', () => {
-  it('round-trips a pass with seven checks and counts equal to the partitioned findings', () => {
+  it('round-trips a pass with eight checks and counts equal to the partitioned findings', () => {
     const s = setup();
     const run = s.verifications.open({ executionId: s.execution.id, codeVersionId: s.sealed.id, contentDigest: s.sealed.contentDigest!, runtimeFingerprint: FP, runtimeDetail: RUNTIME });
     expect(run).toMatchObject({ status: 'running', settledAt: null, blockingCount: 0 });
@@ -64,7 +64,7 @@ describe('VerificationRepository', () => {
     const run = s.verifications.open({ executionId: s.execution.id, codeVersionId: s.sealed.id, contentDigest: s.sealed.contentDigest!, runtimeFingerprint: FP, runtimeDetail: RUNTIME });
     const settled = s.verifications.settle(run.id, { status: 'failed', summary: 'x', durationMs: 1, checks: [checks()[0]!] });
     expect(new Set(settled.checks.map(({ checkKey }) => checkKey))).toEqual(new Set(CHECK_KEYS));
-    expect(settled.checks.filter(({ status }) => status === 'skipped')).toHaveLength(6);
+    expect(settled.checks.filter(({ status }) => status === 'skipped')).toHaveLength(7);
   });
   it('finds by scope and never overwrites a pass for the same pair', () => {
     const s = setup();
@@ -87,7 +87,7 @@ describe('VerificationRepository', () => {
     expect(s.verifications.abortRunning(s.execution.id)).toBe(1);
     const latest = s.verifications.getWithChecks(s.verifications.getLatest(s.execution.id)!.id)!;
     expect(latest.status).toBe('aborted');
-    expect(latest.checks).toHaveLength(7);
+    expect(latest.checks).toHaveLength(8);
     expect(s.verifications.abortRunning(s.execution.id)).toBe(0);
   });
   it('cascades execution → run → check → finding, and removes the approval and the run row', () => {
@@ -95,7 +95,7 @@ describe('VerificationRepository', () => {
     const run = atGate(s);
     s.approvals.decide(toApproval(s, run.id), 'executing');
     s.runs.openGated(gated(s));
-    expect([count(s.c, 'verification_run'), count(s.c, 'verification_check'), count(s.c, 'verification_finding'), count(s.c, 'execution_approval'), count(s.c, 'script_run')]).toEqual([1, 7, 3, 1, 1]);
+    expect([count(s.c, 'verification_run'), count(s.c, 'verification_check'), count(s.c, 'verification_finding'), count(s.c, 'execution_approval'), count(s.c, 'script_run')]).toEqual([1, 8, 3, 1, 1]);
     s.c.client.prepare('DELETE FROM execution WHERE id = ?').run(s.execution.id);
     expect([count(s.c, 'verification_run'), count(s.c, 'verification_check'), count(s.c, 'verification_finding'), count(s.c, 'execution_approval'), count(s.c, 'script_run')]).toEqual([0, 0, 0, 0, 0]);
   });
