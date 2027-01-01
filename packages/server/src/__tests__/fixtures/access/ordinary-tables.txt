@@ -1,0 +1,568 @@
+Ordinary scripts about tables, dates, settings, and text. Every one must pass with no finding and nothing to show.
+A case starts at "### case", and each of its files at "### file".
+### case: filter rows by a date
+### file: main.py
+import json
+import os
+from datetime import date, timedelta
+from pathlib import Path
+
+import pandas as pd
+
+INPUT_DIR = Path(os.environ["AUTOMATE_INPUT_DIR"])
+OUTPUT_DIR = Path(os.environ["AUTOMATE_OUTPUT_DIR"])
+INPUT_FILE = INPUT_DIR / "1-orders.csv"
+
+
+def load_orders(path):
+    frame = pd.read_csv(path, dtype=str)
+    frame.columns = [column.strip() for column in frame.columns]
+    return frame
+
+
+def write_manifest(artifacts, notes):
+    with open(OUTPUT_DIR / "manifest.json", "w", encoding="utf-8") as handle:
+        json.dump({"artifacts": artifacts, "notes": notes}, handle, indent=2)
+
+
+def main():
+    today = date.fromisoformat(os.environ["AUTOMATE_AS_OF_DATE"])
+    orders = load_orders(INPUT_FILE)
+    orders["date"] = pd.to_datetime(orders["date"], errors="coerce")
+    recent = orders[orders["date"] >= pd.Timestamp(today - timedelta(days=30))]
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    recent.to_csv(OUTPUT_DIR / "recent.csv", index=False)
+    write_manifest([{"filename": "recent.csv", "type": "csv"}], [f"Left out {len(orders) - len(recent)} rows."])
+
+
+if __name__ == "__main__":
+    main()
+### file: test_main.py
+import os
+from pathlib import Path
+
+import pandas as pd
+
+import main
+
+
+def test_main(tmp_path, monkeypatch):
+    monkeypatch.setattr(main, "OUTPUT_DIR", tmp_path)
+    main.main()
+    result = pd.read_csv(tmp_path / "recent.csv")
+    assert set(result.columns) <= set(pd.read_csv(Path(os.environ["AUTOMATE_INPUT_DIR"]) / "1-orders.csv").columns)
+### case: folders passed as arguments
+### file: main.py
+import json
+import os
+import pandas as pd
+
+
+def process(input_path, output_dir):
+    df = pd.read_excel(input_path, sheet_name="Sales")
+    totals = df.groupby("region")["amount"].agg(["sum", "mean"]).reset_index()
+    out = os.path.join(output_dir, "totals.xlsx")
+    with pd.ExcelWriter(out, engine="xlsxwriter") as writer:
+        totals.to_excel(writer, sheet_name="Totals", index=False)
+        writer.sheets["Totals"].set_column(0, 2, 18)
+    return out
+
+
+def main(input_dir=None, output_dir=None):
+    input_dir = input_dir or os.environ["AUTOMATE_INPUT_DIR"]
+    output_dir = output_dir or os.environ.get("AUTOMATE_OUTPUT_DIR", "output")
+    os.makedirs(output_dir, exist_ok=True)
+    path = process(os.path.join(input_dir, "1-sales.xlsx"), output_dir)
+    with open(os.path.join(output_dir, "manifest.json"), "w") as f:
+        json.dump({"artifacts": [{"filename": os.path.basename(path), "type": "xlsx"}]}, f)
+
+
+if __name__ == "__main__":
+    main()
+### file: test_main.py
+import openpyxl
+from main import main, process
+
+
+def test_process(tmp_path):
+    main(output_dir=str(tmp_path))
+    book = openpyxl.load_workbook(tmp_path / "totals.xlsx")
+    assert book.sheetnames == ["Totals"]
+### case: one file for each value in a column
+### file: main.py
+import os
+import re
+from pathlib import Path
+import pandas as pd
+
+
+def safe_name(value):
+    return re.sub(r"[^A-Za-z0-9_-]+", "_", str(value)).strip("_") or "blank"
+
+
+def main():
+    out = Path(os.environ["AUTOMATE_OUTPUT_DIR"])
+    frame = pd.read_csv(Path(os.environ["AUTOMATE_INPUT_DIR"]) / "1-staff.csv")
+    names = []
+    for region, group in frame.groupby("region", dropna=False):
+        name = f"{safe_name(region)}.csv"
+        group.to_csv(out / name, index=False)
+        names.append(name)
+    (out / "index.txt").write_text("\n".join(names), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()
+### case: every file in the input folder
+### file: main.py
+import glob
+import os
+import pandas as pd
+
+folder = os.environ["AUTOMATE_INPUT_DIR"]
+frames = []
+for path in sorted(glob.glob(os.path.join(folder, "*.csv"))):
+    part = pd.read_csv(path)
+    part["source"] = os.path.basename(path)
+    frames.append(part)
+pd.concat(frames, ignore_index=True).to_csv(os.path.join(os.environ["AUTOMATE_OUTPUT_DIR"], "all.csv"), index=False)
+### case: listing a folder and choosing the first match
+### file: main.py
+import os
+from pathlib import Path
+import pandas as pd
+
+IN = Path(os.getenv("AUTOMATE_INPUT_DIR", "."))
+
+
+def find_input(ending):
+    matches = [p for p in IN.iterdir() if p.suffix.lower() == ending]
+    if not matches:
+        raise FileNotFoundError(f"No {ending} file")
+    return matches[0]
+
+
+def main():
+    frame = pd.read_csv(find_input(".csv"))
+    names = [name for name in os.listdir(IN) if name.endswith(".xlsx")]
+    for name in names:
+        print(pd.read_excel(os.path.join(IN, name)).shape)
+    first = next(IN.glob("*.csv"))
+    with first.open(newline="") as handle:
+        print(handle.readline(), len(frame))
+
+
+if __name__ == "__main__":
+    main()
+### case: a settings class
+### file: main.py
+import os
+from dataclasses import dataclass
+from pathlib import Path
+import pandas as pd
+
+
+@dataclass
+class Config:
+    input_dir: Path
+    output_dir: Path
+    limit: int = 10
+
+
+class Report:
+    def __init__(self, config):
+        self.config = config
+        self.target = config.output_dir / "top.csv"
+
+    def load(self):
+        return pd.read_csv(self.config.input_dir / "1-data.csv")
+
+    def run(self):
+        self.load().head(self.config.limit).to_csv(self.target, index=False)
+
+
+def main():
+    config = Config(Path(os.environ["AUTOMATE_INPUT_DIR"]), output_dir=Path(os.environ["AUTOMATE_OUTPUT_DIR"]))
+    Report(config).run()
+
+
+if __name__ == "__main__":
+    main()
+### case: helper files
+### file: main.py
+from lib.paths import input_file, output_file
+from lib import tables
+
+
+def main():
+    frame = tables.read(input_file("1-data.csv"))
+    tables.write(frame, output_file("clean.csv"))
+
+
+if __name__ == "__main__":
+    main()
+### file: lib/paths.py
+import os
+
+
+def input_file(name):
+    return os.path.join(os.environ["AUTOMATE_INPUT_DIR"], name)
+
+
+def output_file(name):
+    folder = os.environ["AUTOMATE_OUTPUT_DIR"]
+    os.makedirs(folder, exist_ok=True)
+    return os.path.join(folder, name)
+### file: lib/tables.py
+import pandas as pd
+
+
+def read(path):
+    return pd.read_csv(path, encoding="utf-8-sig")
+
+
+def write(frame, path):
+    frame.drop_duplicates().to_csv(path, index=False)
+### case: settings a person can change
+### file: main.py
+import json
+import os
+import pandas as pd
+
+
+def settings():
+    values = json.loads(os.environ.get("AUTOMATE_SETTINGS", "{}"))
+    return {"months": int(values.get("months", 6)), "label": str(values.get("label", "Old"))}
+
+
+def main():
+    chosen = settings()
+    frame = pd.read_csv(f"{os.environ['AUTOMATE_INPUT_DIR']}/1-items.csv", parse_dates=["bought"])
+    now = pd.Timestamp(os.environ["AUTOMATE_AS_OF_DATE"])
+    frame["age"] = frame["bought"].apply(lambda day: chosen["label"] if day < now - pd.DateOffset(months=chosen["months"]) else "")
+    frame.to_csv(f"{os.environ['AUTOMATE_OUTPUT_DIR']}/items.csv", index=False)
+
+
+main()
+### file: test_main.py
+import json
+import runpy
+
+
+def test_setting(monkeypatch, tmp_path):
+    monkeypatch.setenv("AUTOMATE_SETTINGS", json.dumps({"months": 2}))
+    monkeypatch.setenv("AUTOMATE_OUTPUT_DIR", str(tmp_path))
+    runpy.run_path("main.py", run_name="__main__")
+    assert (tmp_path / "items.csv").exists()
+### case: large file in parts
+### file: main.py
+import os
+import pandas as pd
+
+source = os.path.join(os.environ["AUTOMATE_INPUT_DIR"], "1-big.csv")
+target = os.path.join(os.environ["AUTOMATE_OUTPUT_DIR"], "kept.csv")
+first = True
+for chunk in pd.read_csv(source, chunksize=50_000):
+    kept = chunk.query("amount > 100 and status == 'open'")
+    kept.to_csv(target, mode="w" if first else "a", header=first, index=False)
+    first = False
+### case: reading values by column name
+### file: main.py
+import os
+import pandas as pd
+
+COLUMNS = ["name", "city"]
+frame = pd.read_csv(os.environ["AUTOMATE_INPUT_DIR"] + "/1-people.csv")
+lines = []
+for row in frame.itertuples(index=False):
+    parts = []
+    for column in frame.columns:
+        value = getattr(row, column)
+        parts.append(str(value))
+    lines.append(", ".join(parts))
+for method in ("min", "max"):
+    print(method, getattr(frame["age"], method)())
+for part in ("year", "month"):
+    frame[part] = getattr(pd.to_datetime(frame["born"]).dt, part)
+with open(os.environ["AUTOMATE_OUTPUT_DIR"] + "/people.txt", "w", encoding="utf-8") as out:
+    out.write("\n".join(lines))
+### case: joining two files
+### file: main.py
+import os
+import sys
+import logging
+from pathlib import Path
+import pandas as pd
+
+logging.basicConfig(level=logging.INFO, format="%(message)s")
+log = logging.getLogger(__name__)
+FILES = {"orders": "1-orders.csv", "people": "2-people.csv"}
+
+
+def load(folder):
+    return {name: pd.read_csv(folder / filename) for name, filename in FILES.items()}
+
+
+def main() -> int:
+    source, target = Path(os.environ["AUTOMATE_INPUT_DIR"]), Path(os.environ["AUTOMATE_OUTPUT_DIR"])
+    tables = load(source)
+    merged = tables["orders"].merge(tables["people"], on="id", how="left", validate="m:1")
+    log.info("Merged %d rows", len(merged))
+    merged.to_csv(target / "merged.csv", index=False)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+### case: a path for each output in a dictionary
+### file: main.py
+import os
+from pathlib import Path
+import pandas as pd
+
+OUT = Path(os.environ["AUTOMATE_OUTPUT_DIR"])
+TARGETS = {"csv": OUT / "a.csv", "json": OUT / "a.json"}
+
+
+def save(frame, kind, path):
+    if kind == "csv":
+        frame.to_csv(path, index=False)
+    else:
+        frame.to_json(path, orient="records")
+
+
+frame = pd.DataFrame({"a": [1, 2]})
+for kind, path in TARGETS.items():
+    path.parent.mkdir(parents=True, exist_ok=True)
+    save(frame, kind, path)
+TARGETS["csv"].with_suffix(".txt").write_text("done")
+### case: text in memory
+### file: main.py
+import io
+import os
+import zipfile
+import pandas as pd
+
+text = io.StringIO("a,b\n1,2\n")
+frame = pd.read_csv(text)
+buffer = io.BytesIO()
+frame.to_excel(buffer, index=False)
+with zipfile.ZipFile(os.path.join(os.environ["AUTOMATE_OUTPUT_DIR"], "all.zip"), "w") as archive:
+    archive.writestr("a.xlsx", buffer.getvalue())
+print(frame.to_string(index=False), frame.to_html(), frame.to_json(orient="records"), frame.to_markdown(index=False))
+### case: renaming and replacing in tables
+### file: main.py
+import pandas as pd
+
+frame = pd.DataFrame({"os": ["win"], "system": ["a"], "path": ["C:/x"], "requests": [1]})
+frame = frame.rename(columns={"os": "platform"}).replace("win", "windows")
+print(frame.platform.str.replace("win", "Win"), frame.system.value_counts(), frame.requests.sum(), frame.copy())
+print(frame["path"].str.startswith("C:"), frame.system == "a")
+### case: threads
+### file: main.py
+import os
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+import pandas as pd
+
+IN = Path(os.environ["AUTOMATE_INPUT_DIR"])
+
+
+def count(path):
+    return path.name, len(pd.read_csv(path))
+
+
+def main():
+    paths = list(IN.glob("*.csv"))
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for name, rows in pool.map(count, paths):
+            print(name, rows)
+        jobs = [pool.submit(count, path) for path in paths]
+        for job in as_completed(jobs):
+            print(job.result())
+        sizes = list(pool.map(pd.read_csv, paths))
+        print(len(sizes))
+
+
+main()
+### case: asyncio
+### file: main.py
+import asyncio
+import os
+from pathlib import Path
+
+
+async def read(path):
+    return await asyncio.to_thread(path.read_text, encoding="utf-8")
+
+
+async def size(path):
+    return len(path.read_bytes())
+
+
+async def main():
+    files = [item for item in Path(os.environ["AUTOMATE_INPUT_DIR"]).iterdir() if item.is_file()]
+    async with asyncio.timeout(10):
+        print(await asyncio.gather(*(size(item) for item in files)))
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
+### case: csv module and generators
+### file: main.py
+import csv
+import os
+from collections import Counter, defaultdict
+from contextlib import contextmanager
+
+
+@contextmanager
+def table(name):
+    with open(os.path.join(os.environ["AUTOMATE_OUTPUT_DIR"], name), "w", newline="", encoding="utf-8") as handle:
+        yield csv.writer(handle)
+
+
+def rows(path):
+    with open(path, newline="", encoding="utf-8-sig") as handle:
+        yield from csv.DictReader(handle)
+
+
+totals = Counter()
+groups = defaultdict(list)
+for row in rows(os.path.join(os.environ["AUTOMATE_INPUT_DIR"], "1-sales.csv")):
+    totals[row["region"]] += float(row["amount"] or 0)
+    groups[row["region"]].append(row)
+with table("totals.csv") as writer:
+    writer.writerow(["region", "total"])
+    writer.writerows(sorted(totals.items()))
+### case: a database in memory
+### file: main.py
+import os
+import sqlite3
+import pandas as pd
+
+connection = sqlite3.connect(":memory:")
+frame = pd.read_csv(os.path.join(os.environ["AUTOMATE_INPUT_DIR"], "1-a.csv"))
+frame.to_sql("items", connection, index=False)
+answer = pd.read_sql("select category, count(*) as n from items group by category", connection)
+answer.to_csv(os.path.join(os.environ["AUTOMATE_OUTPUT_DIR"], "n.csv"), index=False)
+### case: a temporary folder
+### file: main.py
+import os
+import shutil
+import tempfile
+from pathlib import Path
+
+OUT = Path(os.environ["AUTOMATE_OUTPUT_DIR"])
+with tempfile.TemporaryDirectory() as folder:
+    work = Path(folder) / "work"
+    work.mkdir()
+    (work / "a.txt").write_text("x")
+    shutil.make_archive(str(OUT / "files"), "zip", work)
+with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False) as handle:
+    handle.write("a")
+shutil.move(handle.name, OUT / "b.csv")
+### case: arguments with defaults
+### file: main.py
+import argparse
+import os
+from pathlib import Path
+
+
+def build(source: Path, target: Path | None = None, *, title: str = "Report"):
+    target = target or source.parent / "x.txt"
+    target.write_text(title + source.read_text())
+    return target
+
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--title", default="Report")
+options = parser.parse_args()
+build(Path(os.environ["AUTOMATE_INPUT_DIR"]) / "a" / "1.txt", Path(os.environ["AUTOMATE_OUTPUT_DIR"]) / "1.txt", title=options.title)
+### case: copies and backups of its own output
+### file: main.py
+import os
+import shutil
+from pathlib import Path
+
+OUT = Path(os.environ["AUTOMATE_OUTPUT_DIR"])
+draft = OUT / "draft.txt"
+draft.write_text("x")
+draft.rename(OUT / "final.txt")
+shutil.copy(OUT / "final.txt", OUT / "copy.txt")
+if (OUT / "copy.txt").exists():
+    (OUT / "copy.txt").unlink(missing_ok=True)
+for item in OUT.glob("*.tmp"):
+    os.remove(item)
+### case: percent and format text
+### file: main.py
+import os
+
+OUT = os.environ["AUTOMATE_OUTPUT_DIR"]
+for number in range(3):
+    with open("%s/part-%d.txt" % (OUT, number), "w") as handle:
+        handle.write("{:>10}".format(number))
+    with open("{}/copy-{}.txt".format(OUT, number), "w") as handle:
+        handle.write("{0:.2f}".format(number))
+    with open(OUT + "/last-" + str(number) + ".txt", "w") as handle:
+        print("=" * 40, file=handle)
+### case: exceptions and context
+### file: main.py
+import os
+import sys
+import traceback
+from pathlib import Path
+
+
+class InputError(ValueError):
+    """Raised when the file is not usable."""
+
+    def __init__(self, message, row=None):
+        super().__init__(message)
+        self.row = row
+
+
+def read(path: str) -> list[str]:
+    try:
+        return Path(path).read_text(encoding="utf-8").splitlines()
+    except UnicodeDecodeError:
+        return Path(path).read_text(encoding="latin-1").splitlines()
+    except FileNotFoundError as error:
+        raise InputError("missing") from error
+
+
+try:
+    print(len(read(os.path.join(os.environ["AUTOMATE_INPUT_DIR"], "1-a.txt"))))
+except InputError as error:
+    traceback.print_exc()
+    print(type(error).__name__, error.__class__.__name__, file=sys.stderr)
+    sys.exit(1)
+### case: xml and ini files
+### file: main.py
+import configparser
+import os
+import xml.etree.ElementTree as ET
+
+base = os.environ["AUTOMATE_INPUT_DIR"]
+tree = ET.parse(os.path.join(base, "1-a.xml"))
+for item in tree.getroot().iter("item"):
+    print(item.get("name"), item.text)
+parser = configparser.ConfigParser()
+parser.read(os.path.join(base, "2-a.ini"))
+### case: one pass over many numbers
+### file: main.py
+import gc
+import math
+import os
+import random
+import statistics
+import time
+import numpy as np
+
+random.seed(7)
+start = time.perf_counter()
+values = np.random.default_rng(7).normal(size=1000)
+np.savetxt(os.path.join(os.environ["AUTOMATE_OUTPUT_DIR"], "v.txt"), values)
+loaded = np.loadtxt(os.path.join(os.environ["AUTOMATE_OUTPUT_DIR"], "v.txt"))
+gc.collect()
+print(statistics.mean(loaded), math.floor(time.perf_counter() - start), np.__version__)

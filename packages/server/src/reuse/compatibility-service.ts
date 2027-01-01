@@ -1,5 +1,5 @@
 import { Value } from '@sinclair/typebox/value';
-import { classifyFindings, InputContractSchema, RevisionIntegrityError, TemplateNotFoundError, TemplateRevisionNotFoundError, UploadAlreadyAttachedError, UploadNotFoundError, ValidationError, buildTableIndex, rekeyRules, checkCompatibility, compatibilityDigest, resolveAsOf, type AsOf, type CompatibilityReport, type InputContract, type RuntimeDetail } from '@automate/core';
+import { classifyFindings, InputContractSchema, RevisionIntegrityError, TemplateNotFoundError, TemplateRevisionNotFoundError, UploadAlreadyAttachedError, UploadNotFoundError, ValidationError, buildTableIndex, rekeyRules, checkCompatibility, compatibilityDigest, resolveAsOf, type AsOf, type CompatibilityReport, type InputContract, type RuntimeDetail, type SavedStart } from '@automate/core';
 import type { Logger } from 'pino';
 import type { TemplateRepository, TemplateRevisionRow } from '../db/repositories/template-repository';
 import type { ExecutionReuseRepository } from '../db/repositories/execution-reuse-repository';
@@ -7,9 +7,10 @@ import type { ExecutionRepository } from '../db/repositories/execution-repositor
 import type { UploadRepository } from '../db/repositories/upload-repository';
 import type { UploadProfileRepository } from '../db/repositories/upload-profile-repository';
 import type { RuntimeEnvironmentRepository } from '../db/repositories/runtime-environment-repository';
+import type { SavedApprovals } from './saved-approvals';
 import { defaultTimeZone } from '../execution/as-of-storage';
 
-export interface CompatibilityServiceDependencies { readonly templates: TemplateRepository; readonly reuse: ExecutionReuseRepository; readonly executions: ExecutionRepository; readonly uploads: UploadRepository; readonly profiles: UploadProfileRepository; readonly runtime: RuntimeEnvironmentRepository; readonly logger: Pick<Logger, 'debug'>; readonly now?: () => Date }
+export interface CompatibilityServiceDependencies { readonly templates: TemplateRepository; readonly reuse: ExecutionReuseRepository; readonly executions: ExecutionRepository; readonly uploads: UploadRepository; readonly profiles: UploadProfileRepository; readonly runtime: RuntimeEnvironmentRepository; readonly saved: Pick<SavedApprovals, 'covering' | 'startOf'>; readonly logger: Pick<Logger, 'debug'>; readonly now?: () => Date }
 export interface CompatibilityRequest { readonly uploadIds: readonly number[]; readonly asOfDate?: string | null; readonly timeZone?: string | null; readonly asOf?: AsOf }
 export interface CheckedCompatibility { readonly report: CompatibilityReport; readonly digest: string; readonly asOf: AsOf; readonly revision: TemplateRevisionRow; readonly contract: InputContract }
 
@@ -31,6 +32,9 @@ export class CompatibilityService {
     if (!revision) throw new TemplateRevisionNotFoundError(templateId);
     return this.check(revision, request, true);
   }
+
+  /** What **Start** will do for a revision: run it, or check it first. @throws RevisionIntegrityError when a stored file changed. */
+  startOf(revision: TemplateRevisionRow): SavedStart { return this.deps.saved.startOf(revision, this.deps.runtime.getReady('script')?.fingerprint ?? null); }
 
   checkExecution(executionId: number): CheckedCompatibility {
     const execution = this.deps.executions.getById(executionId);
@@ -68,7 +72,11 @@ export class CompatibilityService {
       const resolved = resolveAsOf({ nowMs: asOf.source === 'now' ? asOf.at * 1000 : nowMs, timeZone: asOf.timeZone, ...(asOf.source === 'chosen' ? { chosenDate: asOf.date } : {}) });
       if (resolved.date !== asOf.date || (asOf.source === 'chosen' && resolved.at !== asOf.at) || (asOf.source === 'now' && asOf.at * 1000 > nowMs)) throw new ValidationError('The as-of date changed. Check compatibility again.');
     }
-    const report = checkCompatibility(contract, { inputs: inputs.map((input) => ({ position: input.position, uploadId: input.uploadId, label: input.label, format: input.format, tables: input.tables, profiled: uploads[input.position]?.profileStatus === 'profiled' })), findings, tableIndex: index }, { templateId: revision.templateId, revisionNumber: revision.revisionNumber, revisionRuntime: { fingerprint: revision.runtimeFingerprint, detail: JSON.parse(revision.runtimeDetail) as RuntimeDetail }, currentRuntime: current?.fingerprint && detail ? { fingerprint: current.fingerprint, detail } : null, readsWallClock: revision.readsWallClock, asOf });
+    const saved = { fingerprint: revision.runtimeFingerprint, detail: JSON.parse(revision.runtimeDetail) as RuntimeDetail };
+    const now = current?.fingerprint && detail ? { fingerprint: current.fingerprint, detail } : null;
+    // Code approved on today's Python has already been checked there, so the change since it was saved is no news.
+    const revisionRuntime = now && this.deps.saved.covering(revision.id, revision.contentDigest, now.fingerprint) ? now : saved;
+    const report = checkCompatibility(contract, { inputs: inputs.map((input) => ({ position: input.position, uploadId: input.uploadId, label: input.label, format: input.format, tables: input.tables, profiled: uploads[input.position]?.profileStatus === 'profiled' })), findings, tableIndex: index }, { templateId: revision.templateId, revisionNumber: revision.revisionNumber, revisionRuntime, currentRuntime: now, readsWallClock: revision.readsWallClock, asOf });
     this.deps.logger.debug({ templateId: revision.templateId, status: report.status, blocking: report.findings.filter((item) => item.severity === 'blocking').length, advisory: report.findings.filter((item) => item.severity === 'advisory').length }, 'saved task compatibility checked');
     return { report, digest: compatibilityDigest(report), asOf, revision, contract };
   }

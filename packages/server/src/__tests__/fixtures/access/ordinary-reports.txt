@@ -1,0 +1,513 @@
+Ordinary scripts about Excel, charts, maps, reports, and tests. Every one must pass with no finding and nothing to show.
+### case: styled workbook with openpyxl
+### file: main.py
+import os
+import openpyxl
+from openpyxl.styles import Font, PatternFill
+from openpyxl.utils import get_column_letter
+
+book = openpyxl.Workbook()
+sheet = book.active
+sheet.title = "Totals"
+sheet.append(["Region", "Total"])
+for cell in sheet[1]:
+    cell.font = Font(bold=True)
+    cell.fill = PatternFill("solid", fgColor="DDDDDD")
+sheet.column_dimensions[get_column_letter(1)].width = 20
+path = os.path.join(os.environ["AUTOMATE_OUTPUT_DIR"], "totals.xlsx")
+book.save(path)
+check = openpyxl.load_workbook(path)
+print(check.sheetnames)
+### case: workbook with a chart
+### file: main.py
+import os
+from pathlib import Path
+import pandas as pd
+
+out = Path(os.environ["AUTOMATE_OUTPUT_DIR"]) / "chart.xlsx"
+frame = pd.DataFrame({"month": ["Jan", "Feb"], "sales": [3, 4]})
+with pd.ExcelWriter(out, engine="xlsxwriter") as writer:
+    frame.to_excel(writer, sheet_name="Data", index=False)
+    book, sheet = writer.book, writer.sheets["Data"]
+    chart = book.add_chart({"type": "column"})
+    chart.add_series({"values": "=Data!$B$2:$B$3"})
+    sheet.insert_chart("D2", chart)
+### case: every sheet of a workbook
+### file: main.py
+import os
+from pathlib import Path
+import pandas as pd
+
+source = Path(os.environ["AUTOMATE_INPUT_DIR"], "1-book.xlsx")
+workbook = pd.ExcelFile(source)
+parts = {name: workbook.parse(name) for name in workbook.sheet_names}
+combined = pd.concat([pd.read_excel(workbook, sheet_name=name).assign(sheet=name) for name in parts])
+combined.to_csv(Path(os.environ["AUTOMATE_OUTPUT_DIR"], "all.csv"), index=False)
+### case: matplotlib charts in a loop
+### file: main.py
+import os
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import pandas as pd
+
+OUT = os.environ["AUTOMATE_OUTPUT_DIR"]
+frame = pd.read_csv(os.path.join(os.environ["AUTOMATE_INPUT_DIR"], "1-a.csv"))
+
+
+def draw(column):
+    figure, axis = plt.subplots(figsize=(8, 4))
+    frame[column].plot(ax=axis, title=column)
+    figure.tight_layout()
+    figure.savefig(os.path.join(OUT, f"{column}.png"), dpi=120)
+    plt.close(figure)
+
+
+for column in frame.select_dtypes("number").columns:
+    draw(column)
+### case: matplotlib chart inside a web page
+### file: main.py
+import base64
+import io
+import os
+import matplotlib.pyplot as plt
+
+plt.rcParams["axes.grid"] = True
+figure, axis = plt.subplots()
+axis.pie([1, 2], labels=["a", "b"])
+buffer = io.BytesIO()
+figure.savefig(buffer, format="png")
+encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+html = f'<html><body><img src="data:image/png;base64,{encoded}"><a href="https://example.org">More</a></body></html>'
+with open(os.path.join(os.environ["AUTOMATE_OUTPUT_DIR"], "report.html"), "w", encoding="utf-8") as handle:
+    handle.write(html)
+### case: plotly page and its numbers
+### file: main.py
+import json
+import os
+from pathlib import Path
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import plotly.io as pio
+from plotly.subplots import make_subplots
+
+pio.templates.default = "plotly_white"
+OUT = Path(os.environ["AUTOMATE_OUTPUT_DIR"])
+
+
+def build(frame: pd.DataFrame) -> go.Figure:
+    figure = px.line(frame, x="month", y="total", render_mode="svg", title="Totals")
+    figure.update_layout(hovermode="x unified", legend=dict(orientation="h"))
+    return figure
+
+
+frame = pd.DataFrame({"month": ["Jan"], "total": [3]})
+build(frame).write_html(OUT / "totals.html", include_plotlyjs=True, full_html=True)
+both = make_subplots(rows=1, cols=2)
+both.add_trace(go.Bar(x=[1], y=[2]), row=1, col=1)
+pio.write_html(both, file=str(OUT / "both.html"), include_plotlyjs=True)
+frame.to_csv(OUT / "totals.csv", index=False)
+(OUT / "manifest.json").write_text(json.dumps({"artifacts": [], "notes": []}))
+### case: two charts in one page
+### file: main.py
+import os
+import plotly.graph_objects as go
+
+figures = [go.Figure(go.Bar(x=["a"], y=[n])) for n in (1, 2)]
+parts = [figure.to_html(full_html=False, include_plotlyjs=index == 0) for index, figure in enumerate(figures)]
+page = "<html><body>" + "".join(parts) + "</body></html>"
+with open(os.path.join(os.environ["AUTOMATE_OUTPUT_DIR"], "both.html"), "w", encoding="utf-8") as handle:
+    handle.write(page)
+### case: a map
+### file: main.py
+import os
+from pathlib import Path
+import pandas as pd
+from automate_map import write_point_map
+
+
+def main():
+    source, out = Path(os.environ["AUTOMATE_INPUT_DIR"]), Path(os.environ["AUTOMATE_OUTPUT_DIR"])
+    frame = pd.read_csv(source / "1-places.csv").dropna(subset=["lat", "lon"])
+    write_point_map(frame, lat="lat", lon="lon", path=out / "map.html", color="kind", title="Places")
+    write_point_map(frame.head(10), lat="lat", lon="lon", path=os.path.join(out, "first.html"))
+
+
+if __name__ == "__main__":
+    main()
+### case: a jinja report
+### file: main.py
+import os
+from datetime import datetime
+from zoneinfo import ZoneInfo
+from jinja2 import Environment, BaseLoader, select_autoescape
+
+PAGE = """<!doctype html><title>{{ title }}</title>
+{% for row in rows %}<tr><td>{{ row.name }}</td><td>{{ '%.2f' | format(row.total) }}</td></tr>{% endfor %}"""
+now = datetime.fromisoformat(os.environ["AUTOMATE_AS_OF"]).astimezone(ZoneInfo(os.environ["AUTOMATE_TIMEZONE"]))
+environment = Environment(loader=BaseLoader(), autoescape=select_autoescape(default_for_string=True))
+html = environment.from_string(PAGE).render(title=f"Report {now:%d %B %Y}", rows=[{"name": "a", "total": 2}])
+output_path = os.path.join(os.environ["AUTOMATE_OUTPUT_DIR"], "report.html")
+with open(output_path, mode="w", encoding="utf-8") as file:
+    file.write(html)
+### case: a markdown report with links
+### file: main.py
+import os
+import textwrap
+from pathlib import Path
+
+LINKS = {"Help": "https://example.org/help", "Contact": "mailto:help@example.org"}
+body = "\n".join(f"- [{name}]({link})" for name, link in LINKS.items())
+text = textwrap.dedent("""
+    # Report
+    See https://example.org/about for more.
+""") + body
+Path(os.environ["AUTOMATE_OUTPUT_DIR"]).joinpath("report.md").write_text(text, encoding="utf-8")
+### case: links in a table
+### file: main.py
+import os
+from urllib.parse import quote, urlencode, urlparse
+import pandas as pd
+
+frame = pd.read_csv(os.path.join(os.environ["AUTOMATE_INPUT_DIR"], "1-links.csv"))
+frame["site"] = frame["link"].map(lambda link: urlparse(link).netloc)
+frame["search"] = ["https://example.org/search?" + urlencode({"q": name}) for name in frame["name"]]
+frame["map"] = "https://example.org/map/" + frame["city"].map(quote)
+frame.to_csv(os.path.join(os.environ["AUTOMATE_OUTPUT_DIR"], "links.csv"), index=False)
+### case: reading a saved web page
+### file: main.py
+import os
+from pathlib import Path
+import pandas as pd
+from bs4 import BeautifulSoup
+from lxml import etree
+
+page = Path(os.environ["AUTOMATE_INPUT_DIR"]) / "1-page.html"
+soup = BeautifulSoup(page.read_text(encoding="utf-8"), "html.parser")
+rows = [[cell.get_text(strip=True) for cell in row.find_all("td")] for row in soup.select("table tr")]
+links = [a["href"] for a in soup.find_all("a", href=True) if a["href"].startswith("http")]
+tree = etree.parse(str(page), etree.HTMLParser())
+print(len(links), tree.getroot().tag)
+pd.DataFrame(rows).to_csv(Path(os.environ["AUTOMATE_OUTPUT_DIR"]) / "rows.csv", index=False)
+### case: dates with dateutil
+### file: main.py
+import calendar
+import locale
+import os
+from datetime import datetime, timezone
+from dateutil import parser, tz
+from dateutil.relativedelta import relativedelta
+
+day = parser.parse(os.environ["AUTOMATE_AS_OF"])
+print(day + relativedelta(months=-1), calendar.month_name[day.month], tz.gettz("Europe/Paris"), timezone.utc)
+print(datetime.strptime("31/12/2026", "%d/%m/%Y").strftime("%Y/%m/%d"), locale.getlocale())
+### case: tests with fixtures and parameters
+### file: main.py
+import os
+from pathlib import Path
+import pandas as pd
+
+
+def clean(frame):
+    return frame.dropna().rename(columns=str.lower)
+
+
+def run(source, target):
+    clean(pd.read_csv(source)).to_csv(target, index=False)
+
+
+def main():
+    run(Path(os.environ["AUTOMATE_INPUT_DIR"]) / "1-a.csv", Path(os.environ["AUTOMATE_OUTPUT_DIR"]) / "a.csv")
+
+
+if __name__ == "__main__":
+    main()
+### file: test_main.py
+import importlib
+import os
+import sys
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import main
+
+
+@pytest.fixture
+def sample(tmp_path):
+    path = tmp_path / "sample.csv"
+    path.write_text("A,B\n1,2\n,3\n")
+    return path
+
+
+@pytest.fixture(autouse=True)
+def output(tmp_path, monkeypatch):
+    folder = tmp_path / "out"
+    folder.mkdir()
+    monkeypatch.setenv("AUTOMATE_OUTPUT_DIR", str(folder))
+    sys.modules.pop("main", None)
+    yield folder
+
+
+@pytest.mark.parametrize("name,rows", [("a.csv", 1), ("b.csv", 1)])
+def test_run(sample, output, name, rows):
+    main.run(sample, output / name)
+    assert len(pd.read_csv(output / name)) == rows
+
+
+def test_missing(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        main.run(tmp_path / "none.csv", tmp_path / "x.csv")
+
+
+def test_reload(output):
+    importlib.reload(main)
+    main.main()
+    assert os.listdir(output) == ["a.csv"]
+
+
+def test_patched(monkeypatch, output):
+    monkeypatch.setattr(pd, "read_csv", lambda path: pd.DataFrame({"A": [1]}))
+    main.main()
+### case: a class that keeps its files
+### file: main.py
+import json
+import os
+from functools import lru_cache
+from pathlib import Path
+
+
+class Store:
+    """Keeps results."""
+
+    FILENAME = "results.json"
+
+    def __init__(self, folder: str | None = None):
+        self._folder = Path(folder or os.environ["AUTOMATE_OUTPUT_DIR"])
+        self._items: list[dict] = []
+
+    @property
+    def path(self) -> Path:
+        return self._folder / self.FILENAME
+
+    def add(self, **item):
+        self._items.append(item)
+        return self
+
+    def save(self):
+        self.path.write_text(json.dumps(self._items))
+
+    @classmethod
+    def default(cls):
+        return cls()
+
+
+@lru_cache(maxsize=1)
+def source():
+    return Path(os.environ["AUTOMATE_INPUT_DIR"])
+
+
+store = Store.default()
+store.add(size=(source() / "1-a.csv").stat().st_size).save()
+### case: type hints and enums
+### file: main.py
+from __future__ import annotations
+
+import os
+from enum import Enum
+from typing import Any, Callable, Iterable, NamedTuple, Protocol
+
+
+class Kind(Enum):
+    OPEN = "open"
+    CLOSED = "closed"
+
+
+class Row(NamedTuple):
+    name: str
+    kind: Kind
+
+
+Rule = Callable[[Row], bool]
+
+
+class Writer(Protocol):
+    def write(self, text: str) -> Any: ...
+
+
+def count(rows: Iterable[Row], rule: Rule) -> int:
+    return sum(1 for row in rows if rule(row))
+
+
+print(count([Row("a", Kind.OPEN)], lambda row: row.kind is Kind.OPEN), os.linesep.encode(), vars(Row("a", Kind.OPEN)) if False else "")
+### case: a decorator of its own
+### file: main.py
+import functools
+import os
+import time
+
+
+def timed(function):
+    @functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        started = time.monotonic()
+        result = function(*args, **kwargs)
+        print(function.__name__, time.monotonic() - started)
+        return result
+
+    return wrapper
+
+
+@timed
+def build():
+    with open(os.path.join(os.environ["AUTOMATE_OUTPUT_DIR"], "a.txt"), "w") as handle:
+        handle.write("a")
+
+
+build()
+### case: a table of steps
+### file: main.py
+import os
+from pathlib import Path
+import pandas as pd
+
+
+def totals(frame, out):
+    frame.sum(numeric_only=True).to_csv(out)
+
+
+def counts(frame, out):
+    frame.count().to_csv(out)
+
+
+STEPS = [("totals.csv", totals), ("counts.csv", counts)]
+OUT = Path(os.environ["AUTOMATE_OUTPUT_DIR"])
+frame = pd.read_csv(Path(os.environ["AUTOMATE_INPUT_DIR"]) / "1-a.csv")
+for name, step in STEPS:
+    step(frame, OUT / name)
+### case: checking encodings
+### file: main.py
+import codecs
+import os
+import pandas as pd
+
+
+def read_any(path):
+    for encoding in ("utf-8-sig", "cp1252", "latin-1"):
+        try:
+            return pd.read_csv(path, encoding=encoding, sep=None, engine="python")
+        except (UnicodeDecodeError, pd.errors.ParserError):
+            continue
+    raise ValueError("unreadable")
+
+
+path = os.path.join(os.environ["AUTOMATE_INPUT_DIR"], "1-a.csv")
+with open(path, "rb") as handle:
+    print(handle.read(3) == codecs.BOM_UTF8)
+with codecs.open(path, "r", encoding="utf-8") as handle:
+    print(handle.readline())
+print(read_any(path).shape)
+### case: money and rounding
+### file: main.py
+import os
+from decimal import ROUND_HALF_UP, Decimal
+import pandas as pd
+
+pd.options.display.max_columns = 20
+pd.set_option("display.width", 120)
+
+
+def money(value):
+    return Decimal(str(value).replace(".", "").replace(",", ".")).quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+
+frame = pd.read_csv(os.path.join(os.environ["AUTOMATE_INPUT_DIR"], "1-a.csv"), converters={"amount": money})
+frame["amount"] = frame["amount"].apply(lambda value: f"{value:,.2f}")
+frame.to_csv(os.path.join(os.environ["AUTOMATE_OUTPUT_DIR"], "money.csv"), index=False)
+### case: a pivot with several outputs
+### file: main.py
+import json
+import os
+from pathlib import Path
+import pandas as pd
+
+OUT = Path(os.environ["AUTOMATE_OUTPUT_DIR"])
+artifacts = []
+
+
+def save(frame: pd.DataFrame, filename: str, title: str) -> None:
+    path = OUT / filename
+    if path.suffix == ".xlsx":
+        frame.to_excel(path)
+    else:
+        frame.to_csv(path)
+    artifacts.append({"filename": path.name, "type": path.suffix[1:], "title": title})
+
+
+frame = pd.read_csv(Path(os.environ["AUTOMATE_INPUT_DIR"]) / "1-a.csv")
+pivot = frame.pivot_table(index="region", columns="month", values="amount", aggfunc="sum", fill_value=0)
+save(pivot, "pivot.xlsx", "Pivot")
+save(pivot.stack().reset_index(name="amount"), "long.csv", "Long")
+(OUT / "manifest.json").write_text(json.dumps({"artifacts": artifacts}), encoding="utf-8")
+### case: an image
+### file: main.py
+import os
+from PIL import Image, ImageDraw
+
+image = Image.new("RGB", (100, 50), "white")
+ImageDraw.Draw(image).text((5, 5), "Hi", fill="black")
+image.save(os.path.join(os.environ["AUTOMATE_OUTPUT_DIR"], "hi.png"))
+with Image.open(os.path.join(os.environ["AUTOMATE_OUTPUT_DIR"], "hi.png")) as again:
+    print(again.size)
+### case: text search
+### file: main.py
+import hashlib
+import os
+import re
+import string
+import unicodedata
+from difflib import get_close_matches
+
+WORD = re.compile(r"^(https?://|/home/|C:\\)")
+text = unicodedata.normalize("NFKD", "Café").encode("ascii", "ignore").decode()
+print(WORD.match(text), get_close_matches("aple", ["apple"]), hashlib.sha256(text.encode()).hexdigest()[:8])
+print(text.translate(str.maketrans("", "", string.punctuation)), os.path.splitext("a/b.csv")[1])
+### case: a progress file
+### file: main.py
+import os
+from pathlib import Path
+
+OUT = Path(os.environ["AUTOMATE_OUTPUT_DIR"]).resolve()
+log = OUT / "logs" / "run.log"
+log.parent.mkdir(parents=True, exist_ok=True)
+with log.open("a", encoding="utf-8") as handle:
+    for step in range(3):
+        handle.write(f"step {step}\n")
+print(log.relative_to(OUT), log.exists(), log.stat().st_size, OUT.name)
+for root, folders, files in os.walk(OUT):
+    for name in files:
+        print(os.path.getsize(os.path.join(root, name)))
+### case: output folder from a function
+### file: main.py
+import os
+import pathlib
+
+
+def folders() -> tuple[pathlib.Path, pathlib.Path]:
+    source = pathlib.Path(os.environ["AUTOMATE_INPUT_DIR"])
+    target = pathlib.Path(os.environ["AUTOMATE_OUTPUT_DIR"])
+    target.mkdir(exist_ok=True)
+    return source, target
+
+
+def main():
+    source, target = folders()
+    for path in sorted(source.rglob("*.txt"), key=lambda item: item.name):
+        (target / path.name).write_bytes(path.read_bytes())
+
+
+if __name__ == "__main__":
+    main()

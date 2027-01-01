@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { createGenerationHarness, finalizeStep, type GenerationHarness } from '../../support/generation-harness';
+import { CheckerUnavailableError, safeguardInstruction } from '@automate/core';
+import { blockText } from '../../../safeguard/testing/fake-safeguard';
+import { RUN_TESTS } from '../../support/verification-fixtures';
+import { createGenerationHarness, finalizeStep, type GenerationHarness, type HarnessOptions } from '../../support/generation-harness';
 import type { FakeAgentStep } from '../../../agent/testing/fake-agent-provider';
 
 const harnesses: GenerationHarness[] = [];
 afterEach(async () => { await Promise.all(harnesses.splice(0).map((harness) => harness.dispose())); });
 
-async function runSteps(steps: readonly FakeAgentStep[]) {
-  const harness = await createGenerationHarness({ steps: () => steps });
+async function runSteps(steps: readonly FakeAgentStep[], options: Pick<HarnessOptions, 'safeguard' | 'limits'> = {}) {
+  const harness = await createGenerationHarness({ steps: () => steps, ...options });
   harnesses.push(harness);
   await harness.run();
   const results = harness.provider.sessions[0]!.toolResults;
@@ -83,5 +86,32 @@ describe('write_script and write_test', () => {
     const { results } = await runSteps([write('write_script', 'main.py', SCRIPT), { call: { tool: 'run_tests', args: {} } }, finalizeStep('x.csv', { declaredInputs: [] }), write('write_script', 'main.py', 'changed\n')]);
     expect(results.at(-1)).toMatchObject({ tool: 'write_script', isError: true });
     expect(text(results.at(-1)!.output)).toContain('already finalized attempt 1');
+  });
+});
+
+describe('write_script and write_test read the draft against the rules', () => {
+  const BAD = 'import socket  # SENTINEL-IN-CODE\n';
+  const blocked = blockText('import socket', 'network_access', 'socket');
+
+  it('returns each problem with what to do, keeps the file, and uses no test run', async () => {
+    const { harness, results, files } = await runSteps([write('write_script', 'main.py', BAD), write('write_script', 'main.py', 'x = 1\n'), write('write_test', 'test_main.py', 'import main\n'), RUN_TESTS], { safeguard: blocked });
+    expect(details(results[0]!.output)).toMatchObject({ path: 'main.py', problems: [{ file: 'main.py', line: 1, rule: 'network_access', instruction: safeguardInstruction('network_access') }], moreProblems: 0, message: expect.stringContaining('The file is stored') });
+    expect(JSON.stringify(results[0]!.output)).not.toContain('SENTINEL-IN-CODE');
+    expect(details(results[1]!.output)).not.toHaveProperty('problems');
+    expect(files.map(({ content }) => content)).toEqual(['x = 1\n', 'import main\n']);
+    expect(harness.repos.attempts.listByExecution(harness.execution.id).map(({ status }) => status)).toEqual(['passed']);
+    expect(harness.transcript().filter(({ type }) => type === 'tool_finished').map((event) => JSON.stringify(event).includes('network_access'))).toEqual([true, false, false, false]);
+  });
+
+  it('keeps naming a problem in another file until that file is fixed', async () => {
+    const { results } = await runSteps([write('write_script', 'lib/helper.py', BAD), write('write_script', 'main.py', 'x = 1\n'), write('write_script', 'lib/helper.py', 'y = 1\n')], { safeguard: blocked });
+    expect(results.map(({ output }) => (details(output) as { problems?: { file: string }[] }).problems?.map(({ file }) => file))).toEqual([['lib/helper.py'], ['lib/helper.py'], undefined]);
+  });
+
+  it('stores the file and says nothing about problems when the reading could not finish', async () => {
+    const { results, files } = await runSteps([write('write_script', 'main.py', SCRIPT)], { safeguard: () => ({ error: new CheckerUnavailableError('safeguard', '') }) });
+    expect(results[0]!.isError).toBe(false);
+    expect(details(results[0]!.output)).not.toHaveProperty('problems');
+    expect(files).toHaveLength(1);
   });
 });

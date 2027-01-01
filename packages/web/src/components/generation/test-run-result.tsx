@@ -1,4 +1,4 @@
-import { describeAttempt, describeSafeguardRule, type ConversationEvent } from '@automate/core';
+import { describeAttempt, describeSafeguardRule, listInWords, type ConversationEvent } from '@automate/core';
 import { ds } from '../../design-system/tokens';
 
 type TestRunFinished = Extract<ConversationEvent, { type: 'test_run_finished' }>;
@@ -7,11 +7,6 @@ type TestRunFinished = Extract<ConversationEvent, { type: 'test_run_finished' }>
 export function withheldSentence(count: number | null): string | null {
   if (!count) return null;
   return count === 1 ? '1 line of output was not recognized as safe to send, so it was dropped.' : `${count.toLocaleString()} lines of output were not recognized as safe to send, so they were dropped.`;
-}
-
-/** Join phrases as a person would say them: "a, b, and c". */
-function listInWords(items: readonly string[]): string {
-  return new Intl.ListFormat('en', { type: 'conjunction' }).format(items);
 }
 
 /**

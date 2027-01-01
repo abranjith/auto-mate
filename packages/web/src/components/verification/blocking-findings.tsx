@@ -4,10 +4,12 @@ import { useShowTechnical } from '../shared/use-technical-details';
 import { FindingMessages } from './finding-messages';
 import { CHECK_LABELS, VerificationReport } from './verification-report';
 
-/** Why the checks stopped a run. Always shown: a person cannot act on a reason they cannot see. */
+/** Why the checks stopped a run. Always shown: a person cannot act on a reason they cannot see. Broken safeguard rules are listed with the result instead (`CodeProblems`). */
 export function BlockingFindings({ report }: { report: Report }) {
   const technical = useShowTechnical();
   const stopped = report.checks.map((check) => ({ check, findings: report.findings.filter(({ checkKey, isBlocking }) => isBlocking && checkKey === check.checkKey) }))
+    
+    .filter(({ check }) => !(check.checkKey === 'safeguard' && check.status === 'failed'))
     .filter(({ check, findings }) => findings.length > 0 || (check.isBlocking && (check.status === 'failed' || check.status === 'errored')));
   return <section className={ds.section} aria-label="What the checks found">
     <h2 className={ds.panelTitle}>What the checks found</h2>

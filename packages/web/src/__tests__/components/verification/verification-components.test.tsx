@@ -37,7 +37,7 @@ function report(overrides: Partial<Report> = {}, message = 'Undefined name `x`')
 function intent(overrides: Partial<RunIntentResponse['intent']> = {}): RunIntentResponse {
   return {
     intentDigest: D,
-    intent: { executionId: 2, codeVersion: { id: 3, shortDigest: 'aaaaaaaaaaaa', contentDigest: D, fileCount: 2, lineCount: 20, entrypoint: 'main.py' }, verificationRunId: 1, summary: 'Totals sales by region.', inputs: [{ uploadId: 1, originalFilename: 'sales.csv', byteSize: 2048, shortSha256: 'cccccccccccc', sheets: [] }], outputs: [{ filename: 'totals.csv', type: 'csv', title: 'Totals', description: 'Per region.' }], checks: [], verdict: 'All checks passed.', blockingCount: 0, advisoryCount: 0, tests: { total: 3, passed: 3, fixtureRowCount: 200 }, runtime: { fingerprint: D, description: 'Python 3.12.4 on Linux (x64)', packages: [] }, assumptions: [], assumptionsNote: null, asOf: null, caveats: [...RUN_INTENT_CAVEATS], ...overrides },
+    intent: { executionId: 2, codeVersion: { id: 3, shortDigest: 'aaaaaaaaaaaa', contentDigest: D, fileCount: 2, lineCount: 20, entrypoint: 'main.py' }, verificationRunId: 1, summary: 'Totals sales by region.', inputs: [{ uploadId: 1, originalFilename: 'sales.csv', byteSize: 2048, shortSha256: 'cccccccccccc', sheets: [] }], outputs: [{ filename: 'totals.csv', type: 'csv', title: 'Totals', description: 'Per region.' }], access: [], checks: [], verdict: 'All checks passed.', blockingCount: 0, advisoryCount: 0, tests: { total: 3, passed: 3, fixtureRowCount: 200 }, runtime: { fingerprint: D, description: 'Python 3.12.4 on Linux (x64)', packages: [] }, assumptions: [], assumptionsNote: null, asOf: null, caveats: [...RUN_INTENT_CAVEATS], ...overrides },
   };
 }
 function run(overrides: Partial<ScriptRun> = {}): ScriptRun {
@@ -86,7 +86,7 @@ describe('RunIntentPanel', () => {
   });
   it('answers the three questions in order, in plain words', () => {
     render(panel(intent({ inputs: [{ uploadId: 1, originalFilename: 'sales.xlsx', byteSize: 2048, shortSha256: 'c', sheets: ['Q1', 'Q2'] }], assumptions: [assumption(), assumption({ source: 'answered_by_you', question: 'Blank regions?', answer: 'Keep them' })] })));
-    expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['Run this on your file?', 'What it will read', 'What it will make', 'What was assumed', 'Before you run it']);
+    expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['Run this on your file?', 'What it will read', 'What it will make', 'What it will use', 'What was assumed', 'Before you run it']);
     for (const shown of ['sales.xlsx', '2 KB', 'Sheets: Q1, Q2', 'Table (CSV), totals.csv', 'Refunds count as negative.', 'The AI says it assumed this', 'Blank regions? Keep them', 'You chose this']) expect(text()).toContain(shown);
   });
 

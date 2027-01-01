@@ -2,6 +2,7 @@ import { Type, type Static } from '@sinclair/typebox';
 import { AsOfSchema } from '../reuse/as-of';
 import { CompatibilityReportSchema } from '../reuse/compatibility';
 import { InputContractSchema } from '../reuse/input-contract';
+import { SavedStartSchema } from '../reuse/saved-start';
 import { DeclaredSettingSchema, SettingValuesSchema } from '../reuse/task-settings';
 import { RepairMappingSchema } from '../reuse/mapping';
 import { MANUAL_MINUTES_MAX, TEMPLATE_DESCRIPTION_MAX_CHARS, TEMPLATE_NAME_MAX_CHARS, TEMPLATE_PAGE_MAX } from '../reuse/limits';
@@ -36,7 +37,7 @@ export const TemplateDetailResponseSchema = Type.Object({ template: TemplateSche
 export const TemplateRevisionDetailResponseSchema = Type.Object({ revision: TemplateRevisionSchema, files: Type.Array(CodeFileSchema) }, Closed);
 export const SavePreviewResponseSchema = Type.Object({ saveable: Type.Boolean(), reason: Nullable(Type.String()), alreadySaved: Type.Union([Type.Object({ templateId: Id, name: Type.String(), revisionNumber: Id }, Closed), Type.Null()]), defaultName: Type.String(), promoteTarget: Type.Union([Type.Object({ templateId: Id, name: Type.String(), nextRevisionNumber: Id }, Closed), Type.Null()]), keeps: Type.Object({ inputs: Type.Array(Type.Object({ label: Type.String(), format: Type.String(), sheets: Type.Array(Type.String()), requiredColumns: Type.Array(Type.String()) }, Closed)), ruleCount: Type.Integer(), noteCount: Type.Integer(), settings: Type.Array(DeclaredSettingSchema) }, Closed), lostSettings: Type.Array(Type.String()), readsWallClock: Type.Array(Type.Object({ path: Type.String(), line: Id }, Closed)) }, Closed);
 export const SaveExecutionResponseSchema = Type.Object({ template: TemplateSchema, revision: TemplateRevisionSummarySchema }, Closed);
-export const CompatibilityResponseSchema = Type.Object({ report: CompatibilityReportSchema, digest: Digest, asOf: AsOfSchema }, Closed);
+export const CompatibilityResponseSchema = Type.Object({ report: CompatibilityReportSchema, digest: Digest, asOf: AsOfSchema, /** What Start will do. Null for a run that is being repaired. */ start: Type.Union([SavedStartSchema, Type.Null()]) }, Closed);
 export const StartTemplateRunResponseSchema = Type.Object({ task: TaskSchema, execution: ExecutionSummarySchema }, Closed);
 export const ReplayResponseSchema = Type.Object({ execution: ExecutionSummarySchema }, Closed);
 export const DeleteTemplateResponseSchema = Type.Object({ templateId: Id, removed: Type.Object({ revisions: Type.Integer({ minimum: 0 }) }, Closed), runsKept: Type.Integer({ minimum: 0 }) }, Closed);

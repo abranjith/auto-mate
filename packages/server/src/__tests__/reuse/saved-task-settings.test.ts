@@ -5,7 +5,7 @@ import { SavePreviewResponseSchema, type RepairMapping } from '@automate/core';
 import type { FakePythonRunner } from '../../execution/testing/fake-python-runner';
 import { migrateDatabase } from '../../db/migrate';
 import { presentRevision } from '../../reuse/presenters';
-import { acceptedHarness, enqueueGeneration, reuseServices, rows, runSavedToCompletion, stageSimilar, type ReuseServices } from '../support/reuse-harness';
+import { acceptedHarness, forgetApprovals, enqueueGeneration, reuseServices, rows, runSavedToCompletion, stageSimilar, type ReuseServices } from '../support/reuse-harness';
 import { MONTHS, TOTAL_ROW, scriptReading, withSettings } from '../support/settings-fixture';
 import type { VerificationHarness } from '../support/verification-harness';
 
@@ -100,6 +100,7 @@ describe('running a saved task with settings', () => {
   it('uses the changed value for the run and the usual one for the checks, and sends nothing to the AI', async () => {
     const logLines: string[] = [];
     const { h, s, template, revision } = await saved({ ...withSettings([MONTHS]), logLines });
+    forgetApprovals(h);
     const sessions = h.provider.sessions.length, transmissions = rows(h, 'disclosure_transmission'), before = sentSettings(h).length;
     const run = await runSavedToCompletion(h, s, template.id, (await stageSimilar(h)).id, { months: 12 });
     const id = run.execution.id;
@@ -132,10 +133,12 @@ describe('running a saved task with settings', () => {
       const replay = s.runs.replay(from);
       await h.settledPhases(replay.id);
       expect(h.repos.executions.getById(replay.id)!.settingValues).toBe('{"months":12}');
-      await h.approve(replay.id);
-      await h.scriptRun.run(replay.id, new AbortController().signal);
+      if (h.repos.executions.getById(replay.id)!.status === 'awaiting_approval') {
+        await h.approve(replay.id);
+        await h.scriptRun.run(replay.id, new AbortController().signal);
+      }
       h.review.review(replay.id, { verdict: 'accepted' });
-      expect(sentSettings(h).slice(-2)).toEqual(['{"months":6}', '{"months":12}']);
+      expect(sentSettings(h).at(-1)).toBe('{"months":12}');
       return replay.id;
     };
     const first = await replayed(run.execution.id);
@@ -186,6 +189,7 @@ describe('a saved task from before settings existed', () => {
     for (const [table, column] of [['code_version', 'declared_settings'], ['execution', 'setting_values'], ['task_template', 'edited_description'], ['template_revision', 'declared_settings'], ['template_revision', 'restored_from_revision_number']]) client.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
     expect(client.prepare("DELETE FROM __drizzle_migrations WHERE name LIKE '%saved_task_settings%'").run().changes).toBe(2);
     migrateDatabase(h.store.connection);
+    forgetApprovals(h);
     const run = await runSavedToCompletion(h, s, template.id, (await stageSimilar(h)).id);
     expect(h.repos.executions.getById(run.execution.id)).toMatchObject({ status: 'completed', settingValues: null });
     expect(sentSettings(h).every((value) => value === undefined)).toBe(true);

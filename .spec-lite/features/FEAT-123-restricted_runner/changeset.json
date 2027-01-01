@@ -1,0 +1,1241 @@
+{
+  "vcs": "git",
+  "files": [
+    {
+      "path": ".github/workflows/live-python-runtime.yml",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "docs/architecture.md",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "docs/features/code-generation-repair.md",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "docs/features/python-runtime-execution.md",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "docs/features/save-and-rerun.md",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "docs/features/verification-execution-gate.md",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "docs/quickstart.md",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "docs/usage.md",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/__tests__/contracts/history-api.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/__tests__/conversation/execution-state.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/__tests__/generation/code-contract.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/__tests__/generation/code-path.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/__tests__/history/run-failure.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/__tests__/reuse/reuse-scenarios.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/__tests__/reuse/saved-start.test.ts",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/__tests__/verification/access.test.ts",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/__tests__/verification/safeguard.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/__tests__/verification/verification-contracts.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/contracts/generation-api.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/contracts/history-api.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/contracts/template-api.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/contracts/verification-api.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/conversation/conversation-event.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/conversation/execution-state.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/generation/code-contract.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/generation/code-path.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/history/run-failure.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/reuse/index.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/reuse/saved-start.ts",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/reuse/wording.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/verification/access.ts",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/verification/index.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/verification/run-intent.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/verification/runtime-fingerprint.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/src/verification/safeguard.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/drizzle/20270101183729_approved_access/migration.sql",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/drizzle/20270101183729_approved_access/snapshot.json",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/drizzle/20270101183734_approved_access_trigger/migration.sql",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/drizzle/20270101183734_approved_access_trigger/snapshot.json",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/README.md",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/runtime/launcher/automate_safeguard.py",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/runtime/launcher/safeguard_calls.py",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/runtime/launcher/safeguard_model.py",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/runtime/launcher/safeguard_names.py",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/runtime/launcher/safeguard_outside.py",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/runtime/launcher/safeguard_places.py",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/runtime/launcher/safeguard_tables.py",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/runtime/launcher/safeguard_targets.py",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/runtime/launcher/safeguard_text.py",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/runtime/launcher/safeguard_values.py",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/runtime/script-env/pyproject.toml",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/runtime/script-env/uv.lock",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/runtime/support/automate_test_limits.py",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/scripts/lock-runtime.mjs",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/db/repositories/history-repository.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/execution/runtime-provisioner.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/execution/script-run-service.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/access/ordinary-reports.txt",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/access/ordinary-tables.txt",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/access/shown.txt",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/access/tricks.txt",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/allowed/csv_totals.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/allowed/dates.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/allowed/excel_read.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/allowed/frame_methods.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/allowed/jinja_report.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/allowed/loading.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/allowed/main.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/allowed/map_points.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/allowed/matplotlib_png.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/allowed/modern_syntax.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/allowed/own_names.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/allowed/patterns.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/allowed/plotly_report.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/allowed/test_main.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/allowed/xlsxwriter_book.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/blocked/native_imports.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/blocked/native_loader.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/blocked/native_members.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/blocked/network_addresses.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/blocked/network_imports.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/blocked/network_members.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/blocked/outside_calls.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/blocked/outside_home.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/blocked/outside_text.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/blocked/program_imports.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/blocked/program_members.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/blocked/program_star.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/blocked/runtime_builtins.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/blocked/runtime_getattr.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/blocked/runtime_modules.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/blocked/unreadable_indent.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/blocked/unreadable_string.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/fixtures/safeguard/blocked/unreadable_syntax.py",
+      "status": "D",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/generation/__snapshots__/code-generation-run-strategy.test.ts.snap",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/generation/code-generation-run-strategy.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/generation/tools/finalize-script-tool.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/generation/tools/run-tests-tool.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/generation/tools/write-tools.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/live-runtime-test-limits.test.ts",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/live-runtime.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/map-e2e.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/migrate.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/migration-0005.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/migration-0007.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/migration-approved-access.test.ts",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/migration-artifact-favorite.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/migration-assumptions.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/migration-manual-time.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/migration-saved-task-settings.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/reuse/approved-start.test.ts",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/reuse/reuse-run-service.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/reuse/save-and-rerun-e2e.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/reuse/save-service.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/reuse/saved-task-settings.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/reuse/template-edit-service.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/safeguard/live-safeguard.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/safeguard/remembering-safeguard.test.ts",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/safeguard/safeguard-checker.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/safeguard/safeguarded-python-runner.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/safeguards-e2e.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/support/earlier-database.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/support/generation-harness.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/support/history-app.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/support/journey-server.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/support/reuse-harness.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/support/verification-harness.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/template-route.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/verification/approval-service.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/verification/checks/test-check.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/verification/run-assumptions.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/verification/runtime-probe.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/__tests__/verification/verification-service.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/db/repositories/approval-repository.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/db/repositories/code-version-repository.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/db/repositories/conversation-event-repository.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/db/repositories/history-repository.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/db/repositories/template-approval-repository.ts",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/db/repositories/template-repository.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/db/schema.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/execution/dependency-policy.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/execution/script-run-service.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/execution/support-deploy.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/generation/code-generation-run-strategy.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/generation/draft-check.ts",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/generation/earlier-rules.ts",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/generation/generation-stack.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/generation/tools/finalize-script-tool.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/generation/tools/run-tests-tool.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/generation/tools/tool-context.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/generation/tools/write-script-tool.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/generation/tools/write-test-tool.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/index.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/reuse/approved-start.ts",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/reuse/compatibility-service.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/reuse/index.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/reuse/reuse-run-service.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/reuse/save-service.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/reuse/saved-approvals.ts",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/reuse/template-edit-service.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/routes/template-route.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/safeguard/index.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/safeguard/remembering-safeguard.ts",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/safeguard/safeguard-checker.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/safeguard/testing/fake-safeguard.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/verification/approval-service.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/verification/run-intent-service.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/verification/runtime-probe.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/verification/testing/fake-runtime-probe.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/server/src/verification/verification-stack.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/__tests__/components/generation/generation-components.test.tsx",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/__tests__/components/history/another-model.test.tsx",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/__tests__/components/history/run-record.test.tsx",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/__tests__/components/verification/access-list.test.tsx",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/__tests__/components/verification/code-problems.test.tsx",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/__tests__/components/verification/verification-components.test.tsx",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/__tests__/e2e/approve-access.e2e.ts",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/__tests__/e2e/journey.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/__tests__/e2e/judge-result.e2e.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/__tests__/e2e/save-and-run-again.e2e.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/__tests__/routes/saved-routes.test.tsx",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/components/conversation/conversation-view.tsx",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/components/generation/code-file-view.tsx",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/components/generation/test-run-result.tsx",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/components/history/another-model.tsx",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/components/history/run-again-button.tsx",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/components/history/run-outcome-panel.tsx",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/components/history/run-record-panel.tsx",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/components/history/run-result-lead.tsx",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/components/history/run-view.tsx",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/components/verification/access-list.tsx",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/components/verification/blocking-findings.tsx",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/components/verification/code-problems.tsx",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/components/verification/gate-section.tsx",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/components/verification/run-intent-panel.tsx",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/design-system/tokens.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    },
+    {
+      "path": "packages/web/src/routes/saved.$templateId.run.tsx",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-001"
+    }
+  ],
+  "excluded": [
+    ".spec-lite/data_model.md",
+    ".spec-lite/feature-summary.md",
+    ".spec-lite/features/FEAT-123-restricted_runner/changeset.json",
+    ".spec-lite/features/FEAT-123-restricted_runner/spec.md",
+    ".spec-lite/memory.md",
+    ".spec-lite/plan_next.md",
+    ".spec-lite/ux_design_next.md"
+  ],
+  "baseline": {
+    "sha": "4889899f1d4833581b10de2f14324fad80373762",
+    "capturedAt": "2027-01-01T18:10:13.601Z",
+    "dirtyAtBaseline": [
+      ".spec-lite/data_model.md",
+      ".spec-lite/features/FEAT-123-restricted_runner/spec.md",
+      ".spec-lite/plan_next.md",
+      ".spec-lite/features/FEAT-123-restricted_runner/proof/Containerfile",
+      ".spec-lite/features/FEAT-123-restricted_runner/proof/attacks.py",
+      ".spec-lite/features/FEAT-123-restricted_runner/proof/cancel.mjs",
+      ".spec-lite/features/FEAT-123-restricted_runner/proof/contain-copy.mjs",
+      ".spec-lite/features/FEAT-123-restricted_runner/proof/container-design.md",
+      ".spec-lite/features/FEAT-123-restricted_runner/proof/copylib.mjs",
+      ".spec-lite/features/FEAT-123-restricted_runner/proof/courier.py",
+      ".spec-lite/features/FEAT-123-restricted_runner/proof/lib.mjs",
+      ".spec-lite/features/FEAT-123-restricted_runner/proof/limits-copy.mjs",
+      ".spec-lite/features/FEAT-123-restricted_runner/proof/net-copy.mjs",
+      ".spec-lite/features/FEAT-123-restricted_runner/proof/speed-copy.mjs",
+      ".spec-lite/features/FEAT-123-restricted_runner/proof/versions.py"
+    ],
+    "dirtyBlobHashes": {
+      ".spec-lite/data_model.md": "d78e482f9525a2028fc7e8fa851d3c93cfe0d2bc",
+      ".spec-lite/features/FEAT-123-restricted_runner/spec.md": "177626345667405886e4962682e5ecf161d712bf",
+      ".spec-lite/plan_next.md": "493c5570e23378598a40f0b216d4f1a88fd908a7",
+      ".spec-lite/features/FEAT-123-restricted_runner/proof/Containerfile": "bd891afe07f88f6f3db72cebeeb02554a1a96042",
+      ".spec-lite/features/FEAT-123-restricted_runner/proof/attacks.py": "ef610dfc4743068124d299564c2ca9a4758010ac",
+      ".spec-lite/features/FEAT-123-restricted_runner/proof/cancel.mjs": "5eaa8bf93c36cc9fe74203f17d2f46d5ee7850ae",
+      ".spec-lite/features/FEAT-123-restricted_runner/proof/contain-copy.mjs": "dda625bac37e9b717fe1036d57a6ebee95ab4aab",
+      ".spec-lite/features/FEAT-123-restricted_runner/proof/container-design.md": "cda89e5c39b24632b8247b52ff59f05dee00f4e0",
+      ".spec-lite/features/FEAT-123-restricted_runner/proof/copylib.mjs": "163392a1ee0856a25b4f381ccd53d05eb587ec53",
+      ".spec-lite/features/FEAT-123-restricted_runner/proof/courier.py": "c759265e8a1984d100ae0a9a75f6c2c149df8df8",
+      ".spec-lite/features/FEAT-123-restricted_runner/proof/lib.mjs": "eeff696f3419d4d3a3be2b18289b318f367ce4e0",
+      ".spec-lite/features/FEAT-123-restricted_runner/proof/limits-copy.mjs": "90c2174b4f9c52c518bd3cacb12ad49fe19d8f7b",
+      ".spec-lite/features/FEAT-123-restricted_runner/proof/net-copy.mjs": "d766e7392c58794c740cdc1898a3e4692627f0db",
+      ".spec-lite/features/FEAT-123-restricted_runner/proof/speed-copy.mjs": "e746688490a82307c270923b18e3b5974f576465",
+      ".spec-lite/features/FEAT-123-restricted_runner/proof/versions.py": "df2c2938b10afe4480bee1adbb5675c11fe59a11"
+    }
+  },
+  "featureId": "FEAT-123"
+}

@@ -7,8 +7,8 @@ import { ensureAppDirectories, getAppPaths } from '../../config/app-paths';
 import { openDatabase, type DatabaseConnection } from '../../db/client';
 import { MIGRATIONS_FOLDER, migrateDatabase } from '../../db/migrate';
 
-/** Open a temporary database with every migration that comes before `migration`. Call `dispose` when done. */
-export function databaseBefore(migration: string): { connection: DatabaseConnection; dispose(): void } {
+/** Open a temporary database with every migration that comes before `migration`. `apply` adds that one and none after it. Call `dispose` when done. */
+export function databaseBefore(migration: string): { connection: DatabaseConnection; apply(): void; dispose(): void } {
   const root = mkdtempSync(path.join(tmpdir(), 'automate-earlier-schema-'));
   const paths = getAppPaths(root);
   ensureAppDirectories(paths);
@@ -18,5 +18,6 @@ export function databaseBefore(migration: string): { connection: DatabaseConnect
   for (const folder of folders) cpSync(path.join(MIGRATIONS_FOLDER, folder), path.join(earlier, folder), { recursive: true });
   const connection = openDatabase(paths);
   migrateDatabase(connection, earlier);
-  return { connection, dispose: () => { connection.close(); rmSync(root, { recursive: true, force: true }); } };
+  const apply = () => { cpSync(path.join(MIGRATIONS_FOLDER, migration), path.join(earlier, migration), { recursive: true }); migrateDatabase(connection, earlier); };
+  return { connection, apply, dispose: () => { connection.close(); rmSync(root, { recursive: true, force: true }); } };
 }

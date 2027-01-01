@@ -30,7 +30,7 @@ describe('SaveService.save: the saved revision', () => {
     expect(contract.inputs[0]!.tables[0]!.columns.map((column) => column.name)).toEqual(['order_id', 'region', 'amount', 'ref']);
     expect(contract.inputs[0]!.tables[0]!.columns.filter((column) => column.required)).toEqual([expect.objectContaining({ name: 'region', declaredType: 'string' })]);
     const approval = h.repos.approvals.getGranted(h.execution.id)!;
-    expect(saved.revision.runtimeFingerprint).toBe(h.repos.verifications.getById(approval.verificationRunId)!.runtimeFingerprint);
+    expect(saved.revision.runtimeFingerprint).toBe(h.repos.verifications.getById(approval.verificationRunId!)!.runtimeFingerprint);
     expect(saved.revision.readsWallClock).toBe(false);
     expect(h.repos.events.listAfter(h.execution.id, 0, 500).events.at(-1)).toMatchObject({ type: 'task_saved', templateId: saved.template.id, name: 'Monthly sales summary', revisionNumber: 1 });
   });
@@ -87,7 +87,7 @@ describe('SaveService.save: the saved revision', () => {
   it('logs ids and counts, never the name, description, or a column name', async () => {
     const { h } = await setup();
     const logger = { info: vi.fn(), warn: vi.fn() };
-    const save = new SaveService({ connection: h.store.connection, executions: h.repos.executions, tasks: h.repos.tasks, versions: h.repos.versions, approvals: h.repos.approvals, verifications: h.repos.verifications, profiles: h.repos.profiles, clarifications: h.repos.clarifications, events: h.repos.events, templates: reuseServices(h).templates, reuse: h.repos.reuse, inputs: h.inputs, logger });
+    const save = new SaveService({ connection: h.store.connection, executions: h.repos.executions, tasks: h.repos.tasks, versions: h.repos.versions, approvals: h.repos.approvals, verifications: h.repos.verifications, profiles: h.repos.profiles, clarifications: h.repos.clarifications, events: h.repos.events, templates: reuseServices(h).templates, reuse: h.repos.reuse, inputs: h.inputs, saved: h.savedApprovals, logger });
     save.save(h.execution.id, { name: 'Quarterly secret name' });
     const logged = JSON.stringify([logger.info.mock.calls, logger.warn.mock.calls]);
     expect(logged).toContain('"executionId"');
@@ -111,7 +111,7 @@ describe('SaveService.save: the time by hand', () => {
   it('logs whether there was an answer, never the answer', async () => {
     const { h, s } = await setup();
     const { logger, lines } = capturingLogger();
-    const save = new SaveService({ connection: s.connection, executions: h.repos.executions, tasks: h.repos.tasks, versions: h.repos.versions, approvals: h.repos.approvals, verifications: h.repos.verifications, profiles: h.repos.profiles, clarifications: h.repos.clarifications, events: h.repos.events, templates: s.templates, reuse: h.repos.reuse, inputs: h.inputs, logger });
+    const save = new SaveService({ connection: s.connection, executions: h.repos.executions, tasks: h.repos.tasks, versions: h.repos.versions, approvals: h.repos.approvals, verifications: h.repos.verifications, profiles: h.repos.profiles, clarifications: h.repos.clarifications, events: h.repos.events, templates: s.templates, reuse: h.repos.reuse, inputs: h.inputs, saved: h.savedApprovals, logger });
     save.save(h.execution.id, { manualMinutes: 5_417 });
     const line = lines.find((text) => text.includes('task saved'))!;
     expect(JSON.parse(line)).toMatchObject({ hasManualTime: true });
@@ -184,6 +184,6 @@ describe('a saved task is independent of its source task', () => {
     const populated = (client.prepare("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name not in ('__drizzle_migrations', 'app_meta', 'conversation_event_kind', 'runtime_environment')").all() as { name: string }[])
       .map(({ name }) => name).filter((name) => rows(h, name) > 0);
     // Staged uploads are not task-owned (FEAT-104's sweep owns them); only the template tables remain.
-    expect(populated.filter((name) => name !== 'upload' && name !== 'upload_profile' && name !== 'upload_column').sort()).toEqual([...TEMPLATE_TABLES].sort());
+    expect(populated.filter((name) => name !== 'upload' && name !== 'upload_profile' && name !== 'upload_column').sort()).toEqual([...TEMPLATE_TABLES, 'template_approval'].sort());
   });
 });

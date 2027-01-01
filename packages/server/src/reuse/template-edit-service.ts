@@ -2,8 +2,9 @@ import { RevisionIntegrityError, TemplateChangedError, TemplateNotFoundError, Te
 import type { Logger } from 'pino';
 import type { DatabaseConnection } from '../db/client';
 import type { RevisionInput, TemplateDetails, TemplateRepository, TemplateRevisionFileRow, TemplateRevisionRow, TemplateRow } from '../db/repositories/template-repository';
+import type { SavedApprovals } from './saved-approvals';
 
-export interface TemplateEditDependencies { readonly connection: DatabaseConnection; readonly templates: TemplateRepository; readonly logger: Pick<Logger, 'info'>; readonly now?: () => Date }
+export interface TemplateEditDependencies { readonly connection: DatabaseConnection; readonly templates: TemplateRepository; readonly saved: Pick<SavedApprovals, 'copy'>; readonly logger: Pick<Logger, 'info'>; readonly now?: () => Date }
 
 /** The person's own wording, or null when it is blank or says what the request already says. */
 function editedDescription(typed: string | null, request: string): string | null {
@@ -19,7 +20,7 @@ function copyOf(source: TemplateRevisionRow, files: readonly TemplateRevisionFil
     declaredInputs: JSON.parse(source.declaredInputs) as DeclaredInput[], declaredOutputs: JSON.parse(source.declaredOutputs) as DeclaredOutput[],
     inputContract: JSON.parse(source.inputContract) as InputContract,
     runtimeFingerprint: source.runtimeFingerprint, runtimeDetail: JSON.parse(source.runtimeDetail) as unknown, readsWallClock: source.readsWallClock,
-    assumptions: parseStatedAssumptions(source.assumptions), declaredSettings: parseDeclaredSettings(source.declaredSettings),
+    assumptions: parseStatedAssumptions(source.assumptions), declaredSettings: parseDeclaredSettings(source.declaredSettings), accessReasons: source.accessReasons,
     files: files.map(({ path, role, content }) => ({ path, role: role as 'script' | 'test' | 'support', content })),
   };
 }
@@ -56,7 +57,9 @@ export class TemplateEditService {
       if (source.id === current.id) throw new ValidationError('This revision is already the one in use.');
       const files = this.deps.templates.listFiles(source.id);
       if (!files.length) throw new RevisionIntegrityError();
-      return this.deps.templates.appendRevision(tx, templateId, copyOf(source, files));
+      const copy = this.deps.templates.appendRevision(tx, templateId, copyOf(source, files));
+      this.deps.saved.copy(tx, source.id, copy.id);
+      return copy;
     });
     this.deps.logger.info({ templateId, fromRevision: restored.restoredFromRevisionNumber, toRevision: restored.revisionNumber }, 'saved task revision restored');
     return restored;

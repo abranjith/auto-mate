@@ -4,7 +4,7 @@
 import type { Server } from 'node:http';
 import type { Express } from 'express';
 import pino, { type Logger } from 'pino';
-import { DEFAULT_AGENT_CONFIG, UPLOAD_LIMIT_DEFAULTS } from '@automate/core';
+import { DEFAULT_AGENT_CONFIG, UPLOAD_LIMIT_DEFAULTS, computeRuntimeFingerprint } from '@automate/core';
 import { createApp } from '../../app';
 import { createAgentServices } from '../../agent/index';
 import { SetupService } from '../../setup/setup-service';
@@ -20,7 +20,8 @@ import { UploadFileStore } from '../../ingestion/upload-file-store';
 import { ProfileService } from '../../ingestion/profile-service';
 import { UploadService } from '../../ingestion/upload-service';
 import { UploadTableService } from '../../ingestion/upload-table-service';
-import { reuseServices } from './reuse-harness';
+import { FAKE_RUNTIME } from '../../verification/testing/fake-runtime-probe';
+import { reuseServices, seedRuntime } from './reuse-harness';
 import { createVerificationHarness, type VerificationHarness, type VerificationHarnessOptions } from './verification-harness';
 
 /** A debug-level logger whose every line is kept, for "never logged" assertions. */
@@ -63,7 +64,9 @@ export async function startFullApp(options: FullAppOptions = {}) {
     connection.saved.add('acme');
     agent.configStore.save({ ...DEFAULT_AGENT_CONFIG, provider: 'acme', model: 'acme-small' });
   }
-  const { templates, save, edit, compatibility, runs, repairs } = reuseServices(h);
+  const reuse = reuseServices(h);
+  const { templates, save, edit, compatibility, runs, repairs } = reuse;
+  if (options.pythonReady) seedRuntime(reuse, { runtimeFingerprint: computeRuntimeFingerprint(FAKE_RUNTIME), runtimeDetail: JSON.stringify(FAKE_RUNTIME) });
   const setup = new SetupService({ meta: new AppMetaRepository(h.store.connection), configStore: agent.configStore, connection, tasks: h.repos.tasks, executions: h.repos.executions, logger });
   setupRef.current = setup;
   const app = createApp({

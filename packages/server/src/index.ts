@@ -32,7 +32,8 @@ import { RuntimeEnvironmentRepository } from './db/repositories/runtime-environm
 import { TemplateRepository } from './db/repositories/template-repository';
 import { ExecutionReuseRepository } from './db/repositories/execution-reuse-repository';
 import { SaveService, TemplateEditService, CompatibilityService, ReuseRunService, RepairService } from './reuse/index';
-import { SafeguardChecker, SafeguardedPythonRunner } from './safeguard/index';
+import { RememberingSafeguard, SafeguardChecker, SafeguardedPythonRunner } from './safeguard/index';
+import { CodeVersionRepository } from './db/repositories/code-version-repository';
 import { createMiniAppStack } from './mini-apps/index';
 import { createVerificationStack } from './verification/index';
 import {
@@ -118,11 +119,11 @@ async function start(): Promise<void> {
     const processes = new ProcessRunner({ maxCaptureBytes: Math.max(MAX_CAPTURE_BYTES, verificationConfig.maxRunOutputBytes * 2), logger });
     const provisioner = new RuntimeProvisioner({ scriptEnvDir: paths.envDir, verifyEnvDir: paths.verifyEnvDir, environments, processes, prepareTimeoutMs: runtimeConfig.prepareTimeoutMs, pythonInstallTimeoutMs: runtimeConfig.pythonInstallTimeoutMs });
     // FEAT-118: generated code is read before it starts. Only this wrapper reaches the stacks below.
-    const safeguard = new SafeguardChecker({ envDir: paths.envDir, processes });
+    const safeguard = new RememberingSafeguard(new SafeguardChecker({ envDir: paths.envDir, processes, dataFolders: [paths.root] }), new CodeVersionRepository(connection));
     const runner = new SafeguardedPythonRunner(new UvPythonRunner({ envDir: paths.envDir, provisioner, processes, memoryLimitBytes: runtimeConfig.memoryLimitBytes, maxOutputFileBytes: runtimeConfig.maxOutputFileBytes, maxOutputTotalBytes: runtimeConfig.maxOutputTotalBytes, maxOutputFiles: runtimeConfig.maxOutputFiles, outputWatchIntervalMs: runtimeConfig.outputWatchIntervalMs }), safeguard, logger);
     const probed: { pythonVersion: string | null } = { pythonVersion: null };
     const generation = createGenerationStack({
-      connection, paths, logger, config: generationConfig, runner, disclosure, inner, preflight, tasks, executions,
+      connection, paths, logger, config: generationConfig, runner, safeguard, disclosure, inner, preflight, tasks, executions,
       uploads: uploadRows, profiles: uploadProfiles, transmissions,
       publish: (executionId, event) => registryRef.current?.publish(executionId, event),
       registry: () => registryRef.current!,
@@ -183,10 +184,10 @@ async function start(): Promise<void> {
     });
     const templates = new TemplateRepository(connection);
     const reuse = new ExecutionReuseRepository(connection);
-    const compatibility = new CompatibilityService({ templates, reuse, executions, uploads: uploadRows, profiles: uploadProfiles, runtime: environments, logger });
-    const save = new SaveService({ connection, executions, tasks, versions: generation.versions, approvals: new (await import('./db/repositories/approval-repository')).ApprovalRepository(connection), verifications: verification.verifications, profiles: uploadProfiles, clarifications, events, templates, reuse, inputs: generation.inputs, logger });
-    const edit = new TemplateEditService({ connection, templates, logger });
-    const runs = new ReuseRunService({ connection, tasks, executions, templates, reuse, versions: generation.versions, uploads, inputs: generation.inputs, fixtures: generation.fixtureService, workspace: generation.workspace, verification: verification.verification, compatibility, registry, logger });
+    const compatibility = new CompatibilityService({ templates, reuse, executions, uploads: uploadRows, profiles: uploadProfiles, runtime: environments, saved: verification.savedApprovals, logger });
+    const save = new SaveService({ connection, executions, tasks, versions: generation.versions, approvals: verification.approvals, verifications: verification.verifications, profiles: uploadProfiles, clarifications, events, templates, reuse, inputs: generation.inputs, saved: verification.savedApprovals, logger });
+    const edit = new TemplateEditService({ connection, templates, saved: verification.savedApprovals, logger });
+    const runs = new ReuseRunService({ connection, tasks, executions, templates, reuse, versions: generation.versions, uploads, inputs: generation.inputs, fixtures: generation.fixtureService, workspace: generation.workspace, verification: verification.verification, saved: verification.savedApprovals, approvedStart: verification.approvedStart, compatibility, registry, logger });
     const repairs = new RepairService({ connection, tasks, executions, templates, reuse, uploads: uploadRows, profiles: uploadProfiles, uploadService: uploads, disclosure, consents, preflight, compatibility, registry, logger });
     const sweeper = new StagedUploadSweeper({
       uploads: uploadRows,

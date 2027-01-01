@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react';
-import { AutoMateError, ERROR_CODES, describeArtifactType, formatBytes, type ApprovalResponse, type RunIntentResponse, type VerificationReport as Report } from '@automate/core';
+import { AutoMateError, ERROR_CODES, askForAnotherWay, describeArtifactType, formatBytes, type ApprovalResponse, type RunIntentResponse, type VerificationReport as Report } from '@automate/core';
 import { ds } from '../../design-system/tokens';
 import { CURRENT_STEP_ID } from '../shared/current-step';
 import { RunSettings } from '../run-settings';
 import { UntrustedText } from '../shared/untrusted-text';
 import { useShowTechnical } from '../shared/use-technical-details';
+import { AccessList } from './access-list';
 import { AssumptionList } from './assumption-list';
 import { IntentTechnicalDetails } from './intent-technical-details';
 import { WarningCheck } from './warning-check';
@@ -16,6 +17,8 @@ export interface RunIntentPanelProps {
   readonly data: RunIntentResponse;
   /** Send the decision with the digest of exactly what is shown. */
   readonly onDecide: (decision: Decision, acknowledgedWarnings: boolean) => Promise<ApprovalResponse>;
+  /** Told the words to start from when the person asks for another way, and null for any other answer. */
+  readonly onAnotherWay?: (words: string | null) => void;
   /** The page is out of date: fetch the intent again. */
   readonly onStale: () => void;
   /** The check report, for the warnings and the technical details. */
@@ -52,13 +55,14 @@ function SavedTaskNotes({ reuse }: { reuse: NonNullable<Intent['reuse']> }) {
 }
 
 /** Send at most one decision at a time, and stay busy after a success: the run's status moves the page on. */
-function useDecision({ onDecide, onStale }: Pick<RunIntentPanelProps, 'onDecide' | 'onStale'>) {
+function useDecision({ onDecide, onStale, onAnotherWay }: Pick<RunIntentPanelProps, 'onDecide' | 'onStale' | 'onAnotherWay'>) {
   const sending = useRef(false);
   const [pending, setPending] = useState<Decision | null>(null);
   const [message, setMessage] = useState<string>();
-  const decide = async (decision: Decision, acknowledged: boolean) => {
+  const decide = async (decision: Decision, acknowledged: boolean, anotherWay: string | null = null) => {
     if (sending.current) return;
     sending.current = true;
+    onAnotherWay?.(anotherWay);
     setPending(decision); setMessage(undefined);
     try { await onDecide(decision, acknowledged); }
     catch (cause) {
@@ -72,15 +76,17 @@ function useDecision({ onDecide, onStale }: Pick<RunIntentPanelProps, 'onDecide'
 }
 
 /**
- * The approval gate: what the run will read, what it will make, its settings if
- * it has any, and what was assumed, then its warnings and the caveats that are always true. Nothing
+ * The approval gate: what the run will read, what it will make, what
+ * else on the computer or online it will use, its settings if it has any, and what was assumed, then its warnings and the caveats that are always true. Nothing
  * runs until a person chooses.
  */
-export function RunIntentPanel({ data, onDecide, onStale, report, reportFailed = false, onRetryReport = () => undefined, notice }: RunIntentPanelProps) {
+export function RunIntentPanel({ data, onDecide, onStale, onAnotherWay, report, reportFailed = false, onRetryReport = () => undefined, notice }: RunIntentPanelProps) {
   const { intent } = data;
   const technical = useShowTechnical();
   const [acknowledged, setAcknowledged] = useState(false);
-  const { decide, pending, message } = useDecision({ onDecide, onStale });
+  const { decide, pending, message } = useDecision({ onDecide, onStale, onAnotherWay });
+  // Saved code is not written again here, so there is no other way to ask for.
+  const anotherWay = onAnotherWay && !intent.reuse && intent.access?.length ? askForAnotherWay(intent.access) : null;
   const unread = intent.advisoryCount > 0 && !acknowledged;
   return (
     <section className={ds.panel} aria-label="Review before running">
@@ -91,6 +97,7 @@ export function RunIntentPanel({ data, onDecide, onStale, report, reportFailed =
       <div className={ds.lines}>
         <div className={ds.line}><h3 className={ds.fieldLabel}>What it will read</h3><Reads inputs={intent.inputs} /></div>
         <div className={ds.line}><h3 className={ds.fieldLabel}>What it will make</h3><Makes outputs={intent.outputs} /></div>
+        <div className={ds.line}><h3 className={ds.fieldLabel}>What it will use</h3><AccessList access={intent.access} /></div>
         {intent.settings?.length ? <div className={ds.line}><h3 className={ds.fieldLabel}>Settings for this run</h3><RunSettings settings={intent.settings} checked /></div> : null}
         <div className={ds.line}><h3 className={ds.fieldLabel}>What was assumed</h3><Assumed intent={intent} /></div>
       </div>
@@ -101,6 +108,7 @@ export function RunIntentPanel({ data, onDecide, onStale, report, reportFailed =
       <div className={ds.row}>
         <button type="button" className={ds.btnMain} disabled={pending !== null || unread} {...(unread ? { 'aria-describedby': 'why-not-yet' } : {})} onClick={() => void decide('approved', acknowledged)}>{pending === 'approved' ? 'Starting…' : 'Run it'}</button>
         <button type="button" className={ds.btnPlain} disabled={pending !== null} onClick={() => void decide('cancelled', acknowledged)}>{pending === 'cancelled' ? 'Cancelling…' : 'Cancel'}</button>
+        {anotherWay === null ? null : <button type="button" className={ds.btnPlain} disabled={pending !== null} onClick={() => void decide('cancelled', acknowledged, anotherWay)}>Ask for another way</button>}
         {unread ? <span id="why-not-yet" className={ds.smallMuted}>To run it, first confirm you have read the {intent.advisoryCount === 1 ? 'warning' : 'warnings'}.</span> : null}
       </div>
       {technical ? <IntentTechnicalDetails intent={intent} report={report} /> : null}

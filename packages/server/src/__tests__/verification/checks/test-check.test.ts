@@ -91,7 +91,7 @@ describe('independent test re-run', () => {
     expect(env.AUTOMATE_INPUT_DIR).toBe(path.join(verifyDir, 'input'));
     expect(env.AUTOMATE_OUTPUT_DIR).toBe(path.join(verifyDir, 'output'));
     expect(JSON.stringify(env)).not.toMatch(/uploads/);
-    expect(runner.requests[0]!.args).toEqual(['-m', 'pytest', '-q', '--tb=native', '-rfE', '-p', 'no:cacheprovider', '--color=no']);
+    expect(runner.requests[0]!.args).toEqual(['-m', 'pytest', '-q', '--tb=native', '-rfE', '-p', 'no:cacheprovider', '-p', 'automate_test_limits', '--color=no']);
     expect(existsSync(path.join(verifyDir, 'output'))).toBe(false);
   });
   it('keeps only a bounded excerpt of raw output', async () => {

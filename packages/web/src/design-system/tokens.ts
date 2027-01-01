@@ -142,6 +142,7 @@ export const ds = {
   codeFileList: 'm-0 flex list-none flex-col gap-1 p-0 text-sm',
   codeView: 'max-h-96 overflow-auto rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] p-3 font-mono text-sm leading-relaxed',
   codeLine: 'whitespace-pre',
+  codeLineMarked: 'whitespace-pre shadow-[inset_3px_0_0_var(--danger)] font-semibold focus:outline-none',
   codeLineNumber: 'inline-block w-10 select-none pr-3 text-right text-[var(--text-muted)]',
   digest: 'break-all font-mono text-xs text-[var(--text-muted)]',
   attemptPassed: 'text-sm font-medium text-[var(--success)]',

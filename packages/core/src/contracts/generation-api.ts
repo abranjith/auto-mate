@@ -10,6 +10,7 @@
 // fixture is named by its stored filename only.
 // ---------------------------------------------------------------------------
 
+import { AccessReasonSchema, MAX_ACCESS_ENTRIES } from '../verification/access';
 import { Type, type Static, type TSchema } from '@sinclair/typebox';
 import { CODE_FILE_ROLES, CODE_VERSION_STATUSES } from '../generation/code-version';
 import { MAX_CODE_PATH_CHARS, MAX_GUIDANCE_CHARS } from '../generation/limits';
@@ -143,6 +144,7 @@ export const FinalizeScriptArgsSchema = Type.Object({
   declaredInputs: Type.Array(DeclaredInputSchema, { maxItems: 20 }),
   declaredOutputs: Type.Array(DeclaredOutputSchema, { maxItems: 50 }),
   assumptions: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: MAX_ASSUMPTION_CHARS }), { maxItems: MAX_STATED_ASSUMPTIONS, description: 'Choices you made that the request and the files did not settle, one short sentence each, in plain English for a non-programmer. The person reads them before approving the run. Send [] when there were none.' })),
+  access: Type.Optional(Type.Array(AccessReasonSchema, { maxItems: MAX_ACCESS_ENTRIES, description: 'One entry for each website, other folder, and other program the script uses, with why it needs it. Send [] when the script uses only its input and output folders.' })),
   declaredSettings: Type.Optional(Type.Array(SettingArgsSchema, { description: `Values the request states that the person may want to change next time, at most ${MAX_DECLARED_SETTINGS}. The script must read each one from AUTOMATE_SETTINGS. Leave this out when there are none.` })),
 }, Closed);
 

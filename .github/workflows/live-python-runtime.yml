@@ -13,7 +13,7 @@ on:
       - 'packages/server/src/__tests__/live-runtime*.test.ts'
       - 'packages/server/src/__tests__/fixtures/runtime/**'
       - 'packages/server/src/__tests__/safeguard/**'
-      - 'packages/server/src/__tests__/fixtures/safeguard/**'
+      - 'packages/server/src/__tests__/fixtures/access/**'
       - 'packages/core/src/execution/**'
       - 'pnpm-lock.yaml'
       - '.gitattributes'

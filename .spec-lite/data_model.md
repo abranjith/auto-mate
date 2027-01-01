@@ -45,11 +45,11 @@ One prepared Python environment. Belongs to the installation, so rows survive ta
 |---|---|---|---|---|
 | `id` | INTEGER | PK AUTOINCREMENT | — | Primary key |
 | `kind` | TEXT | NOT NULL | — | `script` runs generated code; `verify` runs the checkers |
-| `spec_digest` | TEXT | NOT NULL | — | Digest of the environment's specification; for a restricted row, the image recipe |
-| `lock_digest` | TEXT | NOT NULL | — | Digest of the committed `uv.lock` |
+| `spec_digest` | TEXT | NOT NULL | — | Digest of the environment's `pyproject.toml` |
+| `lock_digest` | TEXT | NOT NULL | — | Digest of its `uv.lock` |
 | `python_version` | TEXT | NOT NULL | — | Exact interpreter version |
 | `uv_version` | TEXT | NOT NULL | — | uv version used to prepare it |
-| `platform` | TEXT | NOT NULL | — | Operating system the code runs on; `linux` for a restricted row |
+| `platform` | TEXT | NOT NULL | — | Operating system the code runs on |
 | `arch` | TEXT | NOT NULL | — | Processor architecture |
 | `status` | TEXT | NOT NULL | `'preparing'` | Preparation state |
 | `fingerprint` | TEXT | — | — | Identity that verification and approval bind to; set only when `ready` |
@@ -59,8 +59,7 @@ One prepared Python environment. Belongs to the installation, so rows survive ta
 | `duration_ms` | INTEGER | — | — | Preparation time |
 | `prepared_at` | INTEGER | — | — | When preparation ended, in any outcome |
 | `created_at` | INTEGER | NOT NULL | `unixepoch()` | Record creation time |
-| `runner` | TEXT | NOT NULL | `'unrestricted'` | *(planned: FEAT-123)* `restricted` or `unrestricted`; always the default for `verify` |
-| `image_id` | TEXT | — | — | *(planned: FEAT-123)* Full `sha256:` id of the built image; NULL on the host |
+| `library_set_id` | INTEGER | FK → library_set.id | — | *(planned: FEAT-123)* Added libraries; NULL for the two included environments |
 
 Checks:
 
@@ -68,6 +67,33 @@ Checks:
 - `runtime_environment_status_check`: `status in ('preparing','ready','failed','aborted')`
 - `runtime_environment_settled_check`: `(status = 'preparing' and prepared_at is null) or (status != 'preparing' and prepared_at is not null)`
 - `runtime_environment_ready_check`: `(status = 'ready' and fingerprint is not null and package_json is not null) or (status != 'ready' and fingerprint is null and package_json is null)`
+
+#### library_set *(planned: FEAT-123)*
+
+One exact combination of included and added libraries. Belongs to the installation and holds no personal data.
+
+| Column | Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | INTEGER | PK AUTOINCREMENT | — | Primary key |
+| `digest` | TEXT | NOT NULL, UNIQUE | — | Digest of the next two texts |
+| `requested` | TEXT | NOT NULL | — | JSON list of the names asked for |
+| `pyproject` | TEXT | NOT NULL | — | Needed to rebuild the environment |
+| `lock_text` | TEXT | NOT NULL | — | Exact versions and hashes |
+| `checks` | TEXT | NOT NULL | — | JSON for each library: version, age, origin, known problems |
+| `warnings` | TEXT | — | — | JSON of problems reported later |
+| `warnings_checked_at` | INTEGER | — | — | When they were last looked up |
+| `created_at` | INTEGER | NOT NULL | `unixepoch()` | Record creation time |
+
+#### allowed_library *(planned: FEAT-123)*
+
+A library the person agreed to, so the app does not ask again.
+
+| Column | Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | INTEGER | PK AUTOINCREMENT | — | Primary key |
+| `name` | TEXT | NOT NULL, UNIQUE | — | Normalized name |
+| `origin` | TEXT | — | — | Where PyPI says it was built; NULL when it does not say |
+| `allowed_at` | INTEGER | NOT NULL | `unixepoch()` | When they agreed |
 
 ### Tasks and runs
 
@@ -383,6 +409,10 @@ One candidate script. Its files cannot change once sealed.
 | `created_at` | INTEGER | NOT NULL | `unixepoch()` | Record creation time |
 | `declared_settings` | TEXT | — | — | JSON list of at most 8 settings; NULL means none |
 | `assumptions` | TEXT | — | — | JSON list of what the AI assumed. NULL means not asked; `[]` means none |
+| `access` | TEXT | — | — | JSON of the websites, folders, and programs the rules found; never logged |
+| `access_rules_version` | INTEGER | — | — | Rules that read it; set only when nothing had to be fixed |
+| `access_reasons` | TEXT | — | — | JSON of why, in the AI's words; untrusted text |
+| `library_set_id` | INTEGER | FK → library_set.id | — | *(planned: FEAT-123)* NULL means the included libraries |
 
 Checks:
 
@@ -479,7 +509,7 @@ One independent check of one version on one runtime.
 | `code_version_id` | INTEGER | NOT NULL, FK → code_version.id | — | Version checked |
 | `content_digest` | TEXT | NOT NULL | — | Bytes checked |
 | `runtime_fingerprint` | TEXT | NOT NULL | — | Runtime they were checked on |
-| `runtime_detail` | TEXT | NOT NULL | — | JSON behind the fingerprint. FEAT-123 adds an optional `container` field, omitted for unrestricted runs |
+| `runtime_detail` | TEXT | NOT NULL | — | JSON behind the fingerprint. |
 | `status` | TEXT | NOT NULL | `'running'` | Outcome |
 | `blocking_count` | INTEGER | NOT NULL | `0` | Findings that stop the run |
 | `advisory_count` | INTEGER | NOT NULL | `0` | Findings shown only |
@@ -548,7 +578,8 @@ The person's decision about one run, bound to exactly what was shown.
 | `id` | INTEGER | PK AUTOINCREMENT | — | Primary key |
 | `execution_id` | INTEGER | NOT NULL, FK → execution.id | — | Run it covers |
 | `code_version_id` | INTEGER | NOT NULL, FK → code_version.id | — | Version approved |
-| `verification_run_id` | INTEGER | NOT NULL, FK → verification_run.id | — | Checks that were shown |
+| `verification_run_id` | INTEGER | FK → verification_run.id | — | Checks that were shown. NULL for `saved_task` |
+| `basis` | TEXT | NOT NULL | `'shown'` | `shown`, or `saved_task` when unchanged approved code runs again |
 | `content_digest` | TEXT | NOT NULL | — | Code approved |
 | `runtime_fingerprint` | TEXT | NOT NULL | — | Runtime approved |
 | `intent_digest` | TEXT | NOT NULL | — | Digest of everything displayed |
@@ -560,6 +591,7 @@ The person's decision about one run, bound to exactly what was shown.
 Checks:
 
 - `execution_approval_decision_check`: `decision in ('approved','cancelled')`
+- `execution_approval_basis_check`: `basis in ('shown','saved_task') and (basis = 'saved_task') = (verification_run_id is null)`
 
 #### script_run
 
@@ -593,7 +625,6 @@ The run on the real files. It cannot exist without an approval.
 | `created_at` | INTEGER | NOT NULL | `unixepoch()` | Record creation time |
 | `artifact_count` | INTEGER | — | — | Files registered; NULL until registration |
 | `unregistered_output_count` | INTEGER | — | — | Files that could not be registered |
-| `runner` | TEXT | NOT NULL | `'unrestricted'` | *(planned: FEAT-123)* `restricted` or `unrestricted` |
 
 Checks:
 
@@ -706,6 +737,22 @@ Checks:
 
 - `template_revision_number_check`: `revision_number >= 1`
 - `template_revision_digest_check`: `length(content_digest) = 64`
+
+FEAT-123 added `access_reasons` (TEXT, JSON, nullable), copied from the saved version. `library_set_id` (INTEGER, nullable, FK → library_set.id) is still planned.
+
+#### template_approval
+
+What the person approved for one revision on one runtime. It lets unchanged code run again without new checks.
+
+| Column | Type | Constraints | Default | Description |
+|---|---|---|---|---|
+| `id` | INTEGER | PK AUTOINCREMENT | — | Primary key |
+| `revision_id` | INTEGER | NOT NULL, FK → template_revision.id | — | Revision approved |
+| `content_digest` | TEXT | NOT NULL | — | Code approved |
+| `runtime_fingerprint` | TEXT | NOT NULL | — | Runtime approved |
+| `rules_version` | INTEGER | NOT NULL | — | Version of the rules that read the code |
+| `access` | TEXT | NOT NULL | — | JSON of what was shown; may name the person's folders, so it is never logged |
+| `approved_at` | INTEGER | NOT NULL | `unixepoch()` | When they approved |
 
 #### template_revision_file
 
@@ -893,6 +940,10 @@ Sends a task's accepted results to an app.
 | `template_revision.template_id` | `task_template` | N:1 | CASCADE | — |
 | `template_revision.source_execution_id` | `execution` | 1:1, optional | SET NULL | — |
 | `template_revision_file.revision_id` | `template_revision` | N:1 | CASCADE | — |
+| `template_approval.revision_id` | `template_revision` | N:1 | CASCADE | FEAT-123 |
+| `code_version.library_set_id` | `library_set` | N:1, optional | RESTRICT | FEAT-123 |
+| `template_revision.library_set_id` | `library_set` | N:1, optional | RESTRICT | FEAT-123 |
+| `runtime_environment.library_set_id` | `library_set` | N:1, optional | RESTRICT | FEAT-123 |
 | `execution_reuse.execution_id` | `execution` | 1:1 | CASCADE | — |
 | `execution_reuse.template_id` | `task_template` | N:1, optional | SET NULL | — |
 | `execution_reuse.template_revision_id` | `template_revision` | N:1, optional | SET NULL | — |
@@ -967,6 +1018,9 @@ SQLite indexes primary keys itself, but not foreign keys. A foreign key without 
 | `template_revision` | `template_revision_number` | `template_id, revision_number` | Unique | — | Revisions in order; the newest is current |
 | `template_revision` | `template_revision_source` | `source_execution_id` | Unique | `source_execution_id is not null` | One revision per source run |
 | `template_revision_file` | `template_revision_file_path` | `revision_id, path` | Unique | — | One file per path |
+| `template_approval` | `template_approval_scope` | `revision_id, runtime_fingerprint, rules_version` | Unique | — | One approval per revision, runtime, and rules |
+| `library_set` | `library_set_digest` *(planned: FEAT-123)* | `digest` | Unique | — | Build each combination once |
+| `allowed_library` | `allowed_library_name` *(planned: FEAT-123)* | `name` | Unique | — | One row per library |
 | `execution_reuse` | `execution_reuse_execution` | `execution_id` | Unique | — | One origin per run |
 | `execution_reuse` | `execution_reuse_template` | `template_id` | Index | `template_id is not null` | Runs of a saved task |
 | `mini_app` | `mini_app_pinned` | `pinned_at` | Index | `pinned_at is not null` | Pinned apps on the home page |
@@ -1006,7 +1060,7 @@ Allowed values are the CHECK constraints listed under each table in §2. The one
 |---|---|---|
 | `execution.as_of_source` | `now`, `chosen`, `copied` | — |
 | `task_template.manual_minutes` | 1 to 6,000 | FEAT-119 |
-| `runtime_environment.runner`, `script_run.runner` | `restricted`, `unrestricted` | FEAT-123 |
+| `code_version.access`, `template_approval.access` | Kinds `website`, `folder`, `program`; rules in the FEAT-123 spec, §2 | FEAT-123 |
 | Setting declarations and values | Rules in the FEAT-121 spec, §2 | FEAT-121 |
 
 ### conversation_event_kind (lookup table)
@@ -1025,7 +1079,7 @@ Holds the 23 kinds in `CONVERSATION_EVENT_KINDS`.
 | 6 | Each feature adds its **own** trigger for the columns it adds to `template_revision` | Drop and recreate the main trigger | The existing trigger lists its columns, so a new column is unprotected until it has one. Separate triggers work in any order. |
 | 7 | `result_evidence` points to `script_run` only | Also store `execution_id` | A script run belongs to exactly one run. Two links could disagree. |
 | 8 | Evidence is JSON in one row | Tables for each file and column | It is always read whole, for one screen. |
-| 9 | `runner` is required in both tables, default `unrestricted` | NULL for older runs | Older runs really were unrestricted, so no reader needs a special case. |
+| 9 | A saved-task run that skips the checks stores an approval with basis `saved_task` and no checks | Copy the old check results | A record must not claim checks that did not run. |
 | 10 | `favorite` is a column on `artifact` | A favorites table | One person, one mark. It goes away with the output. |
 | 11 | `edited_description` is separate from `description` | Edit in place | Repairs send `description` to the AI, so editing it would change the request. |
 | 12 | Settings and their values are JSON | Rows for each setting | At most 8, always read together, and never searched. |
@@ -1058,7 +1112,8 @@ The application is not public, so **existing data does not have to be preserved*
 | FEAT-120 (built) | `favorite` | `20261231225530_artifact_favorite` adds only |
 | FEAT-121 (built) | Five columns on four tables | Adds only, plus trigger `template_revision_settings_immutable` |
 | FEAT-125 (built) | Five tables, two event kinds | `20270101045807_mini_apps` adds only, plus two triggers on `mini_app_version` |
-| FEAT-123 | `runner` twice, `image_id` | Adds only |
+| FEAT-123, first part (built) | `template_approval`; columns on `code_version`, `template_revision`, and `execution_approval` | `20270101183729_approved_access` rebuilds `execution_approval`, which `script_run` depends on. `20270101183734_approved_access_trigger` adds `template_revision_access_immutable` |
+| FEAT-123, added libraries | `library_set`, `allowed_library`; `library_set_id` on three tables | Adds only, plus a trigger for `template_revision.library_set_id` |
 
 - **Any order works.** The features do not depend on each other's columns. The one overlap: restoring a saved task (FEAT-121) must also copy `assumptions` (FEAT-117) if that column exists.
 - **Generate, do not hand-write.** Drizzle does not manage triggers or lookup rows, so those go in a custom migration.
@@ -1075,5 +1130,6 @@ The application is not public, so **existing data does not have to be preserved*
 | `template_revision_file_immutable` | `template_revision_file` | Any change | — |
 | `template_revision_assumptions_immutable` | `template_revision` | Changing `assumptions` | FEAT-117 |
 | `template_revision_settings_immutable` | `template_revision` | Changing `declared_settings` or `restored_from_revision_number` | FEAT-121 |
+| `template_revision_access_immutable` | `template_revision` | Changing `access_reasons` | — |
 | `mini_app_version_immutable` | `mini_app_version` | Changing anything except `source_execution_id` | — |
 | `mini_app_version_source_only_nulls` | `mini_app_version` | Changing `source_execution_id` to anything but NULL | — |

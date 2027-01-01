@@ -108,7 +108,7 @@ describe('a blocked attempt', () => {
     const loadFixtures = vi.fn();
     const { container } = render(<TestRunEvent event={blocked} executionId={2} loadAttempts={loadAttempts} loadFixtures={loadFixtures} />, { reactStrictMode: true });
     expect(screen.getByText('Attempt 1: not run, because the code tried to do something Auto-Mate blocks.')).toBeTruthy();
-    expect(screen.getByText("It tried to use the network, start another program, and use a place outside this run's own folders.")).toBeTruthy();
+    expect(screen.getByText("It tried to use a website without naming it clearly, start a program that is hidden or can run other code, and use a folder without naming it clearly.")).toBeTruthy();
     expect(screen.getByText('2 of 3 attempts left.')).toBeTruthy();
     expect(container.textContent).not.toMatch(/_access|_program|real file/);
     expect(loadAttempts).not.toHaveBeenCalled();

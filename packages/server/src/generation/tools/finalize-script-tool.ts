@@ -16,7 +16,9 @@ import {
   SETTINGS_ENV_NAME,
   validateDeclaredSettings,
   ValidationError,
+  matchAccessReasons,
   validateCodePath,
+  type AccessReason,
   type AgentToolDefinition,
   type DeclaredInput,
   type DeclaredSetting,
@@ -43,7 +45,7 @@ export interface FinalizeResult { readonly codeVersionId: number; readonly diges
 export function createFinalizeScriptTool(deps: FinalizeScriptToolDependencies): AgentToolDefinition<typeof FinalizeScriptArgsSchema> {
   return {
     name: 'finalize_script',
-    description: 'Choose the version to hand to the application: the files written since the last test run, or else the most recently tested version. Give the entrypoint script, a plain-English summary for a non-programmer, the input files and columns the script needs, every output it writes (the same entries as manifest.json), the assumptions you made, and any settings the person may want to change next time. Call it exactly once, then stop. A version whose tests did not pass may still be finalized; the application checks it independently before anything runs on real data.',
+    description: 'Choose the version to hand to the application: the files written since the last test run, or else the most recently tested version. Give the entrypoint script, a plain-English summary for a non-programmer, the input files and columns the script needs, every output it writes (the same entries as manifest.json), the assumptions you made, why the script needs each website, other folder, and other program it uses, and any settings the person may want to change next time. Call it exactly once, then stop. A version whose tests did not pass may still be finalized; the application checks it independently before anything runs on real data.',
     parameters: FinalizeScriptArgsSchema,
     execute: async (args, context) => finalize(deps, executionIdOf(context), args),
   };
@@ -60,9 +62,25 @@ async function finalize(deps: FinalizeScriptToolDependencies, executionId: numbe
   assertColumnsExist(deps, executionId, args.declaredInputs);
   const declaredSettings = validateDeclaredSettings(args.declaredSettings ?? []);
   assertSettingsAreRead(files, declaredSettings);
-  const final = deps.workspace.finalize(version.id, { entrypoint, summary: args.summary, declaredInputs: args.declaredInputs, declaredOutputs: args.declaredOutputs, assumptions: cleanStatedAssumptions(args.assumptions), declaredSettings });
+  const accessReasons = args.access ?? [];
+  await assertAccessIsExplained(deps, executionId, version.id, accessReasons);
+  const final = deps.workspace.finalize(version.id, { entrypoint, summary: args.summary, declaredInputs: args.declaredInputs, declaredOutputs: args.declaredOutputs, assumptions: cleanStatedAssumptions(args.assumptions), declaredSettings, accessReasons });
   deps.logger.info({ executionId, codeVersionId: final.id, digest: final.contentDigest, testsPassed: final.testsPassed, settingCount: declaredSettings.length }, 'code version finalized');
   return { codeVersionId: final.id, digest: final.contentDigest!, attempt: final.attempt, testsPassed: final.testsPassed };
+}
+
+/**
+ * Every website, folder, and program the rules found needs a reason the person can read, and a reason for
+ * something the code does not use would mislead them. Code that must be rewritten, or could not be read, is
+ * left to the checks, which do not let it run.
+ */
+async function assertAccessIsExplained(deps: FinalizeScriptToolDependencies, executionId: number, versionId: number, reasons: readonly AccessReason[]): Promise<void> {
+  const answer = await deps.drafts.read(executionId, versionId);
+  if (!answer || answer.findings.length > 0) return;
+  const { missing, unused } = matchAccessReasons(answer.access, reasons);
+  const list = (items: readonly Pick<AccessReason, 'kind' | 'target'>[]) => items.map(({ kind, target }) => `${kind} "${target}"`).join(', ');
+  if (missing.length > 0) throw new ValidationError(`The script uses ${list(missing)}. Call finalize_script again with an entry in access for each one, with the same kind and target, saying in one plain sentence why the script needs it.`);
+  if (unused.length > 0) throw new ValidationError(`access explains ${list(unused)}, but the script does not use ${unused.length === 1 ? 'it' : 'them'}. Leave ${unused.length === 1 ? 'it' : 'them'} out.`);
 }
 
 /** Settings and code must agree: a setting nothing reads would change nothing, and one that is not declared can never be changed. */

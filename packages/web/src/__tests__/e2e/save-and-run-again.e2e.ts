@@ -65,20 +65,16 @@ for (const [name, viewport] of [['a desktop window', { width: 1280, height: 800 
         await expect(page.getByRole('button', { name: 'Start' })).toBeDisabled();
         await months.fill('12');
         await expect(page.getByRole('alert')).toHaveCount(0);
+        await expect(page.getByText(/^You approved this code on .+ It runs as soon as you start it\. Nothing is sent to the AI\.$/)).toBeVisible();
+        await expect(page.getByText('Only your attached files.')).toBeVisible();
         await expectNoSidewaysScroll(page);
+        // Start is the go-ahead: the result comes next, with nothing else to select (FEAT-123).
         await page.getByRole('button', { name: 'Start' }).click();
-      });
-
-      await test.step('see the changed setting before it runs', async () => {
-        const approval = page.getByRole('region', { name: 'Review before running' });
-        await expect(approval.getByRole('listitem').filter({ hasText: 'Older than: 12 months' })).toContainText('Usually 6 months');
-        await expect(approval.getByText('The code was checked with the usual settings.')).toBeVisible();
-        await expectNoSidewaysScroll(page);
-        await approval.getByRole('button', { name: 'Run it' }).click();
       });
 
       await test.step('get the rows of the new file that are older than 12 months', async () => {
         const result = page.getByRole('region', { name: 'Result' });
+        await expect(page.getByRole('button', { name: 'Run it' })).toHaveCount(0);
         await result.getByRole('link', { name: /^Open/ }).click();
         const table = page.getByRole('region', { name: 'Table: Older reports' });
         await expect(table).toContainText('R-14');

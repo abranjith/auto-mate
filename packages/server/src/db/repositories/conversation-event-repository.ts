@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, max } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, max } from 'drizzle-orm';
 import { RepositoryError, type ConversationEvent } from '@automate/core';
 import type { DatabaseConnection } from '../client';
 import { conversationEvent } from '../schema';
@@ -56,6 +56,13 @@ export class ConversationEventRepository {
         cause,
       );
     }
+  }
+  /** The newest event of one kind, if a run has any. */
+  latest(executionId: number, kind: ConversationEvent['type']): ConversationEvent | undefined {
+    try {
+      const row = this.connection.db.select({ payload: conversationEvent.payload }).from(conversationEvent).where(and(eq(conversationEvent.executionId, executionId), eq(conversationEvent.kind, kind))).orderBy(desc(conversationEvent.seq)).limit(1).get();
+      return row && JSON.parse(row.payload) as ConversationEvent;
+    } catch (cause) { throw new RepositoryError('The conversation transcript could not be read.', cause); }
   }
   maxSeq(executionId: number): number {
     try {

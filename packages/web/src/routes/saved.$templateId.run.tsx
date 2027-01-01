@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
-import { ERROR_CODES, REUSE_NOTHING_SENT, renderMappingInstructions, type RepairMapping, type TemplateDetailResponse, type UploadResponse } from '@automate/core';
+import { ERROR_CODES, describeSavedStart, renderMappingInstructions, type RepairMapping, type SavedStart, type TemplateDetailResponse, type UploadResponse } from '@automate/core';
 import { getCompatibility, startTemplateRepair, startTemplateRun, useTemplate } from '../api/template-queries';
 import { SlotComposer } from '../components/saved/slot-composer';
 import { AsOfField } from '../components/saved/as-of-field';
 import { CompatibilityReport } from '../components/saved/compatibility-report';
 import { MappingForm, choicesOf, initialMapping, withChoices } from '../components/saved/mapping-form';
 import { InstructionPreview } from '../components/saved/instruction-preview';
+import { AccessList } from '../components/verification/access-list';
 import { RepairReview } from '../components/saved/repair-review';
 import { SettingsForm } from '../components/saved/settings-form';
 import { carryOver, readDraft, type SettingsDraft } from '../components/saved/settings-draft';
@@ -54,9 +55,10 @@ function useStart(id: number, reload: { compatibility: () => void; template: () 
   return { draft, setDraft: (next: SettingsDraft) => { setReset(false); setDraft(next); }, reset, pending, error, start, catchUp };
 }
 
-/** The end of the panel: what happens next, **Start**, and why it cannot start yet. */
-function StartRow({ pending, blocked, onStart, onRepair }: { pending: boolean; blocked: boolean; onStart: () => void; onRepair: () => void }) {
-  return <><p className={ds.smallMuted}>{REUSE_NOTHING_SENT}</p>
+/** The end of the panel: what the code uses, what happens next, **Start**, and why it cannot start yet. */
+function StartRow({ saved, pending, blocked, onStart, onRepair }: { saved: SavedStart | null; pending: boolean; blocked: boolean; onStart: () => void; onRepair: () => void }) {
+  return <>{saved?.access ? <div className={ds.stackTight}><h2 className={ds.fieldLabel}>What it will use</h2><AccessList access={saved.access} /></div> : null}
+    {saved ? <p className={ds.smallMuted}>{describeSavedStart(saved)}</p> : null}
     <div className={ds.row}><button type="button" className={ds.btnMain} disabled={pending || blocked} {...(blocked ? { 'aria-describedby': 'why-not-start' } : {})} onClick={onStart}>{pending ? 'Starting…' : 'Start'}</button>
       <button type="button" className={ds.btnPlain} onClick={onRepair}>Repair with AI instead</button>
       {blocked ? <span id="why-not-start" className={ds.smallMuted}>To start, first fix the settings above.</span> : null}</div></>;
@@ -94,7 +96,7 @@ function RunForm({ id, detail, refetch }: { id: number; detail: TemplateDetailRe
     {run.reset ? <p role="status" className={ds.noteWarning}>The saved task changed, so a setting you entered is back at its usual value.</p> : null}
     <AsOfField date={date} onChange={setDate} zone={zone} />
     {run.error ? <p role="alert" className={ds.dangerText}>{run.error}</p> : null}
-    {checked && !repairing && !outdated ? <StartRow pending={run.pending} blocked={values === null} onStart={start} onRepair={() => setReview(true)} /> : null}
+    {checked && !repairing && !outdated ? <StartRow saved={checked.start} pending={run.pending} blocked={values === null} onStart={start} onRepair={() => setReview(true)} /> : null}
     {checked && repairing ? <><MappingForm report={checked.report} uploads={slots} value={mapping} onChange={setMapping} /><InstructionPreview mapping={mapping} contract={contract} />
       {review ? null : <div><button type="button" className={ds.btnMain} onClick={() => setReview(true)}>Continue to review</button></div>}</> : null}
   </section>

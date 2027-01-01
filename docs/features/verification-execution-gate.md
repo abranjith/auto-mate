@@ -8,11 +8,11 @@ No AI is contacted at any point in this feature. Checking, approving, running, a
 
 Three things to know before you rely on any of this:
 
-- **The script is given a copy of your file, and nothing in this preview prevents generated code from reaching other files on this computer.** The copy protects your original from a script with a bug. It does not protect anything from a script that means harm. When the script runs, it has the same access to your computer as Auto-Mate itself.
+- **The script is given a copy of each file you attach, and nothing in this preview prevents generated code from reaching other files on this computer.** The copy protects your original from a script with a bug. It does not protect anything from a script that means harm. When the script runs, it has the same access to your computer as Auto-Mate itself.
 - **Passing checks and tests on made-up data is evidence about the code's shape, not proof it will work on your file.** The checks read the code and the tests run on synthetic rows built from your file's description. A script that passes all of them can still fail on your real data or produce wrong numbers.
-- **The separate checker environment (`verify-env/`), `ruff --isolated`, the explicit bandit config and ini files, and the copied input are hygiene, not a security boundary.** They keep the checks honest and protect the original file from accidents. They do not limit what the script can reach. See [Who may use this version](#who-may-use-this-version) for the rules that apply until a restricted runner exists.
+- **The separate checker environment (`verify-env/`), `ruff --isolated`, the explicit bandit config and ini files, and the copied input are hygiene, not a security boundary.** They keep the checks honest and protect the original file from accidents. They do not limit what the script can reach. See [Who may use this version](#who-may-use-this-version) for the rules that apply to this version.
 
-Before any generated code starts, Auto-Mate also reads it and refuses to start code that does something it blocks. That lowers the chance of an accident. A determined or unusual script can get around it, and it is not a security boundary.
+Before any generated code starts, Auto-Mate also reads it with fixed rules. It lists the websites, other folders, and other programs the code uses, so that you can decide, and refuses code that hides them. That lowers the chance of an accident. A determined or unusual script can get around it, and it is not a security boundary.
 
 ## What It Does
 
@@ -25,6 +25,8 @@ Before any generated code starts, Auto-Mate also reads it and refuses to start c
 5. **The run.** The script runs once, against a verified copy of your file.
 6. **The review.** If the script finished and wrote everything it said it would, the run waits again. **Result** shows what it made and what Auto-Mate counted, then asks **Did this do what you wanted?** The run counts as completed only when you say yes.
 
+A [saved task](save-and-rerun.md) whose code you already approved skips steps 1 to 4. See [Code you approved before](#code-you-approved-before).
+
 ### The eight checks
 
 The checks always run in this order, and every check appears in the report every time. A check that did not run is shown as skipped, never left out, so a missing check can never look like a passed one.
@@ -32,42 +34,62 @@ The checks always run in this order, and every check appears in the report every
 | # | Check | What it looks for | What it protects against |
 | --- | --- | --- | --- |
 | 1 | `integrity` | Recomputes each stored file's SHA-256 fingerprint and the version's overall fingerprint, and compares them with the ones recorded when the version was sealed. Rebuilds the made-up test data from its recorded seed and checks that it comes out byte-for-byte the same. Then rewrites the files to disk from the database. | Checking or running code that is not the code that was sealed, and relying on a test result nobody can repeat. If this check fails, the other checks do not run and are shown as skipped. |
-| 2 | `safeguard` | Reads the script, its helper files, and its tests as text and looks for code that breaks one of [the rules below](#what-auto-mate-refuses-to-start). It never runs or imports them. | Accidents: a script that would use the network, start another program, or touch a place outside its own folders. If this check does not pass, the other checks do not run and are shown as skipped. |
+| 2 | `safeguard` | Reads the script, its helper files, and its tests as text and looks for code that breaks one of [the rules below](#what-auto-mate-refuses-to-start). It never runs or imports them. Code that was already read, and has not changed, is not read again. | Code that hides what it uses, or uses something that is never allowed. If this check does not pass, the other checks do not run and are shown as skipped. |
 | 3 | `contract_entrypoint` | The file the script says it starts from exists and is a script file, not a test file. | A run that cannot start. |
 | 4 | `contract_inputs` | Every column the script says it needs exists in your file, according to the stored profile of your file. It compares names and types only and never reads a cell value. It also checks that each file and sheet the script names is attached. Skipped when the task has no attached files. | A script that will certainly fail because a column or file it needs is not there. |
 | 5 | `contract_outputs` | The script's list of outputs can be read and is not empty. Every output is a plain file name (no folders, no `..`, no absolute path), has a type Auto-Mate knows, and appears only once. | Outputs written outside the output folder, outputs that can never be shown, and ambiguous results. |
 | 6 | `lint` | `ruff` looks for syntax errors, undefined names, likely bugs, and risky patterns (rule families `E9`, `F`, `B`, and `S`). | Code that is broken before it even starts. |
 | 7 | `security` | `bandit` scans for known dangerous patterns, such as running shell commands built from text. A file bandit cannot read counts as a blocking finding, because an unchecked file is not a clean one. | Code with high-confidence, high-severity security problems. |
-| 8 | `tests` | Auto-Mate runs the agent's pytest tests **itself**, against the rebuilt test data, rather than trusting the result the agent reported. A script with settings is tested with their usual values. A pass needs a zero exit code **and** a pytest summary Auto-Mate recognizes with no failures. A zero exit with no readable summary does not count as a pass. | Trusting the model's report on the model's own work. |
+| 8 | `tests` | Auto-Mate runs the agent's pytest tests **itself**, against the rebuilt test data, rather than trusting the result the agent reported. A script with settings is tested with their usual values. The network, other programs, and other folders are [switched off during tests](code-generation-repair.md#what-tests-may-use). A pass needs a zero exit code **and** a pytest summary Auto-Mate recognizes with no failures. A zero exit with no readable summary does not count as a pass. | Trusting the model's report on the model's own work. |
 
 A report recorded before the `safeguard` check existed still shows its seven checks.
 
 The checks read and run only the code and the made-up test data. Your real file is not opened while checking. Each check stores up to 200 findings; any more are counted and the summary says so.
 
+### What the code will use
+
+Most scripts need only your attached files. Some need more: a website with exchange rates, your Downloads folder, or `git`. Auto-Mate reads from the code which ones it uses and lists them at the approval, under **What it will use**. This is done with fixed rules on your computer, without AI.
+
+| The code uses | What the approval says |
+| --- | --- |
+| Nothing else | "Only your attached files. Auto-Mate found no websites, other folders, other programs, or added libraries." |
+| A website | "**api.example.com**: gets information. This site could receive data from your files." For an address that starts with `http://`, it adds "The connection is not encrypted." |
+| Another folder | "**Downloads in your home folder**: reads files. These are your real files, not copies." |
+| Another program | "**git**: starts this program. Auto-Mate can't see what it does." |
+
+Under each one is the reason the AI gave, marked as its own words. Auto-Mate asks the AI for a reason for every entry, and does not accept a reason for something the code does not use.
+
+If you don't want the code to use something, select **Ask for another way**. It cancels the run and opens the retry form with a sentence such as "Do this without using api.example.com." You can edit it before you send it.
+
+A run made before this was recorded says "What this code uses was not recorded, because the run is older than this check." That does not mean it uses nothing.
+
 ### What Auto-Mate refuses to start
 
-The same reading happens in front of every start of generated code: the agent's tests while it writes the script, the test re-run in this gate, and the approved run on your file. It also covers every rerun and replay of a saved task. Code that breaks a rule is not started. The rules are fixed. There is no setting that turns them off and no button that runs the code anyway.
+Auto-Mate reads each version of the code before any of it starts, tests included. The answer is kept with that version, so unchanged code is read once. A changed file is always read again. Code that breaks a rule is not started. The rules are fixed. There is no setting that turns them off and no button that runs the code anyway.
 
-| Rule | What it blocks |
+The rules refuse two things: what is hidden, because nobody could show it to you, and a few places that are never allowed.
+
+| Rule | What it refuses |
 | --- | --- |
-| `network_access` | Importing a networking library such as `socket`, `http`, `urllib.request`, `requests`, `httpx`, `ftplib`, `smtplib`, or `boto3`, and giving a web or cloud address to a call that reads or writes data, such as `pd.read_csv("https://…")`. `urllib.parse` is allowed. |
-| `other_program` | Starting another program or process, for example with `subprocess`, `multiprocessing`, `webbrowser`, `os.system`, or `os.popen`. |
+| `network_access` | A website whose name is not written in the code as plain text, for example because it comes from a file or a reply. Also proxies, sockets, mail and file-transfer libraries, and code that waits for connections. |
+| `other_program` | A program that is not named as plain text, and programs that run other code, such as command shells, Python, and Node. `shell=True`, `os.system`, and `multiprocessing` are refused. |
 | `native_code` | Loading code that is not Python, for example with `ctypes` or `cffi`. |
-| `runtime_code` | Building and running code while the script runs: the built-ins `eval`, `exec`, `compile`, and `__import__`, and loading modules by path or by a computed name. `DataFrame.eval`, `DataFrame.query`, and `re.compile` are allowed. |
-| `outside_path` | Naming a place outside the run's own folders: a drive (`C:\`), a network share, `~/`, a system folder such as `/home/` or `/etc/`, another absolute path given to a call that takes a path, `Path.home()`, and environment variables that hold your home folder. |
+| `runtime_code` | Building, loading, or unpacking code while the script runs: `eval`, `exec`, `compile`, and `__import__`, loading modules by path or by a computed name, reading `pickle` data, and writing Python files. `DataFrame.eval`, `DataFrame.query`, and `re.compile` are allowed. |
+| `outside_path` | A folder that is not written as plain text, and paths that climb out of the run's folders with `..`. |
+| `hidden_route` | Reaching a function in a roundabout way, for example through `sys.modules`, special double-underscore names, or the copy of a module inside another library. |
+| `protected_place` | Places nobody can approve: Auto-Mate's own data folder, this computer's own web addresses such as `localhost`, places that keep passwords or keys such as `.ssh`, and folders whose programs start with the computer. |
 | `unreadable_code` | A file Python cannot parse. It could not be checked, so it is not started. |
 
-A web address in report text or a link is allowed, and so are docstrings and comments.
+A web address in report text or a link is not access, and neither is one in a comment.
 
-**Known gaps.** The check reads code; it does not watch it run. These get past it:
+**Known gaps.** The check reads code; it does not watch it run. So:
 
-- names and paths built from pieces while the script runs
-- paths that climb out with `..`
-- `pickle` files
-- blocked functions reached through the inside of another library
-- files changed through a library the script is allowed to use
+- It does not read the code inside libraries. A library can contact its own sites.
+- It reads the name of a website, not what is sent to it. A site can also pass a request on to another one.
+- It cannot see what another program does once it has started.
+- A determined or unusual script can still get past the rules.
 
-**If ordinary code is blocked.** The rules can stop harmless code. While the agent is still writing the script, a block uses one attempt and the agent is told what to do instead. After that, use **Try again**, or **Repair with AI** for a saved task.
+**If ordinary code is refused.** The rules can stop harmless code, for example when a program reads the address of the next page from a reply. While the AI is writing, it is told at once what to change, and this uses no attempt. If the AI cannot fix it, the run ends with **The AI couldn't write code that passes Auto-Mate's checks.** See [When the AI runs out of attempts](code-generation-repair.md#when-the-code-keeps-breaking-the-rules).
 
 ### What blocks and what is only shown
 
@@ -99,20 +121,29 @@ Whether each check and finding blocked is stored with it when it is recorded. A 
 A check result applies to two things:
 
 - **The code**, by the fingerprint (SHA-256 digest) of the files that were checked.
-- **The runtime**, by a fingerprint covering the Python version, the `uv` version, the operating system and processor type, and the version of every installed package.
+- **The runtime**, by a fingerprint covering the Python version, the operating system and processor type, and the version of every package the code can use. The versions of `uv`, `ruff`, and `bandit` are recorded but are not part of it, because they do not change what the code does.
 
-If both are unchanged, Auto-Mate reuses the earlier result instead of checking again. If Python, `uv`, or any package changes, the old result no longer covers the run and the code is checked again. The gate names the concrete change rather than showing a hash. For example: **Python changed from 3.12.4 to 3.13.1**, **pandas changed from 2.3.1 to 2.4.0**, or **openpyxl 3.1.5 was added**. The earlier result stays stored, because it is still true about the earlier setup.
+If both are unchanged, Auto-Mate reuses the earlier result instead of checking again. If Python or any of these packages changes, the old result no longer covers the run and the code is checked again. The gate names the concrete change rather than showing a hash. For example: **Python changed from 3.12.4 to 3.13.1**, **pandas changed from 2.3.1 to 2.4.0**, or **openpyxl 3.1.5 was added**. The earlier result stays stored, because it is still true about the earlier setup.
 
 The report, and the approval panel's technical details, include a runtime line such as **Checked against Python 3.12.4 on Windows (x64). If Python or an installed package changes, the code is checked again before it can run.**
 
+### Code you approved before
+
+When you save a task, Auto-Mate remembers which code you approved, on which runtime, and with which version of the rules above. While none of the three changes, **Start** on the saved task runs that code at once: no checks, no tests, and no second question. **Run again exactly** works the same way. The page above **Start** shows what the code uses and says: "You approved this code on 1 January 2027 and it hasn't changed. It runs as soon as you start it. Nothing is sent to the AI."
+
+When one of them changed, the run takes the full path once: every check, then the approval. The page says so first, for example "This will be checked first, because Python or a library changed." After you approve, the task is ready again.
+
+Just before the script starts, Auto-Mate still compares the code and the runtime with what you approved, as it does for every run. The run's record says "Not checked again. You approved this exact code on 1 January 2027." in place of check results.
+
 ### The approval gate
 
-Every run that passes its checks stops at this gate. There is no setting to skip it.
+Every run of new code that passes its checks stops at this gate. There is no setting to skip it.
 
 The panel is headed **Run this on your file?** and shows:
 
 - **What it will read:** each attached file by its original name and size, with its sheets for a workbook.
 - **What it will make:** each output by title, description, type, and file name.
+- **What it will use:** each website, other folder, and other program, as described [above](#what-the-code-will-use).
 - **Settings for this run**, only when the script has [settings](save-and-rerun.md#settings-you-can-change): each one with the value this run uses. For one you changed, the panel also shows the usual value and says: "The code was checked with the usual settings. Look at the result to make sure your change did what you expected."
 - **What was assumed:** the choices behind this run, each with who made it: **Auto-Mate decided this**, **The AI says it assumed this**, **Kept from an earlier run**, **You chose this**, or **The date this run uses**. The AI is asked to state at most 10 assumptions of up to 300 characters. They are its own words, shown as text, and Auto-Mate has not checked them. When a run has no such record, for example because it is older than this feature, the panel says that there may be more than is listed. It never shows a missing record as "none".
 
@@ -121,11 +152,11 @@ Below them:
 - **The caveats.** These three sentences are shown word for word:
   > The checks and tests ran on synthetic rows shaped like your file, not on your file itself. Passing them is evidence about the code's shape, not proof it will work on your data.
   >
-  > The script is handed a copy of your file, so the original is not the file it opens. The copy guards against a buggy script; it is not a security boundary.
+  > The script is handed a copy of each file you attached, so the original is not the file it opens. Other folders it uses are your real files. The copy guards against a buggy script; it is not a security boundary.
   >
   > This runs on your computer with the same access you have. Auto-Mate checks it first, but can't contain it.
 - **The warnings**, only when there are advisory findings. **Read the 2 warnings** opens them in plain words, and **I have read the warnings** must be ticked before the run can start. The box stays off until the warnings have loaded.
-- **Run it** and **Cancel**. **Cancel** ends the run as cancelled (`aborted`).
+- **Run it** and **Cancel**. **Cancel** ends the run as cancelled (`aborted`). When the code uses something besides your files, **Ask for another way** is there too.
 
 With **Show technical details** on, the panel also shows the code version, the check summary, the runtime line, and technical choices such as the detected separator. No fingerprint appears otherwise.
 
@@ -143,8 +174,8 @@ After **Run it**:
 
 1. Auto-Mate copies each attached file into `runs/<run id>/input/` under its stored name. It then recomputes the copy's SHA-256 and compares it with the fingerprint recorded at upload. If they differ, the run stops before the script starts, with `INPUT_COPY_MISMATCH`. The message names the file by position ("file 1"), not by name.
 2. It empties `runs/<run id>/output/`, rewrites the code from the database, and makes the gate comparison described above.
-3. It reads the code again. If the code breaks a rule, nothing is started and the run ends with `SAFEGUARD_BLOCKED`. This also covers a run you approved, or that was waiting for approval, before this check existed.
-4. It starts the script's entry point with `AUTOMATE_INPUT_DIR` pointing at the copies and `AUTOMATE_OUTPUT_DIR` pointing at the output folder. A script with settings also gets this run's values, in `AUTOMATE_SETTINGS`. The script runs with the same Python runner and environment as the test runs. The page shows **This is running on your computer with the same access this application has.**
+3. It makes sure that the current rules have read this exact code. Code they have not read is read now. If it breaks a rule, nothing is started and the run ends with `SAFEGUARD_BLOCKED`.
+4. It starts the script's entry point with `AUTOMATE_INPUT_DIR` pointing at the copies and `AUTOMATE_OUTPUT_DIR` pointing at the output folder. A script with settings also gets this run's values, in `AUTOMATE_SETTINGS`. The script runs in the same Python environment as the tests. The limits on tests do not apply to it: it can use what you approved. The page shows **This is running on your computer with the same access this application has.**
 5. The script must write its outputs into the output folder and list them in `manifest.json` there.
 
 **A zero exit code is not acceptance.** A run is treated as finished only when all three of these are true: the script exited with code 0, it wrote a valid `manifest.json`, and every file listed there exists. The run then waits for your review. Otherwise it ends as failed. Each kind of failure has its own code and message:
@@ -224,7 +255,7 @@ A run waiting at either gate does not hold the single active slot, so other task
 1. Describe the task, attach a file, and approve the review as usual. Code generation runs and chooses a final version.
 2. Wait while the page shows **Checking the code**. To see each check and its findings, open **More about this run → How this run was made → Checks**.
 3. If the run is blocked, read the verdict. Start again with guidance, or start a new task.
-4. At **Run this on your file?**, read what it will read, what it will make, what was assumed, and the three caveats. If there are warnings, open them and tick **I have read the warnings**. Select **Run it**, or **Cancel**.
+4. At **Run this on your file?**, read what it will read, make, and use, what was assumed, and the three caveats. If there are warnings, open them and tick **I have read the warnings**. Select **Run it**, or **Cancel**.
 5. When the run finishes, compare the row counts in **Result** with your file, open the outputs, and read **What the script says it did**.
 6. Answer **Did this do what you wanted?**
 
@@ -262,7 +293,7 @@ curl -X POST http://127.0.0.1:4317/api/executions/9/review \
 | --- | --- | --- |
 | `GET /api/executions/:id/verification` | A positive run id | The latest check pass: its id, run and version ids, `contentDigest`, `runtimeFingerprint`, `runtime` (Python, uv, platform, arch, packages) and `runtimeDescription`, `status`, `blockingCount`, `advisoryCount`, `summary`, timings, `checks` in the fixed check order (key, status, whether it blocked, summary, detail, duration), and `findings` (check, rule code, severity, confidence, relative file path, line, column, message, whether it blocks). `VERIFICATION_NOT_FOUND` before any pass. |
 | `POST /api/executions/:id/verify` | None | `202 { "status": "verifying" }`. Checks again with a fresh runtime probe; an unchanged code-and-runtime pair reuses its result. Allowed only while checking or waiting for approval. |
-| `GET /api/executions/:id/intent` | A positive run id | `{ intent, intentDigest }`. `intent` is everything the approval panel shows: code version (short digest, file count, line count, entry point), the agent's summary, inputs (original name, size, short SHA-256, sheets), declared outputs, `assumptions` (question, answer, source, and whether it is technical) with `assumptionsNote` when a source is missing, checks, verdict, counts, test totals and synthetic row count, runtime, and `caveats`. `VERIFICATION_BLOCKED` when the latest pass did not allow the run. |
+| `GET /api/executions/:id/intent` | A positive run id | `{ intent, intentDigest }`. `intent` is everything the approval panel shows: code version (short digest, file count, line count, entry point), the agent's summary, inputs (original name, size, short SHA-256, sheets), declared outputs, `access` (kind, target, actions, places in the code, and reason; `null` when not recorded), `assumptions` (question, answer, source, and whether it is technical) with `assumptionsNote` when a source is missing, checks, verdict, counts, test totals and synthetic row count, runtime, and `caveats`. `VERIFICATION_BLOCKED` when the latest pass did not allow the run. |
 | `POST /api/executions/:id/approval` | `{ intentDigest, decision: "approved" \| "cancelled", acknowledgedWarnings }`; no other fields | `{ outcome, approvalId, runtimeChanges, status }`. `outcome` is `approved` (the run starts; `status` is `executing`), `cancelled` (`aborted`), or `reverify` (the runtime changed; `approvalId` is `null`, `runtimeChanges` lists the changes, and `status` is `verifying`). |
 | `GET /api/executions/:id/run` | A positive run id | The run record: status (`running`, `succeeded`, `failed`, `errored`, `timed_out`, `aborted`), `exitCode`, `stdout`, `stderr`, `outputTruncated`, `manifestPresent`, `declaredOutputs` (file name, type, title, description, byte size, whether present), declared and produced counts, inputs (upload id, size, short SHA-256), the code and runtime fingerprints it ran with, and timings. `RUN_NOT_FOUND` before the run starts. |
 | `POST /api/executions/:id/review` | `{ verdict: "accepted" \| "rejected", feedback? }`; feedback is required and non-blank for a rejection, at most 2,000 characters | `{ status, retryExecutionId }`: `completed` and `null`, or `rejected` and the new run's id. |
@@ -276,7 +307,7 @@ Four new entries appear in the conversation. None of them carries finding text, 
 | Event | Carries |
 | --- | --- |
 | `verification_finished` | The pass id, version id, status, blocking and advisory counts, the one-line verdict, and the runtime description. |
-| `approval_decided` | The approval id, `approved` or `cancelled`, and whether advisory findings were acknowledged. |
+| `approval_decided` | The approval id, `approved` or `cancelled`, whether advisory findings were acknowledged, and, for a saved task that started without checks, when its code was approved. |
 | `run_finished` | The run id, status, exit code, duration, declared and produced output counts, and whether output was cut. |
 | `review_decided` | `accepted` or `rejected`, and for a rejection the new run's id. |
 
@@ -343,11 +374,11 @@ The test re-run in the `tests` check uses the existing `AUTOMATE_TEST_RUN_TIMEOU
 
 ## Who may use this version
 
-This version is for a small, invited pilot. Generated code still runs with no isolation boundary. The `safeguard` check lowers the chance of an accident and can be got around. A restricted runner is planned for later, and it is required before the app opens to anyone beyond the invited group.
+This version is for a small, invited pilot. Generated code runs with no isolation boundary. The `safeguard` check lowers the chance of an accident and can be got around.
 
 **New task** shows this notice until you select **Got it**, and **Settings → What runs on your computer** always has it:
 
-> Auto-Mate writes small programs and runs them on your computer with the same access you have. It checks each one first and stops the ones that try something risky, but it can't contain them. A program that gets past the check could still read, change, or send your other files.
+> Auto-Mate writes small programs and runs them on your computer with the same access you have. It reads each one first, shows you the websites, other folders, and other programs it will use, and refuses code that hides them. It can't contain a program: one that gets past the check could still read, change, or send your other files.
 
 Everyone in the pilot follows these four rules:
 

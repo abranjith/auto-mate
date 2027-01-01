@@ -8,6 +8,9 @@ export const SCRIPT_DEPENDENCY_SET = [
   { name: 'matplotlib', version: '3.11.2' },
   { name: 'jinja2', version: '3.1.6' },
   { name: 'python-dateutil', version: '2.9.0.post0' },
+  { name: 'requests', version: '2.34.2' },
+  { name: 'beautifulsoup4', version: '4.15.0' },
+  { name: 'lxml', version: '6.2.1' },
   { name: 'pytest', version: '9.1.1' },
 ] as const;
 export const VERIFICATION_TOOL_SET = [

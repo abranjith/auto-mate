@@ -7,7 +7,7 @@
  */
 
 import { computeRuntimeFingerprint, type RuntimeDetail } from '@automate/core';
-import type { ProbedRuntime, RuntimeProbe } from '../runtime-probe';
+import type { ProbedRuntime, ProbeOptions, RuntimeProbe } from '../runtime-probe';
 import type { CheckerResult, CheckerTool } from '../verify-env';
 import type { CheckerEnvironment } from '../verification-pass';
 
@@ -22,7 +22,7 @@ export class FakeRuntimeProbe implements RuntimeProbe {
   constructor(detail: RuntimeDetail = FAKE_RUNTIME) { this.detail = detail; }
 
   /** @returns The current detail; memoized unless `fresh`, like the real probe. */
-  probe(signal: AbortSignal, options: { readonly fresh?: boolean } = {}): Promise<ProbedRuntime> {
+  probe(signal: AbortSignal, options: ProbeOptions = {}): Promise<ProbedRuntime> {
     if (this.failWith) return Promise.reject(this.failWith);
     if (signal.aborted) return Promise.reject(new Error('aborted'));
     if (this.memo && !options.fresh) return Promise.resolve(this.memo);

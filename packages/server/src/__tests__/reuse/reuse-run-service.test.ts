@@ -6,7 +6,7 @@ import { ExecutionLimitReachedError, SAVED_CODE_CHECKS_FAILED, SAVED_CODE_SAFEGU
 import { ReuseRunService } from '../../reuse/index';
 import type { FakePythonRunner } from '../../execution/testing/fake-python-runner';
 import type { VerificationHarness } from '../support/verification-harness';
-import { acceptedHarness, reuseServices, rows, runSavedToCompletion, seedRuntime, stageSimilar } from '../support/reuse-harness';
+import { acceptedHarness, forgetApprovals, reuseServices, rows, runSavedToCompletion, seedRuntime, stageSimilar } from '../support/reuse-harness';
 
 const harnesses: VerificationHarness[] = [];
 afterEach(async () => { await Promise.all(harnesses.splice(0).map((h) => h.dispose())); });
@@ -28,8 +28,9 @@ function names(root: string): string[] {
 }
 
 describe('ReuseRunService.start: a saved task on another file', () => {
-  it('runs the saved code on the new file through the whole gate with nothing sent to the AI', async () => {
+  it('runs code nobody approved on the new file through the whole gate with nothing sent to the AI', async () => {
     const { h, s, template } = await saved();
+    forgetApprovals(h);
     const upload = await stageSimilar(h, 'sales_oct.csv', reorderedCsv());
     const sessions = h.provider.sessions.length;
     const transmissions = rows(h, 'disclosure_transmission');
@@ -77,7 +78,7 @@ describe('ReuseRunService.start: a saved task on another file', () => {
     const fits = await stageSimilar(h, 'fits.csv', reorderedCsv());
     const fit = s.compatibility.checkStaged(template.template.id, { uploadIds: [fits.id], timeZone: 'UTC' });
     expect(() => s.runs.start(template.template.id, { uploadIds: [fits.id], compatibilityDigest: 'f'.repeat(64), asOf: fit.asOf, timeZone: 'UTC' })).toThrow(expect.objectContaining({ code: 'COMPATIBILITY_STALE' }));
-    const atCapacity = new ReuseRunService({ connection: s.connection, tasks: h.repos.tasks, executions: h.repos.executions, templates: s.templates, reuse: h.repos.reuse, versions: h.repos.versions, uploads: s.uploads, inputs: h.inputs, fixtures: h.fixtureService, workspace: h.workspace, verification: h.verification, compatibility: s.compatibility, registry: { ...h.registry, assertCapacity: () => { throw new ExecutionLimitReachedError(); }, track: h.registry.track.bind(h.registry), publish: h.registry.publish.bind(h.registry) }, logger: h.logger });
+    const atCapacity = new ReuseRunService({ connection: s.connection, tasks: h.repos.tasks, executions: h.repos.executions, templates: s.templates, reuse: h.repos.reuse, versions: h.repos.versions, uploads: s.uploads, inputs: h.inputs, fixtures: h.fixtureService, workspace: h.workspace, verification: h.verification, saved: h.savedApprovals, approvedStart: h.approvedStart, compatibility: s.compatibility, registry: { ...h.registry, assertCapacity: () => { throw new ExecutionLimitReachedError(); }, track: h.registry.track.bind(h.registry), publish: h.registry.publish.bind(h.registry) }, logger: h.logger });
     expect(() => atCapacity.start(template.template.id, { uploadIds: [fits.id], compatibilityDigest: fit.digest, asOf: fit.asOf, timeZone: 'UTC' })).toThrow(expect.objectContaining({ code: 'EXECUTION_LIMIT_REACHED' }));
     expect(counts()).toEqual(before);
     expect(h.repos.uploads.getById(renamed.id)!.taskId).toBeNull();
@@ -87,6 +88,7 @@ describe('ReuseRunService.start: a saved task on another file', () => {
   it('settles failed in the saved-task words when its own tests fail on the new file', async () => {
     // Python calls: generation tests, verification tests, real run; then this rerun's verification tests.
     const { h, s, template } = await saved({ extraRuns: [{ result: { outcome: 'failed', exitCode: 1, stdout: '1 failed in 0.10s\n' } }] });
+    forgetApprovals(h);
     const upload = await stageSimilar(h, 'next.csv', reorderedCsv());
     const checked = s.compatibility.checkStaged(template.template.id, { uploadIds: [upload.id], timeZone: 'UTC' });
     const started = s.runs.start(template.template.id, { uploadIds: [upload.id], compatibilityDigest: checked.digest, asOf: checked.asOf, timeZone: 'UTC' });
@@ -100,8 +102,6 @@ describe('ReuseRunService.start: a saved task on another file', () => {
     const checked = s.compatibility.checkStaged(template.template.id, { uploadIds: [upload.id], timeZone: 'UTC' });
     const started = s.runs.start(template.template.id, { uploadIds: [upload.id], compatibilityDigest: checked.digest, asOf: checked.asOf, timeZone: 'UTC' });
     await h.settledPhases(started.execution.id);
-    await h.approve(started.execution.id);
-    await h.scriptRun.run(started.execution.id, new AbortController().signal);
     const executions = rows(h, 'execution');
     expect(h.review.review(started.execution.id, { verdict: 'rejected', feedback: 'The totals are wrong.' })).toEqual({ status: 'rejected', retryExecutionId: null, nextSteps: ['repair', 'replay'] });
     expect(h.repos.executions.getById(started.execution.id)).toMatchObject({ status: 'rejected', reviewFeedback: 'The totals are wrong.' });
@@ -138,7 +138,7 @@ describe('CompatibilityService: the runtime', () => {
 describe('ReuseRunService and code Auto-Mate now blocks', () => {
   it('blames the saved task and not the file, on a run and on a replay, and leaves the revision alone', async () => {
     const rule = { active: false };
-    const { h, s, template } = await saved({ safeguard: (files) => (rule.active ? { findings: [{ path: files[0]!.path, line: 1, column: 1, rule: 'other_program', name: 'subprocess' }] } : {}) });
+    const { h, s, template } = await saved({ remember: false, safeguard: (files) => (rule.active ? { findings: [{ path: files[0]!.path, line: 1, column: 1, rule: 'other_program', name: 'subprocess' }] } : {}) });
     const revision = () => ['template_revision', 'template_revision_file'].map((table) => h.store.connection.client.prepare(`SELECT * FROM ${table}`).all());
     const stored = revision();
     const upload = await stageSimilar(h, 'next.csv', reorderedCsv());
@@ -168,13 +168,11 @@ describe('ReuseRunService.replay: run again exactly', () => {
     const replay = s.runs.replay(second.execution.id);
     await h.settledPhases(replay.id);
     const row = h.repos.executions.getById(replay.id)!;
-    expect(row).toMatchObject({ taskId: source.taskId, trigger: 'rerun', retryOfExecutionId: source.id, status: 'awaiting_approval', asOfDate: source.asOfDate, asOfTimezone: source.asOfTimezone, asOfSource: 'copied' });
+    expect(row).toMatchObject({ taskId: source.taskId, trigger: 'rerun', retryOfExecutionId: source.id, status: 'awaiting_review', asOfDate: source.asOfDate, asOfTimezone: source.asOfTimezone, asOfSource: 'copied' });
     expect(row.asOfAt).toEqual(source.asOfAt);
     expect(h.repos.reuse.listBindings(replay.id).map(({ uploadId, inputName, position }) => ({ uploadId, inputName, position }))).toEqual(h.repos.reuse.listBindings(source.id).map(({ uploadId, inputName, position }) => ({ uploadId, inputName, position })));
     expect(h.repos.reuse.getByExecution(replay.id)).toMatchObject({ kind: 'replay', templateName: 'Monthly sales', revisionNumber: 1 });
     expect(h.repos.versions.findFinal(replay.id)!.contentDigest).toBe(template.revision.contentDigest);
-    await h.approve(replay.id);
-    await h.scriptRun.run(replay.id, new AbortController().signal);
     const manifest = (id: number) => JSON.parse(h.repos.scriptRuns.getByExecution(id)!.inputManifest) as { sha256: string; inputName?: string }[];
     expect(manifest(replay.id).map(({ sha256, inputName }) => ({ sha256, inputName }))).toEqual(manifest(source.id).map(({ sha256, inputName }) => ({ sha256, inputName })));
   });
@@ -207,6 +205,7 @@ describe('ReuseRunService.replay: run again exactly', () => {
   it('names a runtime upgrade at the gate and checks the code again on the new runtime', async () => {
     const { h, s, template } = await saved();
     const upload = await stageSimilar(h, 'next.csv', reorderedCsv());
+    forgetApprovals(h);
     const second = await runSavedToCompletion(h, s, template.template.id, upload.id);
     const before = h.repos.verifications.getLatest(second.execution.id)!;
     h.probe.upgrade({ pythonVersion: '3.15.0' });
@@ -221,6 +220,7 @@ describe('ReuseRunService.replay: run again exactly', () => {
 
   it('reads an interrupted saved-code run as Interrupted, replays it, and keeps a parked one through a restart', async () => {
     const { h, s, template } = await saved();
+    forgetApprovals(h);
     const upload = await stageSimilar(h, 'next.csv', reorderedCsv());
     const checked = s.compatibility.checkStaged(template.template.id, { uploadIds: [upload.id], timeZone: 'UTC' });
     const started = s.runs.start(template.template.id, { uploadIds: [upload.id], compatibilityDigest: checked.digest, asOf: checked.asOf, timeZone: 'UTC' });

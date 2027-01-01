@@ -94,7 +94,8 @@ describe('run_tests', () => {
     const h = await harness({ scopeDiagnostics: false, steps: (upload) => cycle(upload!.storedFilename) });
     const row = await h.run();
     const runner = h.runner as FakePythonRunner;
-    expect([runner.probeCount, runner.ensureCount, runner.requests.length]).toEqual([0, 0, 0]);
+    // The environment was prepared to read the two files as they were written; run_tests itself asked for nothing.
+    expect([runner.probeCount, runner.ensureCount, runner.requests.length]).toEqual([0, 2, 0]);
     expect(h.repos.attempts.listByExecution(h.execution.id)).toMatchObject([{ status: 'refused', refusalReason: 'diagnostics_not_granted' }]);
     expect(row).toMatchObject({ status: 'failed', errorCode: 'DISCLOSURE_SCOPE_NOT_GRANTED' });
   });
@@ -137,7 +138,7 @@ describe('run_tests', () => {
     const execution = h.repos.executions.createRetry(h.execution.id, null);
     h.repos.executions.markStarted(execution.id);
     h.runs.open(new GenerationRun(execution.id, h.task.id, new GenerationBudget({ executionId: execution.id, attempts: h.repos.attempts, executions: h.repos.executions, limits: h.limits })));
-    const executor = new RunTestsExecutor({ workspace: h.workspace, versions: h.repos.versions, attempts: h.repos.attempts, executions: h.repos.executions, runs: h.runs, runner: h.runner, consent: h.disclosure, diagnostics: h.inner, transmissions: h.repos.transmissions, fixturesDir: (id) => h.fixtureService.fixturesDir(id), publish: () => undefined, logger: { info: () => undefined, warn: () => undefined } });
+    const executor = new RunTestsExecutor({ workspace: h.workspace, drafts: { read: () => Promise.resolve(null) }, versions: h.repos.versions, attempts: h.repos.attempts, executions: h.repos.executions, runs: h.runs, runner: h.runner, consent: h.disclosure, diagnostics: h.inner, transmissions: h.repos.transmissions, fixturesDir: (id) => h.fixtureService.fixturesDir(id), publish: () => undefined, logger: { info: () => undefined, warn: () => undefined } });
     h.workspace.putFile(execution.id, { path: 'main.py', role: 'script', content: 'a = 1\n' });
     await executor.execute(execution.id, 'same-call');
     h.workspace.putFile(execution.id, { path: 'main.py', role: 'script', content: 'a = 2\n' });
@@ -195,7 +196,7 @@ describe('run_tests and the safeguard check', () => {
 
   it('lists at most 20 problems and counts the rest', async () => {
     const findings = Array.from({ length: 25 }, (_, index) => ({ path: 'main.py', line: index + 1, column: 1, rule: 'outside_path' as const, name: null }));
-    const h = await harness({ safeguard: [{ findings, overflow: 5 }], steps: (upload) => cycle(upload!.storedFilename) });
+    const h = await harness({ safeguard: () => ({ findings, overflow: 5 }), steps: (upload) => cycle(upload!.storedFilename) });
     await h.run();
     const result = details(h.provider.sessions[0]!.toolResults.at(-1)!.output);
     expect(result.problems).toHaveLength(20);
@@ -203,7 +204,7 @@ describe('run_tests and the safeguard check', () => {
   });
 
   it('settles errored, and starts nothing, when the code could not be checked', async () => {
-    const h = await harness({ safeguard: [{ error: new CheckerUnavailableError('safeguard', '') }], steps: (upload) => cycle(upload!.storedFilename) });
+    const h = await harness({ safeguard: () => ({ error: new CheckerUnavailableError('safeguard', '') }), steps: (upload) => cycle(upload!.storedFilename) });
     await h.run().catch(() => undefined);
     expect(statuses(h)).toEqual(['errored']);
     expect(inner(h)).toHaveLength(0);
@@ -212,7 +213,7 @@ describe('run_tests and the safeguard check', () => {
   it('settles aborted when the person stops the run during the check', async () => {
     let checking!: () => void;
     const started = new Promise<void>((resolve) => { checking = resolve; });
-    const h = await harness({ safeguard: () => { checking(); return { waitUntil: new Promise(() => undefined) }; }, steps: (upload) => cycle(upload!.storedFilename) });
+    const h = await harness({ remember: false, safeguard: (_files, call) => { if (call < 2) return {}; checking(); return { waitUntil: new Promise(() => undefined) }; }, steps: (upload) => cycle(upload!.storedFilename) });
     const settled = h.run();
     await started;
     await h.registry.abort(h.execution.id);

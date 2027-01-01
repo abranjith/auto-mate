@@ -78,8 +78,8 @@ describe('ScriptRunService', () => {
     ['blocked code', { findings: [{ path: 'main.py', line: 1, column: 1, rule: 'network_access' as const, name: 'socket' }] }, 'SAFEGUARD_BLOCKED', 'The code tries to do something Auto-Mate blocks, so it was not started.'],
     ['code that could not be checked', { error: new CheckerUnavailableError('safeguard', '', 'The check did not finish.') }, 'CHECKER_UNAVAILABLE', 'The check did not finish.'],
   ])('never starts %s, says why, and registers no output', async (_name, answer, errorCode, errorMessage) => {
-    // Checks before this one: generation's tests, the recorded check, and verification's tests.
-    const h = await atGate(producing(['totals.csv']), { safeguard: [{}, {}, {}, answer] });
+    // Readings before this one: two files as they are written, generation's tests, the finished version, the recorded check, and verification's tests.
+    const h = await atGate(producing(['totals.csv']), { remember: false, safeguard: [{}, {}, {}, {}, {}, {}, answer] });
     const before = requests(h).length;
     expect(await approveAndRun(h)).toMatchObject({ status: 'errored', exitCode: null, producedOutputCount: null });
     expect(h.repos.executions.getById(h.execution.id)).toMatchObject({ status: 'failed', errorCode, errorMessage });
@@ -134,7 +134,7 @@ describe('ScriptRunService', () => {
   it('refuses a run whose runtime changed after approval', async () => {
     const h = await atGate(producing(['totals.csv']));
     await h.approve();
-    h.probe.upgrade({ uvVersion: 'uv 0.12.0' });
+    h.probe.upgrade({ pythonVersion: '3.13.1' });
     const spawned = requests(h).length;
     await h.scriptRun.run(h.execution.id, new AbortController().signal);
     expect(requests(h)).toHaveLength(spawned);

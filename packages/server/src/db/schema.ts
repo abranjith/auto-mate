@@ -143,6 +143,8 @@ export const templateRevision = sqliteTable('template_revision', {
   assumptions: text('assumptions'),
   /** JSON list of the settings this revision accepts (FEAT-121). NULL means none. */
   declaredSettings: text('declared_settings'),
+  /** Copied from the saved run's version (FEAT-123): untrusted text. */
+  accessReasons: text('access_reasons'),
   /** Set only on a copy of an earlier revision, which has no source run of its own (FEAT-121). */
   restoredFromRevisionNumber: integer('restored_from_revision_number'),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
@@ -151,6 +153,24 @@ export const templateRevision = sqliteTable('template_revision', {
   check('template_revision_digest_check', sql`length(${table.contentDigest}) = 64`),
   uniqueIndex('template_revision_number').on(table.templateId, table.revisionNumber),
   uniqueIndex('template_revision_source').on(table.sourceExecutionId).where(sql`${table.sourceExecutionId} is not null`),
+]);
+
+/**
+ * What a person approved for one saved revision on one runtime (FEAT-123). It
+ * lets the same code run again on Start, without new checks. Anything that
+ * differs, including the version of the rules, needs the checks again.
+ */
+export const templateApproval = sqliteTable('template_approval', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  revisionId: integer('revision_id').notNull().references(() => templateRevision.id, { onDelete: 'cascade' }),
+  contentDigest: text('content_digest').notNull(),
+  runtimeFingerprint: text('runtime_fingerprint').notNull(),
+  rulesVersion: integer('rules_version').notNull(),
+  /** JSON of what was shown. May name a person's folders: never logged. */
+  access: text('access').notNull(),
+  approvedAt: integer('approved_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
+}, (table) => [
+  uniqueIndex('template_approval_scope').on(table.revisionId, table.runtimeFingerprint, table.rulesVersion),
 ]);
 
 /** A revision owns copies of its files, independent of the source task. */
@@ -503,6 +523,12 @@ export const codeVersion = sqliteTable(
     assumptions: text('assumptions'),
     /** JSON list of the settings this code reads (FEAT-121). NULL means none. */
     declaredSettings: text('declared_settings'),
+    /** JSON list of the websites, folders, and programs the rules read from the code (FEAT-123). May name a person's folders: never logged. NULL means not recorded. */
+    access: text('access'),
+    /** The version of the rules that read it. Set only when nothing had to be rewritten, so a matching version means the code passed. */
+    accessRulesVersion: integer('access_rules_version'),
+    /** JSON list of why the code needs each one, in the AI's words: untrusted text. */
+    accessReasons: text('access_reasons'),
     sealedAt: integer('sealed_at', { mode: 'timestamp' }),
     createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
   },
@@ -696,7 +722,10 @@ export const executionApproval = sqliteTable(
     id: integer('id').primaryKey({ autoIncrement: true }),
     executionId: integer('execution_id').notNull().references(() => execution.id, { onDelete: 'cascade' }),
     codeVersionId: integer('code_version_id').notNull().references(() => codeVersion.id, { onDelete: 'cascade' }),
-    verificationRunId: integer('verification_run_id').notNull().references(() => verificationRun.id, { onDelete: 'cascade' }),
+    /** NULL for a saved task that started without checks: none ran, so none are named. */
+    verificationRunId: integer('verification_run_id').references(() => verificationRun.id, { onDelete: 'cascade' }),
+    /** `shown`: the person approved the page. `saved_task`: they started code they had already approved (FEAT-123). */
+    basis: text('basis').notNull().default('shown'),
     contentDigest: text('content_digest').notNull(),
     runtimeFingerprint: text('runtime_fingerprint').notNull(),
     intentDigest: text('intent_digest').notNull(),
@@ -707,6 +736,7 @@ export const executionApproval = sqliteTable(
   },
   (table) => [
     check('execution_approval_decision_check', sql`${table.decision} in ('approved','cancelled')`),
+    check('execution_approval_basis_check', sql`${table.basis} in ('shown','saved_task') and (${table.basis} = 'saved_task') = (${table.verificationRunId} is null)`),
     // One authorization per execution, so "who said this could run?" has exactly one answer.
     uniqueIndex('execution_approval_granted').on(table.executionId).where(sql`${table.decision} = 'approved'`),
     index('execution_approval_execution').on(table.executionId),

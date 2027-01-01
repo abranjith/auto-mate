@@ -4,13 +4,14 @@
  * is typed against the real interface, so a change there breaks its build.
  */
 
-import type { SafeguardFinding, SafeguardRule } from '@automate/core';
+import type { AccessEntry, SafeguardFinding, SafeguardRule } from '@automate/core';
 import type { SafeguardCheck, SafeguardFile, SafeguardResult } from '../safeguard-checker';
 
 /** One scripted answer; an empty one means the code is clean. */
 export interface FakeSafeguardAnswer {
   readonly findings?: readonly SafeguardFinding[];
   readonly overflow?: number;
+  readonly access?: readonly AccessEntry[];
   /** Rejects instead, as an unavailable checker does. */
   readonly error?: Error;
   /** Keeps the check pending until released or aborted. */
@@ -29,7 +30,7 @@ export class FakeSafeguard implements SafeguardCheck {
     if (answer.waitUntil) await Promise.race([answer.waitUntil, new Promise<void>((resolve) => { if (signal.aborted) resolve(); else signal.addEventListener('abort', () => resolve(), { once: true }); })]);
     if (signal.aborted) return { status: 'aborted' };
     if (answer.error) throw answer.error;
-    return { status: 'checked', findings: answer.findings ?? [], overflow: answer.overflow ?? 0 };
+    return { status: 'checked', findings: answer.findings ?? [], overflow: answer.overflow ?? 0, access: answer.access ?? [] };
   }
 }
 

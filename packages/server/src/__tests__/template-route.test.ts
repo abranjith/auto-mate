@@ -229,8 +229,6 @@ describe('with no AI service connected (FEAT-116)', () => {
     expect(started.status).toBe(201);
     const { execution } = await started.json() as { execution: { id: number } };
     await h.settledPhases(execution.id);
-    await h.approve(execution.id);
-    await h.scriptRun.run(execution.id, new AbortController().signal);
     h.review.review(execution.id, { verdict: 'accepted' });
     expect((await http.send('POST', `/executions/${execution.id}/replay`, {})).status).toBe(201);
   });

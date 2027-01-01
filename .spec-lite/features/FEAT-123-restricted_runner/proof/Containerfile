@@ -1,0 +1,16 @@
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
+FROM docker.io/library/python:3.14.6-slim-trixie@sha256:7bec7ddcddeff7975d6ba9b4be7dd6f6b2f55e7491539145e2978f7f97ce9144 AS build
+COPY --from=uv /uv /usr/local/bin/uv
+ENV UV_PROJECT_ENVIRONMENT=/opt/automate/venv UV_PYTHON_DOWNLOADS=never UV_PYTHON=/usr/local/bin/python3 UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
+WORKDIR /build
+COPY pyproject.toml uv.lock .python-version ./
+RUN uv sync --locked --no-cache
+FROM docker.io/library/python:3.14.6-slim-trixie@sha256:7bec7ddcddeff7975d6ba9b4be7dd6f6b2f55e7491539145e2978f7f97ce9144
+COPY --from=build --chown=0:0 /opt/automate/venv /opt/automate/venv
+COPY --chown=0:0 automate_launch.py /opt/automate/automate_launch.py
+COPY --chown=0:0 automate_map.py basemap.json.gz /opt/automate/support/
+ENV PATH=/opt/automate/venv/bin:/usr/local/bin:/usr/bin:/bin
+COPY --chown=0:0 courier.py /opt/automate/courier.py
+RUN install -d -o 10001 -g 10001 /work /input /output
+USER 10001:10001
+WORKDIR /work

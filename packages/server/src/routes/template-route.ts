@@ -59,12 +59,12 @@ export function templateRoute(deps: TemplateRouteDependencies): Router {
   } catch (e) { next(e); } });
   router.get('/api/templates/:id/compatibility', (req, res, next) => { try {
     const checked = deps.compatibility.checkStaged(id(req.params.id), compatibilityQuery(req.query));
-    res.json({ report: checked.report, digest: checked.digest, asOf: checked.asOf });
+    res.json({ report: checked.report, digest: checked.digest, asOf: checked.asOf, start: deps.compatibility.startOf(checked.revision) });
   } catch (e) { next(e); } });
   router.get('/api/executions/:id/compatibility', (req, res, next) => { try {
     if (Object.keys(req.query).length) throw new ValidationError('This check does not accept query parameters.');
     const checked = deps.compatibility.checkExecution(id(req.params.id));
-    res.json({ report: checked.report, digest: checked.digest, asOf: checked.asOf });
+    res.json({ report: checked.report, digest: checked.digest, asOf: checked.asOf, start: null });
   } catch (e) { next(e); } });
   router.post('/api/templates/:id/runs', guard, (req, res, next) => { try {
     const created = deps.runs.start(id(req.params.id), body<StartTemplateRunRequest>(StartTemplateRunRequestSchema, req.body));

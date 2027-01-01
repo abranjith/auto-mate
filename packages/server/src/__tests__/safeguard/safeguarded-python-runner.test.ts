@@ -108,7 +108,7 @@ describe('SafeguardedPythonRunner', () => {
   it('spawns the checker and nothing else for a script that imports requests', async () => {
     const root = folder({ 'main.py': 'import requests\n' });
     const envDir = folder({});
-    const fake = fakeSpawn((_command, args) => (args.includes(SAFEGUARD_SCRIPT) ? { stdout: JSON.stringify({ findings: [{ path: 'main.py', line: 1, column: 8, rule: 'network_access', name: 'requests' }], overflow: 0 }) } : {}));
+    const fake = fakeSpawn((_command, args) => (args.includes(SAFEGUARD_SCRIPT) ? { stdout: JSON.stringify({ findings: [{ path: 'main.py', line: 1, column: 8, rule: 'network_access', name: 'requests' }], overflow: 0, access: [] }) } : {}));
     const processes = new ProcessRunner({ spawn: fake.spawn, platform: 'linux' });
     const provisioner = { ensureRuntime: () => Promise.reject(new Error('The runtime must not be prepared for blocked code.')) };
     const inner = new UvPythonRunner({ envDir, processes, provisioner: provisioner as never, platform: 'linux' });

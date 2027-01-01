@@ -38,9 +38,9 @@ for (const [name, viewport] of [['a desktop window', { width: 1280, height: 800 
         await page.getByRole('button', { name: 'Approve and start' }).click();
       });
 
-      await test.step('approve the run from three plain answers', async () => {
+      await test.step('approve the run from four plain answers', async () => {
         const approval = page.getByRole('region', { name: 'Review before running' });
-        for (const question of ['What it will read', 'What it will make', 'What was assumed']) await expect(approval.getByRole('heading', { name: question })).toBeVisible();
+        for (const question of ['What it will read', 'What it will make', 'What it will use', 'What was assumed']) await expect(approval.getByRole('heading', { name: question })).toBeVisible();
         await expect(approval.getByText('Each row counts once, unless the whole row is repeated.')).toBeVisible();
         expect(await main.innerText()).not.toMatch(/\b[0-9a-f]{12,}\b/);
         await expectNoSidewaysScroll(page);

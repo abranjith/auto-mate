@@ -25,6 +25,8 @@ import {
   type RuntimeDetail,
 } from '@automate/core';
 import type { Logger } from 'pino';
+import type { CodeVersionRow } from '../db/repositories/code-version-repository';
+import type { SavedApprovals } from '../reuse/saved-approvals';
 import type { ApprovalRepository } from '../db/repositories/approval-repository';
 import type { ExecutionRepository } from '../db/repositories/execution-repository';
 import type { ExecutionStateWriter, Publish } from './execution-state-writer';
@@ -44,6 +46,8 @@ export interface ApprovalServiceDependencies {
   readonly onApproved: (executionId: number) => void;
   /** Starts a fresh verification when the runtime moved (TASK-009). */
   readonly reverify: (executionId: number) => void;
+  /** Remembers an approval of saved code, so that it can start without checks next time (FEAT-123). */
+  readonly rememberSaved?: (tx: Parameters<SavedApprovals['remember']>[0], executionId: number, version: CodeVersionRow, runtimeFingerprint: string) => void;
   readonly logger: Pick<Logger, 'info' | 'warn'>;
 }
 
@@ -74,7 +78,7 @@ export class ApprovalService {
 
   private record(executionId: number, built: ReturnType<RunIntentService['buildRunIntent']>, request: ApprovalRequest, next: 'executing' | 'aborted'): ApprovalResponse {
     const decision = request.decision;
-    const row = this.deps.approvals.decide({ executionId, codeVersionId: built.version.id, verificationRunId: built.run.id, contentDigest: built.run.contentDigest, runtimeFingerprint: built.run.runtimeFingerprint, intentDigest: built.intentDigest, decision, acknowledgedWarnings: built.run.advisoryCount > 0 && request.acknowledgedWarnings }, next);
+    const row = this.deps.approvals.decide({ executionId, codeVersionId: built.version.id, verificationRunId: built.run.id, contentDigest: built.run.contentDigest, runtimeFingerprint: built.run.runtimeFingerprint, intentDigest: built.intentDigest, decision, acknowledgedWarnings: built.run.advisoryCount > 0 && request.acknowledgedWarnings }, next, decision === 'approved' ? (tx) => this.deps.rememberSaved?.(tx, executionId, built.version, built.run.runtimeFingerprint) : undefined);
     this.deps.publish(executionId, { type: 'approval_decided', approvalId: row.id, decision, acknowledgedWarnings: row.acknowledgedWarnings, at: new Date().toISOString() });
     this.deps.state.announce(executionId, 'awaiting_approval', next);
     this.deps.logger.info({ executionId, decision, acknowledgedWarnings: row.acknowledgedWarnings }, 'approval decided');

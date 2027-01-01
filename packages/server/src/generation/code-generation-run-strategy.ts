@@ -15,7 +15,7 @@
 // (FEAT-125) builds their runs.
 // ---------------------------------------------------------------------------
 
-import { buildDisclosurePayload, CLARIFICATION_STYLE_RULES, renderCodeContract, type ContractInputFile, type FileFormat } from '@automate/core';
+import { buildDisclosurePayload, CLARIFICATION_STYLE_RULES, earlierRulesNote, renderCodeContract, type ContractInputFile, type FileFormat } from '@automate/core';
 import type { Logger } from 'pino';
 import type { BuiltRun, RunStrategy } from '../conversation/run-strategy';
 import type { CodeVersionRepository } from '../db/repositories/code-version-repository';
@@ -27,6 +27,7 @@ import type { UploadRepository, UploadRow } from '../db/repositories/upload-repo
 import type { DisclosureRunStrategy } from '../disclosure/disclosure-run-strategy';
 import type { DisclosureService } from '../disclosure/disclosure-service';
 import { SCRIPT_DEPENDENCY_SET } from '../execution/dependency-policy';
+import type { EarlierRules } from './earlier-rules';
 import type { FixtureService } from './fixture-service';
 import { DEFAULT_BUDGET_LIMITS, GenerationBudget, type BudgetLimits } from './generation-budget';
 import { GenerationLifecycle } from './generation-lifecycle';
@@ -51,6 +52,8 @@ export interface CodeGenerationRunStrategyDependencies {
   readonly platform?: NodeJS.Platform;
   /** The Python version last probed, if known; the contract names it when it can. */
   readonly pythonVersion?: () => string | null;
+  /** FEAT-123: the rules the run this one came from broke. */
+  readonly earlierRules: Pick<EarlierRules, 'brokenIn'>;
   /** FEAT-107: finalized runs hand off to verification (`generating → verifying`) rather than completing. */
   readonly handOffToVerification?: boolean;
 }
@@ -80,7 +83,8 @@ export class CodeGenerationRunStrategy implements RunStrategy {
     try {
       await this.deps.fixtures.materializeFixtures(execution.id, resolved, run.signal);
       const contract = renderCodeContract({ platform: this.deps.platform ?? process.platform, pythonVersion: this.deps.pythonVersion?.() ?? null, dependencies: SCRIPT_DEPENDENCY_SET.map(({ name }) => name), inputFiles: resolved.map((input) => this.inputFile(input.upload, input.inputName)), attemptLimit: budget.limits.maxAttempts });
-      const appText = execution.guidance ? [contract, 'The person reviewed an earlier attempt that did not succeed and added guidance; it follows their original request above. Use it.'] : [contract];
+      const earlier = execution.retryOfExecutionId === null ? null : earlierRulesNote(this.deps.earlierRules.brokenIn(execution.retryOfExecutionId));
+      const appText = [contract, ...(earlier ? [earlier] : []), ...(execution.guidance ? ['The person reviewed an earlier attempt that did not succeed and added guidance; it follows their original request above. Use it.'] : [])];
       const built = this.deps.inner.buildRun(task, execution, { appText, guidance: execution.guidance });
       const lifecycle = new GenerationLifecycle({ run, runs: this.deps.runs, versions: this.deps.versions, attempts: this.deps.attempts, logger: this.deps.logger, ...(this.deps.platform ? { platform: this.deps.platform } : {}), ...(this.deps.handOffToVerification ? { handOffToVerification: true } : {}) });
       return { ...built, systemPrompt: GENERATION_SYSTEM_PROMPT, customTools: [...built.customTools, ...this.deps.tools.all()], lifecycle };

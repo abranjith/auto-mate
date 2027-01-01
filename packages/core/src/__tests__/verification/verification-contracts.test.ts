@@ -1,6 +1,7 @@
 import { Value } from '@sinclair/typebox/value';
 import { describe, expect, it } from 'vitest';
-import { computeRuntimeFingerprint, describeRuntime, describeRuntimeChange, type RuntimeDetail } from '../../verification/runtime-fingerprint';
+import { CHECKER_PACKAGE_PREFIX, computeRuntimeFingerprint, describeRuntime, describeRuntimeChange, type RuntimeDetail } from '../../verification/runtime-fingerprint';
+import type { ShownAccess } from '../../verification/access';
 import { evaluateApproval, type ApprovalView } from '../../verification/approval';
 import { isPlainFilename, parseOutputManifest, parseScriptAccount, reconcileOutputs } from '../../verification/manifest';
 import { summarizeVerification, type VerificationCheckView, type VerificationFindingView } from '../../verification/verification';
@@ -26,10 +27,15 @@ describe('runtime fingerprint', () => {
     expect(computeRuntimeFingerprint({ ...DETAIL, packages: [{ name: 'pandas', version: '2.3.2' }, { name: 'numpy', version: '2.1.0' }] })).not.toBe(first);
     expect(computeRuntimeFingerprint({ ...DETAIL, pythonVersion: '3.12.5' })).not.toBe(first);
   });
+  it('ignores uv and the checkers, which are not part of what runs the script', () => {
+    const checked: RuntimeDetail = { ...DETAIL, uvVersion: 'uv 0.9.0', packages: [...DETAIL.packages, { name: `${CHECKER_PACKAGE_PREFIX}ruff`, version: '0.12.0' }] };
+    expect(computeRuntimeFingerprint(checked)).toBe(computeRuntimeFingerprint(DETAIL));
+    expect(describeRuntimeChange(DETAIL, checked)).toEqual([]);
+  });
   it('names each concrete change and nothing for an identical runtime', () => {
     expect(describeRuntimeChange(DETAIL, DETAIL)).toEqual([]);
     const after: RuntimeDetail = { ...DETAIL, pythonVersion: '3.13.1', uvVersion: 'uv 0.9.0', packages: [{ name: 'pandas', version: '2.4.0' }, { name: 'plotly', version: '6.0.0' }] };
-    expect(describeRuntimeChange(DETAIL, after)).toEqual(['Python changed from 3.12.4 to 3.13.1', 'uv changed from uv 0.8.0 to uv 0.9.0', 'pandas changed from 2.3.1 to 2.4.0', 'plotly 6.0.0 was added', 'numpy 2.1.0 was removed']);
+    expect(describeRuntimeChange(DETAIL, after)).toEqual(['Python changed from 3.12.4 to 3.13.1', 'pandas changed from 2.3.1 to 2.4.0', 'plotly 6.0.0 was added', 'numpy 2.1.0 was removed']);
     expect(describeRuntime(DETAIL)).toBe('Python 3.12.4 on Linux (x64)');
   });
 });
@@ -142,7 +148,7 @@ describe('review feedback rule', () => {
 });
 
 describe('run intent digest', () => {
-  const intent: RunIntent = { executionId: 1, codeVersion: { id: 1, shortDigest: 'aaaaaaaaaaaa', contentDigest: D, fileCount: 2, lineCount: 20, entrypoint: 'main.py' }, verificationRunId: 1, summary: 's', inputs: [], outputs: [], checks: [], verdict: 'All checks passed.', blockingCount: 0, advisoryCount: 0, tests: { total: 3, passed: 3, fixtureRowCount: 200 }, runtime: { fingerprint: D, description: 'Python', packages: [] }, assumptions: [{ source: 'answered_by_you', question: 'Which date order?', answer: 'Day first', technical: false }], assumptionsNote: null, asOf: null, caveats: [...RUN_INTENT_CAVEATS] };
+  const intent: RunIntent = { executionId: 1, codeVersion: { id: 1, shortDigest: 'aaaaaaaaaaaa', contentDigest: D, fileCount: 2, lineCount: 20, entrypoint: 'main.py' }, verificationRunId: 1, summary: 's', inputs: [], outputs: [], access: [], checks: [], verdict: 'All checks passed.', blockingCount: 0, advisoryCount: 0, tests: { total: 3, passed: 3, fixtureRowCount: 200 }, runtime: { fingerprint: D, description: 'Python', packages: [] }, assumptions: [{ source: 'answered_by_you', question: 'Which date order?', answer: 'Day first', technical: false }], assumptionsNote: null, asOf: null, caveats: [...RUN_INTENT_CAVEATS] };
   it('is stable and moves with any field', () => {
     expect(buildIntentDigest(intent)).toBe(buildIntentDigest(structuredClone(intent)));
     expect(buildIntentDigest({ ...intent, advisoryCount: 1 })).not.toBe(buildIntentDigest(intent));
@@ -152,10 +158,14 @@ describe('run intent digest', () => {
     expect(buildIntentDigest(changed)).not.toBe(buildIntentDigest(intent));
     expect(buildIntentDigest({ ...intent, assumptionsNote: 'n' })).not.toBe(buildIntentDigest(intent));
   });
-  it('keeps the digest a run without settings had before settings existed, and moves with a changed one', () => {
+  it('moves with any change to what the code uses, so it is asked again', () => {
+    const entry: ShownAccess = { kind: 'website', target: 'api.example.com', actions: ['gets'], places: [{ path: 'main.py', line: 3 }], reason: 'Gets the rates' };
+    const shown: RunIntent[] = [intent, { ...intent, access: null }, { ...intent, access: [entry] }, { ...intent, access: [{ ...entry, target: 'other.example.com' }] }, { ...intent, access: [{ ...entry, actions: ['gets', 'sends'] }] }, { ...intent, access: [{ ...entry, reason: null }] }];
+    expect(new Set(shown.map(buildIntentDigest)).size).toBe(shown.length);
+  });
+  it('moves with a setting and with a changed one, and accepts only the fields a person sees', () => {
     const setting = { label: 'Older than', value: '6 months', usual: '6 months', changed: false };
     const changed = { ...setting, value: '12 months', changed: true };
-    expect(buildIntentDigest(intent)).toBe('42a9ffbeb184dd5e69d779cf0d05da0490279c86eaca69ecb1f074511ea1f192');
     const digests = [intent, { ...intent, settings: [setting] }, { ...intent, settings: [changed] }].map(buildIntentDigest);
     expect(new Set(digests).size).toBe(3);
     const accepts = (value: unknown) => Value.Check(RunIntentResponseSchema, JSON.parse(JSON.stringify({ intentDigest: D, intent: value })));
@@ -204,7 +214,7 @@ describe('verification wire contracts', () => {
     const runtime = { pythonVersion: '3.12.4', uvVersion: 'uv', platform: 'linux', arch: 'x64', packages: [{ name: 'pandas', version: '2' }] };
     const cases: readonly [object, unknown][] = [
       [VerificationReportSchema, { id: 1, executionId: 1, codeVersionId: 1, contentDigest: D, runtimeFingerprint: D, runtime, runtimeDescription: 'Python', status: 'passed', blockingCount: 0, advisoryCount: 1, summary: 's', durationMs: 5, startedAt: 'x', settledAt: null, checks: [{ checkKey: 'lint', status: 'passed', isBlocking: true, summary: 's', detail: { tool: 'ruff' }, durationMs: 1 }], findings: [{ id: 1, checkKey: 'lint', ruleCode: 'F401', severity: 'low', confidence: null, filePath: 'main.py', line: 1, column: 1, message: 'm', isBlocking: false }] }],
-      [RunIntentResponseSchema, { intentDigest: D, intent: { executionId: 1, codeVersion: { id: 1, shortDigest: 'a', contentDigest: D, fileCount: 1, lineCount: 1, entrypoint: 'main.py' }, verificationRunId: 1, summary: null, inputs: [{ uploadId: 1, originalFilename: 'a.csv', byteSize: 1, shortSha256: 'a', sheets: [] }], outputs: [{ filename: 'a.csv', type: 'csv', title: 't', description: '' }], checks: [], verdict: 'v', blockingCount: 0, advisoryCount: 0, tests: { total: null, passed: null, fixtureRowCount: null }, runtime: { fingerprint: D, description: 'd', packages: [] }, assumptions: [{ source: 'stated_by_ai', question: null, answer: 'a', technical: false }], assumptionsNote: null, asOf: null, caveats: ['c'] } }],
+      [RunIntentResponseSchema, { intentDigest: D, intent: { executionId: 1, codeVersion: { id: 1, shortDigest: 'a', contentDigest: D, fileCount: 1, lineCount: 1, entrypoint: 'main.py' }, verificationRunId: 1, summary: null, inputs: [{ uploadId: 1, originalFilename: 'a.csv', byteSize: 1, shortSha256: 'a', sheets: [] }], outputs: [{ filename: 'a.csv', type: 'csv', title: 't', description: '' }], access: [{ kind: 'folder', target: '~/Downloads', actions: ['reads'], places: [{ path: 'main.py', line: 3 }], reason: null }], checks: [], verdict: 'v', blockingCount: 0, advisoryCount: 0, tests: { total: null, passed: null, fixtureRowCount: null }, runtime: { fingerprint: D, description: 'd', packages: [] }, assumptions: [{ source: 'stated_by_ai', question: null, answer: 'a', technical: false }], assumptionsNote: null, asOf: null, caveats: ['c'] } }],
       [ApprovalRequestSchema, { intentDigest: D, decision: 'approved', acknowledgedWarnings: false }],
       [ApprovalResponseSchema, { outcome: 'reverify', approvalId: null, runtimeChanges: ['Python changed'], status: 'verifying' }],
       [ScriptRunSchema, { id: 1, executionId: 1, codeVersionId: 1, approvalId: 1, contentDigest: D, runtimeFingerprint: D, status: 'succeeded', exitCode: 0, stdout: 'x', stderr: '', outputTruncated: false, manifestPresent: true, declaredOutputs: [{ filename: 'a.csv', type: 'csv', title: 't', description: '', byteSize: 3, present: true }], declaredOutputCount: 1, producedOutputCount: 1, outputByteCount: 3, limitBreached: null, runtimeLockDigest: D, inputs: [{ uploadId: 1, byteSize: 1, shortSha256: 'a' }], durationMs: 1, startedAt: 'x', settledAt: 'y' }],

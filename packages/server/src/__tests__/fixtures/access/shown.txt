@@ -1,0 +1,250 @@
+Scripts that openly use a website, a folder, or a program. Each must pass, and show exactly what is listed.
+### case: a website as a constant, an f-string, and a helper file
+### expect: website api.example.com gets
+### file: main.py
+import os
+import requests
+from lib.settings import BASE
+
+URL = "https://api.example.com/rates"
+SYMBOLS = ["EUR", "USD"]
+requests.get(URL, params={"base": "EUR"}, timeout=30).raise_for_status()
+for symbol in SYMBOLS:
+    print(requests.get(f"https://api.example.com/rates/{symbol}", timeout=30).json())
+print(requests.get(BASE + "/latest", timeout=30).status_code)
+### file: lib/settings.py
+BASE = "https://api.example.com"
+### case: a small function that tests can replace
+### expect: website api.example.com gets
+### file: main.py
+import os
+from pathlib import Path
+import pandas as pd
+import requests
+
+API = "https://api.example.com/v1"
+
+
+def fetch(url: str, params: dict | None = None) -> dict:
+    response = requests.get(url, params=params, timeout=30)
+    response.raise_for_status()
+    return response.json()
+
+
+def rates(day: str) -> pd.DataFrame:
+    return pd.DataFrame(fetch(f"{API}/rates/{day}")["rows"])
+
+
+def main():
+    rates(os.environ["AUTOMATE_AS_OF_DATE"]).to_csv(Path(os.environ["AUTOMATE_OUTPUT_DIR"]) / "rates.csv", index=False)
+
+
+if __name__ == "__main__":
+    main()
+### file: test_main.py
+import main
+
+
+def test_rates(monkeypatch, tmp_path):
+    monkeypatch.setenv("AUTOMATE_OUTPUT_DIR", str(tmp_path))
+    monkeypatch.setattr(main, "fetch", lambda url, params=None: {"rows": [{"a": 1}]})
+    main.main()
+    assert (tmp_path / "rates.csv").exists()
+
+
+def test_patched_library(monkeypatch):
+    class Reply:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"rows": []}
+
+    monkeypatch.setattr(main.requests, "get", lambda *args, **kwargs: Reply())
+    assert main.fetch("https://fake.example.com/x") == {"rows": []}
+### case: a session with retries
+### expect: website api.example.com gets,sends
+### file: main.py
+import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
+
+
+def build_session():
+    session = requests.Session()
+    session.mount("https://", HTTPAdapter(max_retries=Retry(total=3, backoff_factor=1)))
+    session.headers.update({"Accept": "application/json"})
+    return session
+
+
+class Client:
+    def __init__(self, base):
+        self.base = base.rstrip("/")
+        self.session = build_session()
+
+    def rows(self, page=1):
+        try:
+            reply = self.session.get(f"{self.base}/rows", params={"page": page}, timeout=20)
+        except requests.exceptions.RequestException as error:
+            raise SystemExit("no answer") from error
+        return reply.json()
+
+    def add(self, row):
+        return self.session.post(self.base + "/rows", json=row, timeout=20).ok
+
+
+client = Client("https://api.example.com/")
+client.rows()
+client.add({"a": 1})
+### case: the same page read by every library
+### expect: website data.example.com gets
+### expect: website http://old.example.com:8080 gets
+### file: main.py
+import io
+import urllib.request
+from http.client import HTTPSConnection
+import pandas as pd
+import requests
+from bs4 import BeautifulSoup
+
+ADDRESS = "https://data.example.com/table.html"
+with urllib.request.urlopen(ADDRESS) as reply:
+    soup = BeautifulSoup(reply.read(), "html.parser")
+frame = pd.read_csv("https://DATA.example.com/a.csv")
+tables = pd.read_html(io.StringIO(requests.get(ADDRESS, timeout=10).text))
+request = urllib.request.Request(ADDRESS, headers={"User-Agent": "x"})
+urllib.request.urlopen(request)
+pd.read_json("http://old.example.com:8080/a.json")
+### case: an old-style connection
+### expect: website data.example.com gets,sends
+### file: main.py
+import http.client
+connection = http.client.HTTPSConnection("data.example.com", timeout=10)
+connection.request("GET", "/a")
+print(connection.getresponse().read())
+### case: sending data
+### expect: website api.example.com gets,sends
+### expect: website files.example.com sends
+### file: main.py
+import json
+import os
+import requests
+import urllib.request
+
+requests.post("https://api.example.com/a", json={"a": 1}, timeout=10)
+with open(os.path.join(os.environ["AUTOMATE_INPUT_DIR"], "1-a.csv"), "rb") as handle:
+    requests.put("https://files.example.com/a", data=handle, timeout=10)
+urllib.request.urlopen(urllib.request.Request("https://api.example.com/b", data=json.dumps({}).encode()))
+requests.request("DELETE", "https://files.example.com/a", timeout=10)
+### case: several pages at the same time
+### expect: website one.example.com gets
+### expect: website two.example.com gets
+### file: main.py
+from concurrent.futures import ThreadPoolExecutor
+import requests
+
+PAGES = {"one": "https://one.example.com/a", "two": "https://two.example.com/b"}
+
+
+def load(url):
+    return requests.get(url, timeout=10).text
+
+
+with ThreadPoolExecutor() as pool:
+    texts = dict(zip(PAGES, pool.map(load, PAGES.values())))
+### case: a folder on another drive
+### expect: folder D:\Reports reads,changes
+### expect: folder D:\Reports\Old changes
+### file: main.py
+import os
+import shutil
+from pathlib import Path
+import pandas as pd
+
+REPORTS = Path(r"D:\Reports")
+frame = pd.read_excel(REPORTS / "sales.xlsx")
+frame.to_excel(REPORTS / "summary.xlsx", index=False)
+for path in REPORTS.glob("*.csv"):
+    print(len(pd.read_csv(path)))
+shutil.copy(REPORTS / "sales.xlsx", r"D:\Reports\Old\sales.xlsx")
+### case: folders in the person's home
+### expect: folder ~/Documents/Notes changes
+### expect: folder ~/Downloads reads,changes,deletes
+### file: main.py
+import os
+from datetime import date
+from pathlib import Path
+
+DOWNLOADS = Path.home() / "Downloads"
+
+
+def tidy(folder: Path) -> int:
+    count = 0
+    for item in folder.iterdir():
+        if item.is_file() and item.suffix in {".tmp", ".bak"}:
+            item.unlink()
+            count += 1
+        elif item.suffix == ".pdf":
+            item.rename(folder / f"{date.today():%Y-%m} {item.name}")
+    return count
+
+
+count = tidy(DOWNLOADS)
+notes = os.path.join(os.path.expanduser("~"), "Documents", "Notes")
+os.makedirs(notes, exist_ok=True)
+with open(os.path.join(notes, "tidy.txt"), "a") as handle:
+    handle.write(f"{count}\n")
+### case: folders on other systems
+### expect: folder /Volumes/Backup reads
+### expect: folder /home/me/data reads
+### expect: folder \\server\share\team reads
+### file: main.py
+import os
+import pandas as pd
+pd.read_csv("/home/me/data/a.csv")
+pd.read_csv(r"\\server\share\team\a.csv")
+print(os.listdir("/Volumes/Backup/"))
+### case: the temporary folder
+### expect: folder %TEMP% reads
+### file: main.py
+import os
+import tempfile
+print(os.listdir(tempfile.gettempdir()))
+### case: a program
+### expect: program ffmpeg starts
+### expect: program git starts
+### file: main.py
+import os
+import shutil
+import subprocess
+
+FFMPEG = shutil.which("ffmpeg")
+if FFMPEG is None:
+    raise SystemExit("ffmpeg is missing")
+result = subprocess.run(["git", "--version"], capture_output=True, text=True, check=True, timeout=30)
+command = [FFMPEG, "-i", os.path.join(os.environ["AUTOMATE_INPUT_DIR"], "1-a.mov")]
+command.append(os.path.join(os.environ["AUTOMATE_OUTPUT_DIR"], "a.mp4"))
+subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+### case: a program in a folder
+### expect: program C:\Program Files\Tool\tool.exe starts
+### file: main.py
+import subprocess
+from subprocess import CalledProcessError
+TOOL = r"C:\Program Files\Tool\tool.exe"
+try:
+    subprocess.check_output([TOOL, "--help"])
+except CalledProcessError as error:
+    print(error.returncode)
+### case: two choices
+### expect: website a.example.com gets
+### expect: website b.example.com gets
+### file: main.py
+import os
+import requests
+url = "https://a.example.com/x" if os.environ["AUTOMATE_TIMEZONE"] == "UTC" else "https://b.example.com/x"
+requests.get(url, timeout=5)
+### case: lookalike letters
+### expect: website xn--exmple-4nf.com gets
+### file: main.py
+import requests
+requests.get("https://exаmple.com/", timeout=5)

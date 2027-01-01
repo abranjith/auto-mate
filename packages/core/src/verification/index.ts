@@ -5,9 +5,9 @@ export { CHECK_KEYS, CHECK_STATUSES, FINDING_SEVERITIES, FINDING_CONFIDENCES, VE
 export type { CheckKey, CheckStatus, FindingSeverity, FindingConfidence, VerificationStatus, VerificationFindingView, VerificationCheckView, VerificationRunView } from './verification';
 export { BLOCKING_CHECK_KEYS, BLOCKING_RUFF_RULE_PREFIXES, BLOCKING_RUFF_RULE_CODES, BLOCKING_BANDIT_SEVERITY, BLOCKING_BANDIT_CONFIDENCE, isBlockingFinding, isBlockingCheck, decideGate } from './gate-policy';
 export type { PolicyFinding, PolicyCheck, GateDecision } from './gate-policy';
-export { SAFEGUARD_RULES, PILOT_RULES, UNRESTRICTED_RUN_NOTICE, UNRESTRICTED_RUN_REMINDER, describeSafeguardFinding, describeSafeguardRule, safeguardInstruction, safeguardRulesOf } from './safeguard';
+export { ACCESS_RULES_VERSION, SAFEGUARD_RULES, PILOT_RULES, UNRESTRICTED_RUN_NOTICE, UNRESTRICTED_RUN_REMINDER, describeSafeguardFinding, describeSafeguardRule, earlierRulesNote, findAnotherWay, safeguardInstruction, safeguardRulesOf } from './safeguard';
 export type { SafeguardFinding, SafeguardRule } from './safeguard';
-export { computeRuntimeFingerprint, describeRuntimeChange, describeRuntime, normalizeRuntimeDetail } from './runtime-fingerprint';
+export { CHECKER_PACKAGE_PREFIX, computeRuntimeFingerprint, describeRuntimeChange, describeRuntime, normalizeRuntimeDetail } from './runtime-fingerprint';
 export type { RuntimeDetail, RuntimePackage } from './runtime-fingerprint';
 export { RUN_INTENT_CAVEATS, buildIntentDigest } from './run-intent';
 export type { RunIntent, RunIntentInput, RunIntentOutput, RunIntentCheck } from './run-intent';
@@ -19,3 +19,5 @@ export { parseOutputManifest, parseScriptAccount, reconcileOutputs, isPlainFilen
 export type { OutputManifest, ManifestEntry, OutputReconciliation } from './manifest';
 export { REVIEW_VERDICTS, feedbackProblem } from './review';
 export type { ReviewVerdict, ReviewDecision } from './review';
+export { ACCESS_ACTIONS, ACCESS_KINDS, ACCESS_NOT_RECORDED, AccessEntrySchema, AccessListSchema, AccessReasonSchema, MAX_ACCESS_ENTRIES, MAX_ACCESS_REASON_CHARS, MAX_ACCESS_TARGET_CHARS, NO_ACCESS_SENTENCE, askForAnotherWay, describeAccess, listInWords, matchAccessReasons, nameAccess, parseAccess, parseAccessReasons, ShownAccessSchema, showAccess } from './access';
+export type { AccessAction, AccessEntry, AccessKind, AccessReason, ShownAccess } from './access';

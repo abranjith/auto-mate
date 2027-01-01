@@ -91,7 +91,7 @@ describe('VerificationService', () => {
     await h.settledPhases(h.execution.id);
     // The hand-off already verified; tamper and verify a fresh runtime to force a new pass.
     const reads = (h.safeguard as FakeSafeguard).calls.length;
-    h.probe.upgrade({ uvVersion: 'uv 0.12.0' });
+    h.probe.upgrade({ pythonVersion: '3.13.1' });
     await h.verification.verify(h.execution.id, { fresh: true });
     const run = h.repos.verifications.getWithChecks(h.repos.verifications.getLatest(h.execution.id)!.id)!;
     expect(new Set(run.checks.map(({ checkKey }) => checkKey))).toEqual(new Set(CHECK_KEYS));
@@ -125,12 +125,13 @@ describe('VerificationService', () => {
   });
 
   /** Generation's own check is clean; `answer` is what verification's check gets. */
-  const atVerification = (answer: FakeSafeguardAnswer) => [{}, answer];
+  // Readings before this one: two files as they are written, generation's test run, and the finished version.
+  const atVerification = (answer: FakeSafeguardAnswer) => [{}, {}, {}, {}, answer];
   const latestChecks = (h: VerificationHarness) => h.repos.verifications.getWithChecks(h.repos.verifications.getLatest(h.execution.id)!.id)!;
   const pythonRuns = (h: VerificationHarness) => (h.runner as unknown as { requests: unknown[] }).requests.length;
 
   it('settles SAFEGUARD_BLOCKED on a finding, stores where it is, and runs nothing else', async () => {
-    const h = await harness({ safeguard: atVerification({ findings: [{ path: 'main.py', line: 2, column: 8, rule: 'native_code', name: 'ctypes' }] }) });
+    const h = await harness({ remember: false, safeguard: atVerification({ findings: [{ path: 'main.py', line: 2, column: 8, rule: 'native_code', name: 'ctypes' }] }) });
     const row = await h.runToGate();
     expect(row).toMatchObject({ status: 'failed', errorCode: 'SAFEGUARD_BLOCKED', errorMessage: "This code can't run yet: 1 blocked action." });
     const run = latestChecks(h);
@@ -144,7 +145,7 @@ describe('VerificationService', () => {
   });
 
   it('blocks as errored when the code could not be checked', async () => {
-    const h = await harness({ safeguard: atVerification({ error: new CheckerUnavailableError('safeguard', '', 'Nothing was started.') }) });
+    const h = await harness({ remember: false, safeguard: atVerification({ error: new CheckerUnavailableError('safeguard', '', 'Nothing was started.') }) });
     expect(await h.runToGate()).toMatchObject({ status: 'failed', errorCode: 'VERIFICATION_BLOCKED' });
     expect(latestChecks(h).checks[1]).toMatchObject({ checkKey: 'safeguard', status: 'errored', summary: 'Nothing was started.' });
     expect([h.checkers.calls.length, pythonRuns(h)]).toEqual([0, 1]);
@@ -153,7 +154,7 @@ describe('VerificationService', () => {
   it('settles aborted when stopped during the safeguard check', async () => {
     let started!: () => void;
     const checking = new Promise<void>((resolve) => { started = resolve; });
-    const h = await harness({ safeguard: (_files, call) => { if (call === 0) return {}; started(); return { waitUntil: new Promise(() => undefined) }; } });
+    const h = await harness({ remember: false, safeguard: (_files, call) => { if (call < 4) return {}; started(); return { waitUntil: new Promise(() => undefined) }; } });
     void h.run();
     await checking;
     await h.registry.abort(h.execution.id);

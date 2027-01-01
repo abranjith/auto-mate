@@ -24,16 +24,16 @@ Code generation runs only for a task with at least one attached CSV, TSV, or XLS
 2. Auto-Mate checks that your approval still matches the file description, provider, and model. If it does not, the run stops before any test data is written or the AI is contacted.
 3. Auto-Mate builds the made-up test data: one stand-in file for each attached file. It does this before it contacts the AI.
 4. The agent receives your request, the approved file description, and a set of rules written by Auto-Mate. The rules say:
-   - Write Python only. Use only Python's standard library and the installed packages. Do not install anything, do not use the network, and do not write shell scripts.
+   - Write Python only. Use only Python's standard library and the installed packages. Do not install anything, and do not write shell scripts.
    - Read input files from the folder named in `AUTOMATE_INPUT_DIR`, using the exact file names given.
    - Write every output file into the folder named in `AUTOMATE_OUTPUT_DIR`, and list each one in a `manifest.json` there, with up to 10 short `notes` in plain English about rows it dropped, filled, or changed. A Plotly report must include the Plotly library in the file itself rather than load it from the internet.
    - Put the work in a `main()` function. Write pytest tests that import and call it, then ask Auto-Mate to run them. Never start the script as a separate program.
    - When finishing, state the assumptions it made that could change the result, at most 10 of up to 300 characters, in plain English. An empty list means none. The approval panel shows them.
    - Declare a **setting** for a value your request states that you may want to change next time, such as the 6 in "older than 6 months", and read it from `AUTOMATE_SETTINGS`. Never make a setting of a column name, a file name, or a business rule. Test each one with another value too. See [Settings you can change](save-and-rerun.md#settings-you-can-change).
-   - Stay within the rules Auto-Mate checks before it runs anything: no network, no other programs, no native libraries, no code built while running, and no paths outside the run's own folders.
+   - Use a website, another folder, or another program only when your request needs it, and write its name in the code as plain text so that you can be shown it. When finishing, give a short reason for each one. Stay within [the rules Auto-Mate checks](verification-execution-gate.md#what-auto-mate-refuses-to-start).
    - Draw a [map](results-outputs-downloads.md#maps) with the app's own helper, `automate_map`, never with Plotly's own maps, which load their background from the internet. Never look up, guess, or write in coordinates. When the file has none, leave the map out, do the rest, and say so in the summary.
    - The test data is synthetic, so rely on the columns and types you were given, not on values you happened to see.
-5. The agent writes the script and its tests through Auto-Mate's tools. Auto-Mate stores each file in its database and checks it first. A file name must be a relative `.py` path at most two folders deep. Test files must be named `test_<name>.py` or `<name>_test.py`. Each file must fit the size limit.
+5. The agent writes the script and its tests through Auto-Mate's tools. Auto-Mate stores each file in its database and checks it first. A file name must be a relative `.py` path at most two folders deep. Test files must be named `test_<name>.py` or `<name>_test.py`. Each file must fit the size limit. When a file breaks one of the rules, the agent is told at once which line and what to do instead. This uses no attempt.
 6. The agent asks Auto-Mate to run the tests, which uses one attempt. Auto-Mate freezes the current files as a numbered version and labels it with a fingerprint (a SHA-256 digest). It writes the files to `scripts/<run id>/attempt-<n>/` and reads the script, its helper files, and its tests. If any of them breaks a rule, nothing is run, and the agent is told the file, the line, the rule, and what to do instead. Otherwise it runs pytest on the made-up data.
 7. If the tests do not pass, Auto-Mate filters the test output with the same default-deny filter described on the disclosure page. Only the filtered text goes back to the agent. Each send is recorded as a "filtered diagnostics" receipt in the conversation. The agent then repairs the files and tries again.
 8. When the tests pass, or no attempts remain, the agent picks a final version. It gives a plain-English summary, the input columns the script needs, the outputs it will write, and any settings. Auto-Mate refuses a setting that no script reads, or a script that reads settings it did not declare, and tells the agent how to fix it. Auto-Mate records the final version even if that version's own tests failed.
@@ -54,6 +54,12 @@ For each attached file, Auto-Mate writes a stand-in file into `scripts/<run id>/
   - Empty cells appear at about the same rate as in your file.
 - A column with few distinct values is filled with the frequent values that were already in the approved description, in proportion to how often they occur. A column with many distinct values never repeats one of its real sample values in an invented row.
 - The data is repeatable. The same file in the same run always produces the same rows. A guidance retry is a new run, so it gets freshly invented rows, while the sample rows stay the same.
+
+### What tests may use
+
+You have not approved anything yet when the tests run. So while they run, the network and other programs are switched off. Tests can read only the made-up data and the files they make themselves, and can change files only in their own temporary folder and the output folder. A script that will use a website is tested with pretend replies.
+
+These limits prevent accidents. They are not an isolation boundary: code inside a library can get around them. They do not apply to the approved run, which can use what you approved.
 
 ### What counts as an attempt
 
@@ -107,7 +113,7 @@ Open the task after approving the review. The run page leads with its result whe
 - **File writes.** Each `write_script` or `write_test` call shows its file path. In place of the file's text it shows a size, such as **wrote 4.1 KiB**. The code itself is kept in one place, the database, and is not copied into the conversation.
 - **Attempt card.** Each tested version appears as a collapsed card, such as **Attempt 1 — 2 files, 84 lines**, with the first 12 characters of its fingerprint. Click it to load the code. The card lists every file with its line count and role. It shows each file as numbered plain text with a **Copy** button, and it shows **tests passed** or **tests failed**. There is no syntax coloring.
 - **Diagnostics receipt.** When a test run fails, a line such as **Sent filtered diagnostics to anthropic `claude-sonnet-5` — 612 bytes** appears. Expand it to see exactly what was sent. The receipt remains in **Conversation** even when **Show technical details** is off.
-- **Test result.** A headline such as **Attempt 1: 1 of 3 tests failed.** appears with **2 of 3 attempts left.** under it. The filtered failure text the agent was shown follows in monospace. If the filter dropped lines, a plain sentence says so, for example: **14 lines of output were not recognized as safe to send, so they were dropped.** A blocked attempt reads **Attempt 1: not run, because the code tried to do something Auto-Mate blocks.**, followed by what it tried to do, such as **It tried to start another program.** A refused request reads, for example, **Attempt 4 was not run because every allowed attempt had already been used.**
+- **Test result.** A headline such as **Attempt 1: 1 of 3 tests failed.** appears with **2 of 3 attempts left.** under it. The filtered failure text the agent was shown follows in monospace. If the filter dropped lines, a plain sentence says so, for example: **14 lines of output were not recognized as safe to send, so they were dropped.** A blocked attempt reads **Attempt 1: not run, because the code tried to do something Auto-Mate blocks.**, followed by each place that broke a rule and what to change. A refused request reads, for example, **Attempt 4 was not run because every allowed attempt had already been used.**
 - **Test-data line.** Under every test result that ran, this line appears: **Tested against 200 synthetic rows built from your column descriptions and the 10 sample rows you approved. Your real file has not been read yet.** Select **Show the test data** to see the first 20 rows of each sheet, starting with your approved sample rows.
 - **Final summary.** When the run ends, one line sums it up. For example: **Chose attempt 2 of 3 as the final version, which passed its own tests. Attempt 1: 1 of 3 tests failed. Attempt 2: all 3 tests passed.** A failed run leads with one outcome in **Result**, including the summary and an attempt list when available. Its error code and correlation ID appear there only when **Show technical details** is on.
 
@@ -140,6 +146,16 @@ Leaving the page without selecting **Run again** leaves the failed run as it is.
 - Use the attempt summaries. If the same column or step kept failing, say what that column really contains or what the step should do.
 - Keep it short and specific. One or two concrete corrections work better than a restated request.
 - Do not paste rows of your real data into the hint. Everything you type is sent to the AI provider as written, and it is not covered by the limits of the approved file description.
+
+### When the code keeps breaking the rules
+
+If the run ends because the AI could not write code that follows the rules, **Result** says: **The AI couldn't write code that passes Auto-Mate's checks.** None of it ran on your files. Under it you see each place that broke a rule, with the file, the line, and what to change. Open one to see the line in the code. You can then:
+
+- Select **Try again** to let the same AI try once more, with guidance if you have any.
+- Select **Try another AI model**. It is offered when you have connected more than one model, and it also changes the model for your next tasks. If the task has files, you approve what the new model is sent.
+- Select **Ask for another way**. It adds a sentence to your guidance, such as "Find another way to do this. The last code tried to load code that is not Python." You can edit it before you send it.
+
+There is no way to run the refused code.
 
 ### Cancel a run
 
@@ -264,15 +280,17 @@ Some values are fixed rather than configurable:
 - A generated file path can be up to 128 characters and two folders deep.
 - The test-data preview shows up to 20 rows per sheet.
 
-**Python packages.** Test runs can import the Python standard library and these pinned packages: `pandas`, `openpyxl`, `xlsxwriter`, `plotly`, `matplotlib`, `jinja2`, `python-dateutil`, and `pytest`. The list remains **provisional against open decision D05** (future dependency needs). The agent is told it may use only these packages and cannot install others. Auto-Mate copies its committed `uv.lock` to `env/` and uses `uv sync --locked` to prepare the environment. The first preparation needs network access to download the pinned interpreter and packages. Later test runs use `uv run --no-sync --locked`; those flags prevent dependency drift but do not restrict network access by the script.
+**Python packages.** Test runs can import the Python standard library and these pinned packages: `pandas`, `openpyxl`, `xlsxwriter`, `plotly`, `matplotlib`, `jinja2`, `python-dateutil`, `requests`, `beautifulsoup4`, `lxml`, and `pytest`. The list remains **provisional against open decision D05** (future dependency needs). The agent is told it may use only these packages and cannot install others. Auto-Mate copies its committed `uv.lock` to `env/` and uses `uv sync --locked` to prepare the environment. The first preparation needs network access to download the pinned interpreter and packages. Later test runs use `uv run --no-sync --locked`; those flags prevent dependency drift but do not restrict network access by the script.
 
 **Prerequisites.** Test runs need `uv`; Auto-Mate asks it to install the pinned CPython 3.14.6 interpreter if it is missing. Without `uv` the application still starts, but runtime preparation fails with `PYTHON_RUNTIME_UNAVAILABLE`. To install uv on Windows, run `winget install astral-sh.uv`. On macOS or Linux, run `curl -LsSf https://astral.sh/uv/install.sh | sh`.
+
+`requests`, `beautifulsoup4`, and `lxml` are for reading websites and web pages. Every website a script uses is shown to you before you approve the run.
 
 **Permissions.** This is a single-user local application with no accounts or roles. Anyone who can use it locally can read generated code, read the test data preview, and start a retry. A retry uses provider credit.
 
 ## Limitations
 
-- **Generated code has no isolation boundary.** The test folder, the `uv` environment, and the removal of Auto-Mate's settings and credential-like variables from the test process tidy things up. None of them is an isolation boundary, and none of them stops generated code from reaching other files, programs, or the network. Auto-Mate reads the code before each start and blocks what breaks its rules, which lowers the chance of an accident and can be got around. Only the invited pilot may use this version, under [the pilot rules](verification-execution-gate.md#who-may-use-this-version); a restricted runner is required before anyone else does.
+- **Generated code has no isolation boundary.** The test folder, the `uv` environment, and the removal of Auto-Mate's settings and credential-like variables from the test process tidy things up. None of them is an isolation boundary, and none of them stops generated code from reaching other files, programs, or the network. Auto-Mate reads the code before it starts and refuses what breaks its rules, which lowers the chance of an accident and can be got around. Only the invited pilot may use this version, under [the pilot rules](verification-execution-gate.md#who-may-use-this-version).
 - **Synthetic tests are limited evidence.** They cover the columns, types, ranges, and sample rows you approved, not the rows that were never described. A final version, even one that passed its own tests, has not been run on your real file.
 - **No verification or real run yet.** Nothing checks the final version independently, runs it on your file, or turns its outputs into results you can open. Auto-Mate records whether a test run left a readable `manifest.json`, but that observation does not change any outcome.
 - **One message covers every runtime problem.** A missing `uv`, a missing Python, and an environment that could not be prepared all end the run with the same `PYTHON_RUNTIME_UNAVAILABLE` message. Preparation can fail when there is no network on first setup, or when it takes longer than `AUTOMATE_UV_SYNC_TIMEOUT_MS`. The message does not say which of these happened. If both tools are installed, check the network connection and try again.

@@ -5,6 +5,8 @@ import path from 'node:path';
 import { RuntimeEnvironmentRepository } from '../../db/repositories/runtime-environment-repository';
 import { ProcessRunner } from '../../execution/process-runner';
 import { RuntimeProvisioner } from '../../execution/runtime-provisioner';
+import { FakePythonRunner } from '../../execution/testing/fake-python-runner';
+import { UvRuntimeProbe } from '../../verification/runtime-probe';
 import { MAP_SUPPORT, PINNED_PYTHON_VERSION } from '../../execution/dependency-policy';
 import { createTempStore, type TempStore } from '../support/ingestion-fixtures';
 import { fakeSpawn, type FakeBehavior } from './fake-spawn';
@@ -106,6 +108,14 @@ describe('RuntimeProvisioner', () => {
     const packagesOf = async (kind: 'script' | 'verify') => JSON.parse((await provisioner.ensureRuntime(kind, signal)).row.packageJson!) as unknown[];
     expect(await packagesOf('script')).toContainEqual(MAP_SUPPORT);
     expect(await packagesOf('verify')).not.toContainEqual(MAP_SUPPORT);
+  });
+
+  it('stores the fingerprint a probe of the same environment gives, so approved code is not checked again', async () => {
+    const { provisioner } = setup();
+    const { row } = await provisioner.ensureRuntime('script', new AbortController().signal);
+    const runner = new FakePythonRunner([{ result: { stdout: INSPECT_OUTPUT } }, { result: { stdout: INSPECT_OUTPUT } }], { runtime: { uvVersion: 'uv 9.9.9', pythonVersion: PINNED_PYTHON_VERSION } });
+    const probe = new UvRuntimeProbe({ runner, workingDir: '.', platform: 'win32', checkerVersions: () => Promise.resolve({ ruff: '0.16.8' }) });
+    for (const codeOnly of [true, false]) expect((await probe.probe(new AbortController().signal, { fresh: true, codeOnly })).fingerprint).toBe(row.fingerprint);
   });
 
   it('distinguishes package download failure from a committed lock mismatch', async () => {

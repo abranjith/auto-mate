@@ -44,6 +44,12 @@ describe('describeRunFailure', () => {
     expect(result.attempts).toEqual(['Attempt 1: 1 of 3 tests failed.']);
     expect(result.nextSteps.map((step) => step.action)).toContain('open_transcript');
   });
+  it('says the person cancelled, even when the AI had finished its code', () => {
+    const generation = { summary: 'Chose attempt 1 of 3 as the final version, which passed its own tests.', attempts: [] };
+    const failure = describeRunFailure({ ...base, status: 'aborted', errorCode: null, errorMessage: null, generation });
+    expect([failure.tone, failure.headline, failure.detail]).toEqual(['notice', 'You cancelled this run.', null]);
+    expect(describeRunFailure({ ...base, status: 'failed', errorCode: null, generation }).headline).toBe("I couldn't write working code for this.");
+  });
   it('names cancellation, rejection, and fallback separately', () => {
     expect(describeRunFailure({ ...base, status: 'aborted' }).headline).toBe('You cancelled this run.');
     expect(describeRunFailure({ ...base, status: 'rejected', reviewFeedback: 'Wrong total' }).detail).toContain('Wrong total');
@@ -81,5 +87,19 @@ describe('describeRunFailure', () => {
     it('leaves a cancelled run alone', () => {
       expect(describeRunFailure({ ...base, status: 'aborted', errorCode: null }).headline).toBe('You cancelled this run.');
     });
+  });
+});
+
+describe('code that kept breaking the rules', () => {
+  const generation = { summary: 'Three attempts.', attempts: [] };
+  it('says so, that nothing ran, and what the person can do', () => {
+    const result = describeRunFailure({ ...base, generation, rulesBroken: true });
+    expect(result).toMatchObject({ tone: 'problem', headline: "The AI couldn't write code that passes Auto-Mate's checks.", detail: 'None of it ran on your files. You can try again, try another AI model, or ask for another way.' });
+    expect(result.nextSteps.map((step) => step.action)).toEqual(['open_transcript']);
+  });
+  it('leaves other failures with their own words', () => {
+    expect(describeRunFailure({ ...base, generation }).headline).toBe("I couldn't write working code for this.");
+    expect(describeRunFailure({ ...base, generation, rulesBroken: false }).headline).toBe("I couldn't write working code for this.");
+    expect(describeRunFailure({ ...base, errorCode: 'EXECUTION_INTERRUPTED', generation, rulesBroken: true }).headline).toBe('Interrupted');
   });
 });

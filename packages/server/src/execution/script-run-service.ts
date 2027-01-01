@@ -131,8 +131,12 @@ export class ScriptRunService {
   /** Start the run in the background, tracked for cancellation and the concurrency cap. */
   start(executionId: number): PhaseJob {
     const controller = new AbortController();
-    const settled = this.run(executionId, controller.signal).catch((cause: unknown) => this.onUnexpected(executionId, cause));
-    return this.deps.track(executionId, { abort: () => controller.abort(), settled });
+    return this.deps.track(executionId, { abort: () => controller.abort(), settled: this.runToEnd(executionId, controller.signal) });
+  }
+
+  /** Run inside a job the caller already tracks. Never rejects: an unexpected problem settles the execution. */
+  async runToEnd(executionId: number, signal: AbortSignal): Promise<void> {
+    try { await this.run(executionId, signal); } catch (cause) { this.onUnexpected(executionId, cause); }
   }
 
   /**
@@ -195,7 +199,7 @@ export class ScriptRunService {
     rmSync(dirs.output, { recursive: true, force: true });
     mkdirSync(dirs.output, { recursive: true });
     const contentDigest = computeVersionDigest(version.files.map((file) => ({ path: file.path, sha256: sha(file.content) })));
-    const runtime = await this.deps.probe.probe(signal, { fresh: true });
+    const runtime = await this.deps.probe.probe(signal, { fresh: true, codeOnly: true });
     const row = this.deps.scriptRuns.openGated({ executionId, codeVersionId: version.id, contentDigest, runtimeFingerprint: runtime.fingerprint, dirPath: `runs/${executionId}`, inputs });
     this.deps.logger.info({ executionId, codeVersionId: version.id, digest: shortDigest(contentDigest), fingerprint: shortDigest(runtime.fingerprint), inputCount: inputs.length }, 'script run opened');
     return row;

@@ -14,6 +14,7 @@
 import { Type, type Static, type TSchema } from '@sinclair/typebox';
 import { ArtifactTypeSchema } from './generation-api';
 import { CHECK_KEYS, CHECK_STATUSES, FINDING_CONFIDENCES, FINDING_SEVERITIES, VERIFICATION_STATUSES } from '../verification/verification';
+import { ShownAccessSchema } from '../verification/access';
 import { ASSUMPTION_SOURCES } from '../verification/assumptions';
 import { AsOfSchema } from '../reuse/as-of';
 import { RunSettingSchema } from '../reuse/task-settings';
@@ -92,6 +93,8 @@ export const RunIntentSchema = Type.Object({
   summary: Nullable(Type.String()),
   inputs: Type.Array(Type.Object({ uploadId: Id, originalFilename: Type.String(), byteSize: Count, shortSha256: Type.String(), sheets: Type.Array(Type.String()) })),
   outputs: Type.Array(Type.Object({ filename: Type.String(), type: ArtifactTypeSchema, title: Type.String(), description: Type.String() })),
+  /** What the code uses outside its own folders. `null` when it was not recorded, which is never the same as none. */
+  access: Nullable(Type.Array(ShownAccessSchema)),
   checks: Type.Array(RunIntentCheckSchema),
   verdict: Type.String(),
   blockingCount: Count,

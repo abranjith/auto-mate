@@ -1,4 +1,6 @@
 // FEAT-121 TASK-001, TASK-002, TASK-006: describing a saved task, and using an earlier revision again.
+import { SavedApprovals } from '../../reuse/index';
+import { TemplateApprovalRepository } from '../../db/repositories/template-approval-repository';
 import { afterEach, describe, expect, it } from 'vitest';
 import { computeVersionDigest, sha256Hex, type InputContract, type RepairMapping } from '@automate/core';
 import { TemplateRepository, type RevisionInput } from '../../db/repositories/template-repository';
@@ -28,7 +30,7 @@ function setup(count = 1) {
   const store = createTempStore('automate-template-edit-'); stores.push(store);
   const templates = new TemplateRepository(store.connection);
   const log = capturingLogger();
-  const service = new TemplateEditService({ connection: store.connection, templates, logger: log.logger, now: () => LATER });
+  const service = new TemplateEditService({ saved: new SavedApprovals({ approvals: new TemplateApprovalRepository(store.connection), templates }), connection: store.connection, templates, logger: log.logger, now: () => LATER });
   const create = (name = 'Monthly') => store.connection.db.transaction((tx) => templates.createWithFirstRevision(tx, { name, description: REQUEST, manualMinutes: 45 }, revision(1)).template);
   const template = create();
   for (let n = 2; n <= count; n += 1) store.connection.db.transaction((tx) => templates.appendRevision(tx, template.id, revision(n)));
@@ -168,8 +170,7 @@ describe('an edited or restored saved task in later runs', () => {
     const replay = s.runs.replay(run.execution.id);
     await h.settledPhases(replay.id);
     expect(h.repos.versions.findFinal(replay.id)!.contentDigest).toBe(first.contentDigest);
-    await h.approve(replay.id);
-    await h.scriptRun.run(replay.id, new AbortController().signal);
+    expect(h.repos.executions.getById(replay.id)!.status).toBe('awaiting_review');
     const again = await runSavedToCompletion(h, s, template.id, next.id);
     expect(h.repos.reuse.getByExecution(again.execution.id)).toMatchObject({ revisionNumber: restored.revisionNumber, revisionDigest: first.contentDigest });
   });

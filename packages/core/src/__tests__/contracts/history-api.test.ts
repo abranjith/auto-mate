@@ -37,7 +37,7 @@ describe('history API contracts', () => {
       inputs: [{ id: 1, originalFilename: 'a.csv', format: 'csv', byteSize: 10, sha256: 'a'.repeat(64) }], inputsReadByRun: true,
       disclosure: { provider: 'fake', model: 'm', sendCount: 1, grantedAt: at }, questions: { total: 1, answered: 1, byPerson: 1, seeded: 0, defaulted: 0, declined: 0, followUps: 0 },
       code: { id: 7, attempt: 1, digest: 'd'.repeat(64), shortDigest: 'd'.repeat(12), testsPassed: true, attemptCount: 1 },
-      checks: { status: 'passed', blockingCount: 0, advisoryCount: 0, summary: 'ok', runtime: 'Python 3.12.4 on linux · 8 packages' }, approval: { decidedAt: at, acknowledgedWarnings: false },
+      checks: { status: 'passed', blockingCount: 0, advisoryCount: 0, summary: 'ok', runtime: 'Python 3.12.4 on linux · 8 packages' }, approval: { decidedAt: at, acknowledgedWarnings: false, approvedEarlierAt: null },
       scriptRun: { status: 'succeeded', exitCode: 0, durationMs: 5, limitBreach: null, outputTruncated: false, declaredOutputCount: 1, producedOutputCount: 1, artifactCount: 1, unregisteredOutputCount: 0 },
       outputs: { count: 1 }, evidence: null, scriptAccount: ['Left out 3 rows.'], transcript: { lastSeq: 9 }, reuse: null, asOf: { at: 1790416800, date: '2026-09-26', timeZone: 'UTC', source: 'now' },
     };
@@ -46,7 +46,7 @@ describe('history API contracts', () => {
       [TaskHistoryQuerySchema, { cursor: '9', limit: '20', status: 'done', q: 'sales' }],
       [TaskHistoryItemSchema, item], [TaskHistoryPageSchema, { items: [item], nextCursor: '3', hasMore: true }],
       [RunTimelineQuerySchema, { cursor: '4', limit: '50' }], [RunTimelineItemSchema, run], [RunTimelinePageSchema, { items: [run], nextCursor: null, hasMore: false }],
-      [RunRecordSchema, record], [RunRecordSchema, { ...record, inputs: [], inputsReadByRun: null, disclosure: null, questions: null, code: null, checks: null, approval: null, scriptRun: null, outputs: null }],
+      [RunRecordSchema, record], [RunRecordSchema, { ...record, checks: null, approval: { ...record.approval, approvedEarlierAt: at } }], [RunRecordSchema, { ...record, inputs: [], inputsReadByRun: null, disclosure: null, questions: null, code: null, checks: null, approval: null, scriptRun: null, outputs: null }],
       [TaskCountsSchema, counts], [TaskCountsSchema, { ...counts, favorites: [{ id: 4, name: 'Totals', runNumber: 2 }] }], [DeleteTaskResponseSchema, { taskId: 1, removed: { runs: 2, inputs: 1, outputs: 3 }, filesPendingRemoval: 0 }],
       [ExecutionSummarySchema, summary], [TaskResponseSchema, { task: { id: 1, name: 'Monthly', description: 'x', createdAt: at, updatedAt: at }, executions: [summary], counts }],
     ] as const;

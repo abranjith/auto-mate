@@ -18,7 +18,11 @@ import {
   buildIntentDigest,
   countLines,
   describeRuntime,
+  parseAccess,
+  parseAccessReasons,
   parseOutputManifest,
+  showAccess,
+  type ShownAccess,
   shortDigest,
   describeRunSettings,
   effectiveSettings,
@@ -109,6 +113,7 @@ export class RunIntentService {
       summary: version.summary,
       inputs: this.inputs(resolved),
       outputs: this.outputs(version),
+      access: shownAccess(version),
       checks: run.checks.map(({ checkKey, status, isBlocking, summary }) => ({ checkKey: checkKey as CheckKey, status: status as CheckStatus, isBlocking, summary })),
       verdict: run.summary ?? '',
       blockingCount: run.blockingCount,
@@ -164,6 +169,12 @@ export class RunIntentService {
     const parsed = parseOutputManifest(JSON.stringify({ artifacts: safeArray(version.declaredOutputs) }));
     return (parsed?.artifacts ?? []).map(({ filename, type, title, description }) => ({ filename, type, title, description }));
   }
+}
+
+/** What the code uses, with the AI's reasons. Null when no reading was recorded, so it is never shown as none. */
+export function shownAccess(version: { readonly access: string | null; readonly accessReasons: string | null }): ShownAccess[] | null {
+  const access = parseAccess(version.access);
+  return access && showAccess(access, parseAccessReasons(version.accessReasons));
 }
 
 function safeArray(text: string | null): unknown[] {

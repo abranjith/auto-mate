@@ -6,7 +6,7 @@
 // Nothing composed here opens a provider session: FEAT-107 sends nothing to a
 // model.
 
-import { AutoMateError, ERROR_CODES, UPLOAD_LIMIT_DEFAULTS, type PythonRunner, type UnnumberedConversationEvent } from '@automate/core';
+import { AutoMateError, ERROR_CODES, UPLOAD_LIMIT_DEFAULTS, isSavedCodeRun, type PythonRunner, type ReuseKind, type UnnumberedConversationEvent } from '@automate/core';
 import type { Logger } from 'pino';
 import type { AppPaths } from '../config/app-paths';
 import { getArtifactConfig, getEvidenceConfig, type ArtifactConfig, type EvidenceConfig, type GenerationConfig, type VerificationConfig } from '../config/env';
@@ -29,6 +29,9 @@ import { ScriptRunService } from '../execution/script-run-service';
 import { ExecutionInputs } from '../execution/execution-inputs';
 import { ClarificationRepository } from '../db/repositories/clarification-repository';
 import { TemplateRepository } from '../db/repositories/template-repository';
+import { TemplateApprovalRepository } from '../db/repositories/template-approval-repository';
+import { ApprovedStart } from '../reuse/approved-start';
+import { SavedApprovals } from '../reuse/saved-approvals';
 import { ExecutionReuseRepository } from '../db/repositories/execution-reuse-repository';
 import { RuntimeProvisioner } from '../execution/runtime-provisioner';
 import { RuntimeEnvironmentRepository } from '../db/repositories/runtime-environment-repository';
@@ -36,7 +39,7 @@ import type { CodeWorkspace } from '../generation/code-workspace';
 import type { FixtureService } from '../generation/fixture-service';
 import type { GenerationService } from '../generation/generation-service';
 import type { SafeguardCheck } from '../safeguard/index';
-import { ApprovalService } from './approval-service';
+import { ApprovalService, type ApprovalServiceDependencies } from './approval-service';
 import { ExecutionStateWriter } from './execution-state-writer';
 import { ReviewService, type ReviewServiceDependencies } from './review-service';
 import { RunIntentService } from './run-intent-service';
@@ -77,6 +80,15 @@ export interface VerificationStackDependencies {
   readonly evidenceConfig?: EvidenceConfig;
 }
 
+/** After a person approves a run of saved code, that approval also covers the revision it came from. */
+export function savedRunApproval(reuse: Pick<ExecutionReuseRepository, 'getByExecution'>, templates: Pick<TemplateRepository, 'getRevision'>, saved: SavedApprovals): NonNullable<ApprovalServiceDependencies['rememberSaved']> {
+  return (tx, executionId, version, runtimeFingerprint) => {
+    const from = reuse.getByExecution(executionId);
+    const revision = from && isSavedCodeRun(from.kind as ReuseKind) && from.templateRevisionId !== null ? templates.getRevision(from.templateRevisionId) : undefined;
+    if (revision) saved.remember(tx, revision, version, runtimeFingerprint);
+  };
+}
+
 /**
  * Build the verification stack.
  * @returns The services the routes use, the repositories the registry's restart hook tidies, and the hand-off entry point.
@@ -103,12 +115,15 @@ export function createVerificationStack(deps: VerificationStackDependencies) {
   const checkers = { ensureVerifyEnvironment: (signal: AbortSignal) => verifyEnv.ensureVerifyEnvironment(signal), runTool: verifyEnv.runTool.bind(verifyEnv), bandit: { configPath: verifyEnv.banditConfigPath, iniPath: verifyEnv.banditIniPath } };
   const pass = { integrity: { project: (id: number) => deps.workspace.project(id), fixtures: deps.fixtureService }, safeguard: { safeguard: deps.safeguard, logger }, checkers, runner: deps.runner, limits: { lintTimeoutMs: config.lintTimeoutMs, securityTimeoutMs: config.securityTimeoutMs, testRunTimeoutMs: deps.generationConfig.testRunTimeoutMs } };
   const verification = new VerificationService({ executions: deps.executions, versions: deps.versions, verifications, fixtures: new SyntheticFixtureRepository(connection), uploads: deps.uploads, inputs, reuse, profiles: deps.profiles, probe, pass, paths, state, publish, track, logger, timeoutMs: config.verificationTimeoutMs });
-  const intents = new RunIntentService({ executions: deps.executions, versions: deps.versions, verifications, uploads: deps.uploads, inputResolver: inputs, reuse, profiles: deps.profiles, clarifications: new ClarificationRepository(connection), templates: new TemplateRepository(connection) });
+  const templates = new TemplateRepository(connection);
+  const savedApprovals = new SavedApprovals({ approvals: new TemplateApprovalRepository(connection), templates });
+  const intents = new RunIntentService({ executions: deps.executions, versions: deps.versions, verifications, uploads: deps.uploads, inputResolver: inputs, reuse, profiles: deps.profiles, clarifications: new ClarificationRepository(connection), templates });
   const runs = new ScriptRunService({ executions: deps.executions, versions: deps.versions, uploads: deps.uploads, inputs, scriptRuns, runner: deps.runner, probe, provisioner, project: (id) => deps.workspace.project(id), paths, state, publish, track, logger, timeoutMs: config.scriptRunTimeoutMs, maxOutputBytes: config.maxRunOutputBytes, registrar, artifacts, evidence });
-  const approval = new ApprovalService({ executions: deps.executions, approvals, intents, probe, state, publish, assertCapacity: () => deps.registry().assertCapacity(), onApproved: (id) => { runs.start(id); }, reverify: (id) => { verification.start(id); }, logger });
+  const approval = new ApprovalService({ executions: deps.executions, approvals, intents, probe, state, publish, assertCapacity: () => deps.registry().assertCapacity(), onApproved: (id) => { runs.start(id); }, reverify: (id) => { verification.start(id); }, rememberSaved: savedRunApproval(reuse, templates, savedApprovals), logger });
+  const approvedStart = new ApprovedStart({ executions: deps.executions, reuse, versions: deps.versions, approvals, saved: savedApprovals, probe, scriptRuns: runs, publish, logger });
   const review = new ReviewService({ executions: deps.executions, reuse, state, publish, retry: (id, feedback) => deps.generation.retry(id, feedback, 'feedback'), logger, maxFeedbackChars: config.maxReviewFeedbackChars, ...(deps.onAccepted ? { onAccepted: deps.onAccepted } : {}), ...(deps.acceptApp ? { acceptApp: deps.acceptApp } : {}) });
   return {
-    verification, intents, approval, runs, review, verifications, scriptRuns, artifacts,
+    verification, intents, approval, approvals, savedApprovals, approvedStart, runs, review, verifications, scriptRuns, artifacts,
     /** The registry's hand-off: a finalized generation starts its verification pass. */
     onHandOff: (executionId: number) => {
       try { verification.start(executionId); }

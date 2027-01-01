@@ -16,13 +16,13 @@ import { RuntimeEnvironmentRepository } from '../db/repositories/runtime-environ
 import { RuntimeProvisioner } from '../execution/runtime-provisioner';
 import { UvPythonRunner, type UvPythonRunnerOptions } from '../execution/uv-python-runner';
 import { createTempStore, type TempStore } from './support/ingestion-fixtures';
-import { reuseServices, stageSimilar } from './support/reuse-harness';
+import { forgetApprovals, reuseServices, stageSimilar } from './support/reuse-harness';
 import { MONTHS } from './support/settings-fixture';
 import { createVerificationHarness, type VerificationHarness } from './support/verification-harness';
 
 const RUNTIME_SOURCE = fileURLToPath(new URL('../../runtime', import.meta.url));
 /** Distribution name → import name, where they differ. */
-const IMPORT_NAMES: Record<string, string> = { 'python-dateutil': 'dateutil' };
+const IMPORT_NAMES: Record<string, string> = { 'python-dateutil': 'dateutil', beautifulsoup4: 'bs4' };
 const LIVE = process.env.AUTOMATE_LIVE_PYTHON === '1';
 const MINUTES = 60_000;
 
@@ -203,14 +203,24 @@ describe.skipIf(!LIVE)('live Python runtime', () => {
     const s = reuseServices(h);
     const { template } = s.save.save(h.execution.id, { name: 'Monthly' });
     // From here every Python start is real, the check of the saved code included.
-    const upload = await stageSimilar(h);
-    const checked = s.compatibility.checkStaged(template.id, { uploadIds: [upload.id], timeZone: 'UTC' });
-    const { execution } = s.runs.start(template.id, { uploadIds: [upload.id], compatibilityDigest: checked.digest, asOf: checked.asOf, timeZone: 'UTC', settings: { months: 12 } });
-    expect(await until(() => h.repos.executions.getById(execution.id)!.status === 'awaiting_approval', 2 * MINUTES)).toBe(true);
-    await h.approve(execution.id);
-    await h.scriptRun.run(execution.id, new AbortController().signal);
-    expect(h.repos.executions.getById(execution.id)!.status).toBe('awaiting_review');
-    expect(smallest(execution.id)).toBe(12.5);
+    const startWith = async (months: number) => {
+      const upload = await stageSimilar(h);
+      const checked = s.compatibility.checkStaged(template.id, { uploadIds: [upload.id], timeZone: 'UTC' });
+      return s.runs.start(template.id, { uploadIds: [upload.id], compatibilityDigest: checked.digest, asOf: checked.asOf, timeZone: 'UTC', settings: { months } }).execution.id;
+    };
+    const reaches = (id: number, status: string) => until(() => h.repos.executions.getById(id)!.status === status, 2 * MINUTES);
+    // The code was approved before it was saved, so Start runs it (FEAT-123).
+    const ready = await startWith(12);
+    expect(await reaches(ready, 'awaiting_review')).toBe(true);
+    expect(smallest(ready)).toBe(12.5);
+    // Without that approval it is checked first, and waits.
+    forgetApprovals(h);
+    const checkedFirst = await startWith(12);
+    expect(await reaches(checkedFirst, 'awaiting_approval')).toBe(true);
+    await h.approve(checkedFirst);
+    await h.scriptRun.run(checkedFirst, new AbortController().signal);
+    expect(h.repos.executions.getById(checkedFirst)!.status).toBe('awaiting_review');
+    expect(smallest(checkedFirst)).toBe(12.5);
   }, 10 * MINUTES);
 
   it('stops a script that outruns its clock and kills its process', async () => {

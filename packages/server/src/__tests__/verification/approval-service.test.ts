@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { ApprovalIntentMismatchError, ExecutionNotApprovedError, RUN_INTENT_CAVEATS, buildIntentDigest, type RunIntent } from '@automate/core';
+import { ApprovalIntentMismatchError, ExecutionNotApprovedError, RUN_INTENT_CAVEATS, type AccessEntry, buildIntentDigest, type RunIntent } from '@automate/core';
+import { FakeSafeguard } from '../../safeguard/testing/fake-safeguard';
 import { createVerificationHarness, type VerificationHarness, type VerificationHarnessOptions } from '../support/verification-harness';
 
 const FIXTURES = path.join(import.meta.dirname, '..', 'fixtures', 'verification');
@@ -119,5 +120,36 @@ describe('ApprovalService.decide', () => {
     h.registry.assertCapacity = originalAssert;
     expect(count(h, 'execution_approval')).toBe(0);
     expect(h.repos.executions.getById(h.execution.id)?.status).toBe('awaiting_approval');
+  });
+});
+
+describe('what the code uses, at the approval', () => {
+  const entry = (kind: AccessEntry['kind'], target: string, action: AccessEntry['actions'][number]): AccessEntry => ({ kind, target, actions: [action], places: [{ path: 'main.py', line: 1 }] });
+  const USED = [entry('program', 'git', 'starts'), entry('website', 'b.example.com', 'gets'), entry('folder', 'D:\\Reports', 'changes'), entry('website', 'a.example.com', 'sends')];
+  const reasons = USED.map(({ kind, target }) => ({ kind, target, reason: `Needs ${target}.` }));
+  const using = () => atGate({ safeguard: new FakeSafeguard(() => ({ access: USED })), finalize: { access: reasons } });
+  const setAccess = (h: VerificationHarness, value: string | null) => h.store.connection.client.prepare('UPDATE code_version SET access = ? WHERE execution_id = ? AND is_final = 1').run(value, h.execution.id);
+
+  it('is listed in a stable order, each with its reason', async () => {
+    const h = await using();
+    const { access } = h.intents.buildRunIntent(h.execution.id).intent;
+    expect(access!.map(({ target, reason }) => [target, reason])).toEqual([['a.example.com', 'Needs a.example.com.'], ['b.example.com', 'Needs b.example.com.'], ['D:\\Reports', 'Needs D:\\Reports.'], ['git', 'Needs git.']]);
+  });
+
+  it('is an empty list for code that uses only its files, and null when it was not recorded or is damaged', async () => {
+    const h = await atGate();
+    expect(h.intents.buildRunIntent(h.execution.id).intent.access).toEqual([]);
+    for (const lost of [null, '{damaged']) {
+      setAccess(h, lost);
+      expect(h.intents.buildRunIntent(h.execution.id).intent.access).toBeNull();
+    }
+  });
+
+  it('asks again when it changed while the page was open', async () => {
+    const h = await using();
+    const shown = h.intents.buildRunIntent(h.execution.id).intentDigest;
+    setAccess(h, JSON.stringify([...USED, entry('website', 'c.example.com', 'sends')]));
+    await expect(h.approval.decide(h.execution.id, { intentDigest: shown, decision: 'approved', acknowledgedWarnings: true })).rejects.toBeInstanceOf(ApprovalIntentMismatchError);
+    expect(h.approved).toEqual([]);
   });
 });

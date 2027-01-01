@@ -21,7 +21,6 @@ import {
   ERROR_CODES,
   RunTestsArgsSchema,
   SafeguardBlockedError,
-  safeguardInstruction,
   safeguardRulesOf,
   TEST_RUN_TIMEOUT_MS,
   type AgentToolDefinition,
@@ -29,7 +28,6 @@ import {
   type PythonRunResult,
   type PythonRunner,
   type RefusalReason,
-  type SafeguardRule,
   type UnnumberedConversationEvent,
 } from '@automate/core';
 import type { Logger } from 'pino';
@@ -37,6 +35,7 @@ import type { CodeVersionWithFiles } from '../../db/repositories/code-version-re
 import type { ExecutionRepository } from '../../db/repositories/execution-repository';
 import type { GenerationAttemptRepository } from '../../db/repositories/generation-attempt-repository';
 import type { DisclosureTransmissionRepository } from '../../db/repositories/disclosure-transmission-repository';
+import { listProblems, type CodeProblem } from '../draft-check';
 import type { GenerationRun, GenerationRuns } from '../generation-run';
 import { parsePytestReport, type PytestReport } from '../pytest-report';
 import { assertNotFinal, executionIdOf, sealedEvent, type GenerationToolDependencies } from './tool-context';
@@ -45,9 +44,11 @@ import { executionAsOfEnvironment } from '../../execution/as-of-storage';
 /**
  * pytest, quietly, with native tracebacks (the frame shape the diagnostic allowlist recognizes), no cache
  * directory, and no color: an inherited `FORCE_COLOR` (set by `concurrently` under `pnpm dev`) would
- * otherwise wrap the summary line in ANSI escapes the parsers do not recognize.
+ * otherwise wrap the summary line in ANSI escapes the parsers do not recognize. `automate_test_limits`
+ * switches the network, other programs, and other folders off while tests run (FEAT-123); it is part of
+ * these arguments so that no test run can leave it out, and an approved run never has it.
  */
-export const PYTEST_ARGS = ['-m', 'pytest', '-q', '--tb=native', '-rfE', '-p', 'no:cacheprovider', '--color=no'] as const;
+export const PYTEST_ARGS = ['-m', 'pytest', '-q', '--tb=native', '-rfE', '-p', 'no:cacheprovider', '-p', 'automate_test_limits', '--color=no'] as const;
 
 export interface RunTestsToolDependencies extends GenerationToolDependencies {
   readonly attempts: GenerationAttemptRepository;
@@ -65,16 +66,11 @@ export interface RunTestsToolDependencies extends GenerationToolDependencies {
   readonly testRunTimeoutMs?: number;
 }
 
-/** Problems listed to the agent for one blocked attempt; the rest are counted. */
-const MAX_BLOCKED_PROBLEMS = 20;
-/** One place that broke a safeguard rule, and what to do instead. */
-export interface BlockedProblem { readonly file: string; readonly line: number | null; readonly rule: SafeguardRule; readonly instruction: string }
-
 /** What the model gets back from one call. */
 export type RunTestsResult =
   | { readonly outcome: Exclude<AttemptStatus, 'running' | 'refused' | 'blocked'>; readonly testsTotal: number | null; readonly testsPassed: number | null; readonly testsFailed: number | null; readonly diagnostics: string | null; readonly droppedLineCount: number | null; readonly attemptsRemaining: number; readonly manifestPresent: boolean | null; readonly message: string }
   /** FEAT-118: nothing ran. Every word is the application's, plus the agent's own file name, so nothing here needs the diagnostic filter. */
-  | { readonly outcome: 'blocked'; readonly problems: readonly BlockedProblem[]; readonly moreProblems: number; readonly attemptsRemaining: number; readonly message: string }
+  | { readonly outcome: 'blocked'; readonly problems: readonly CodeProblem[]; readonly moreProblems: number; readonly attemptsRemaining: number; readonly message: string }
   | { readonly outcome: 'refused'; readonly refusalReason: RefusalReason; readonly attemptsRemaining: number; readonly message: string };
 
 const FINALIZE = 'Do not call run_tests again. Call finalize_script with your best version now.';
@@ -151,10 +147,9 @@ export class RunTestsExecutor {
     this.deps.attempts.settle(attemptId, { status: 'blocked' });
     const remaining = run.budget.remaining();
     const safeguardRules = safeguardRulesOf(blocked.findings);
-    this.deps.publish(executionId, { type: 'test_run_finished', attemptId, attempt: version.attempt, outcome: 'blocked', refusalReason: null, testsTotal: null, testsPassed: null, testsFailed: null, droppedLineCount: null, attemptsRemaining: remaining, attemptLimit: run.budget.limits.maxAttempts, manifestPresent: null, safeguardRules, at: new Date().toISOString() });
+    this.deps.publish(executionId, { type: 'test_run_finished', attemptId, attempt: version.attempt, outcome: 'blocked', refusalReason: null, testsTotal: null, testsPassed: null, testsFailed: null, droppedLineCount: null, attemptsRemaining: remaining, attemptLimit: run.budget.limits.maxAttempts, manifestPresent: null, safeguardRules, safeguardFindings: blocked.findings.map(({ path: file, line, rule, name }) => ({ path: file, line, rule, name })), at: new Date().toISOString() });
     this.deps.logger.warn({ executionId, attempt: version.attempt, outcome: 'blocked', rules: safeguardRules }, 'generation attempt settled');
-    const problems = blocked.findings.slice(0, MAX_BLOCKED_PROBLEMS).map(({ path: file, line, rule }) => ({ file, line, rule, instruction: safeguardInstruction(rule) }));
-    return { outcome: 'blocked', problems, moreProblems: blocked.findings.length - problems.length + blocked.overflow, attemptsRemaining: remaining, message: `Nothing was run, because this code does something Auto-Mate blocks. ${remaining > 0 ? `Rewrite the listed files as instructed and call run_tests again. ${attemptsLeft(remaining)}` : `No attempts are left. ${FINALIZE}`}` };
+    return { outcome: 'blocked', ...listProblems(blocked.findings, blocked.overflow), attemptsRemaining: remaining, message: `Nothing was run, because this code does something Auto-Mate blocks. ${remaining > 0 ? `Rewrite the listed files as instructed and call run_tests again. ${attemptsLeft(remaining)}` : `No attempts are left. ${FINALIZE}`}` };
   }
 
   /**

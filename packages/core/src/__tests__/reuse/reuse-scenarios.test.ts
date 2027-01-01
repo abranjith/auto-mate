@@ -259,8 +259,8 @@ describe('wording', () => {
 });
 
 describe('FEAT-111 state, kinds, clock scan, and code contract', () => {
-  it('adds exactly one edge: pending → verifying, for a saved task\'s run', () => {
-    expect(TRANSITIONS.pending).toEqual(['generating', 'verifying', 'failed', 'aborted']);
+  it('lets a saved task\'s run skip writing code, and skip the checks when it was approved before', () => {
+    expect(TRANSITIONS.pending).toEqual(['generating', 'verifying', 'executing', 'failed', 'aborted']);
     expect([REUSE_KINDS.filter((kind) => isSavedCodeRun(kind)), isSavedCodeRun(null), isSavedCodeRun(undefined)]).toEqual([['run', 'replay'], false, false]);
   });
   it('finds each clock pattern with its line, reports a commented call, and ignores tests', () => {

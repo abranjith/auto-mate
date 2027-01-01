@@ -56,7 +56,7 @@ function full(): RunRecord {
     questions: { total: 3, answered: 3, byPerson: 1, seeded: 2, defaulted: 0, declined: 0, followUps: 1 },
     code: { id: 4, attempt: 2, digest: 'd'.repeat(64), shortDigest: 'dddddddddddd', testsPassed: true, attemptCount: 2 },
     checks: { status: 'passed', blockingCount: 0, advisoryCount: 1, summary: 'Passed with 1 warning', runtime: 'Python 3.12.4 on win32 · 8 packages' },
-    approval: { decidedAt: at, acknowledgedWarnings: true },
+    approval: { decidedAt: at, acknowledgedWarnings: true, approvedEarlierAt: null },
     scriptRun: { status: 'succeeded', exitCode: 0, durationMs: 1200, limitBreach: null, outputTruncated: false, declaredOutputCount: 1, producedOutputCount: 1, artifactCount: 1, unregisteredOutputCount: 0 },
     outputs: { count: 1 }, transcript: { lastSeq: 12 },
   };

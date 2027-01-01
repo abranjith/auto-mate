@@ -17,8 +17,8 @@ This plan makes the same product usable by a **small group of invited non-progra
 | ID  | Decision                                                                                                                                                                                                                                | Source                                              |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
 | P01 | The next version is for a small group of non-programmers.                                                                                                                                                                               | User, 2026-12-30                                    |
-| P02 | The restricted runner is built **later**, as the last feature of this plan. This **overrides D03**, which required it before any target-user pilot.                                                                                     | User, 2026-12-30                                    |
-| P03 | Until the runner exists, FEAT-118's safeguards and pilot rules apply. They lower the chance of accidents and do **not** isolate generated code.                                                                                         | Proposed, follows from P02                          |
+| P02 | FEAT-123 is built **last** in this plan. This **overrides D03**, which required restricted execution before any target-user pilot. P14 changes what FEAT-123 is. | User, 2026-12-30 |
+| P03 | Until FEAT-123 is built, FEAT-118's safeguards and pilot rules apply. Neither feature isolates generated code. | Proposed, follows from P02 |
 | P04 | No step in stages 1 and 2 requires Docker.                                                                                                                                                                                              | Follows from P02                                    |
 | P05 | Results, and small apps the AI builds, open natively inside Auto-Mate. Mini apps are in this plan. FEAT-125 **overrides D01** (CSV/XLSX tasks only), **D05** (Python only), and **D08** (generated tools deferred), for mini apps only. | User, 2026-12-30                                    |
 | P06 | Windows is the first pilot platform. macOS follows; a Linux package is not planned. Development and tests still cover all three.                                                                                                        | Windows first: user, 2026-12-30. The rest: proposed |
@@ -29,6 +29,12 @@ This plan makes the same product usable by a **small group of invited non-progra
 | P11 | The results library (FEAT-120) is in this plan. This overrides D08, which deferred a standalone artifact library until after the pilot. | User, 2026-12-30 |
 | P12 | Packaging of any kind (installer or npm) waits until the user decides to ship. Until then the app runs with `pnpm dev`. FEAT-115 keeps its spec but is not built yet. | User, 2026-12-30 |
 | P13 | Sign-in always goes through Pi, in two ways: use what the person already has set up for Pi (environment variables or their Pi sign-in), or keep a separate sign-in for Auto-Mate, using any method Pi offers. | User, 2026-12-30 |
+| P14 | A container is **not required**. It may be offered later as an option. FEAT-123 becomes checked code and approved access. This overrides D03's requirement for restricted execution. | User, 2027-01-01 |
+| P15 | Fixed rules, with no AI, check generated code while it is being written, and the AI fixes what they find. If it can't, the person sees all the details and can retry or choose another model. | User, 2027-01-01 |
+| P16 | The person sees all file and network access and approves it once. Nothing extra guards the code while it runs, and approved code that has not changed runs again without new checks. | User, 2027-01-01 |
+| P17 | Generated code may use libraries outside the included set, after four checks: known problems (OSV), origin (PyPI), too new, and safe to install. This **overrides D05's** fixed set. A popular library passes the checks without a question; any other is asked about once. | User, 2027-01-01 |
+| P18 | Safety must not make the app annoying or slow. FEAT-123 sets limits for both and measures them. | User, 2027-01-01 |
+| P19 | The app stays with the invited group until the user decides otherwise, after FEAT-123 and what the pilot shows. Containment is no longer the condition. | User, 2027-01-01 |
 
 ### Stages
 
@@ -36,7 +42,7 @@ This plan makes the same product usable by a **small group of invited non-progra
 | --------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **1. Ready to hand over**   | FEAT-114, FEAT-116 to FEAT-118           | With the app started for them by `pnpm dev`, someone who has never seen it connects a provider and completes the sample task using only the app's own instructions. |
 | **2. Worth coming back to** | FEAT-119 to FEAT-122, FEAT-124, FEAT-125 | Pilot users have rerun a saved task on a new file of their own. Order within this stage follows what they ask for.                                    |
-| **3. Contained**            | FEAT-123                                 | The runner's containment tests pass. Required before anything in "Not in this plan" marked † and before opening the app beyond the invited group.     |
+| **3. Open and transparent** | FEAT-123 | The four points under "Done when" in its spec hold, and its limits on delay are measured. Required before anything in "Not in this plan" marked †. Opening the app beyond the invited group is a separate decision (P19). |
 | **Ship** (when the user decides) | FEAT-115                            | Someone installs the app without a developer. Required before anyone outside the project installs it themselves. |
 
 ### Proposed pilot measures
@@ -60,7 +66,7 @@ These are starting targets to confirm, not results:
 | FEAT-120 | **Results library** — browse and search outputs across all tasks                                                                          | `features/FEAT-120-results_library/spec.md` | [x] Complete |
 | FEAT-121 | **Easier saved tasks** — rename, restore an earlier version, and change settings without AI                                               | `features/FEAT-121-easier_saved_tasks/spec.md` | [x] Complete |
 | FEAT-122 | **Offline maps** — show locations on a map without a network connection                                                                   | `features/FEAT-122-offline_maps/spec.md` | [x] Complete    |
-| FEAT-123 | **Restricted runner** — generated code sees only its own files and has no network                                                         | `features/FEAT-123-restricted_runner/spec.md` | [ ] Not started |
+| FEAT-123 | **Checked code and approved access** — see and approve every website, folder, program, and added library, then run again without repeated checks | `features/FEAT-123-restricted_runner/spec.md` | [/] In progress |
 | FEAT-124 | **Richer viewing inside the app** — sort and search tables, switch sheets, read PDFs, and open reports full size                          | `features/FEAT-124-richer_viewing/spec.md` | [x] Complete |
 | FEAT-125 | **Mini apps** — ask for a small tool, use it inside Auto-Mate, and keep its data                                                          | `features/FEAT-125-mini_apps/spec.md` | [x] Complete    |
 
@@ -72,7 +78,7 @@ Two preparation steps come before the features that need them. Both were done on
 
 | Step | Run | Needed before | Why |
 | --- | --- | --- | --- |
-| **Data model** | `/spec-build-data-model`, updating [data_model.md](data_model.md) | The first feature that changes the database: FEAT-117, FEAT-118, FEAT-119, FEAT-120, FEAT-121, FEAT-123, FEAT-125 | **Done 2026-12-30.** The file matches the implemented schema, includes the changes from these seven specs, and is the authority. Run it again only if a schema decision changes. |
+| **Data model** | `/spec-build-data-model`, updating [data_model.md](data_model.md) | The first feature that changes the database: FEAT-117, FEAT-118, FEAT-119, FEAT-120, FEAT-121, FEAT-123, FEAT-125 | **Done 2026-12-30.** The file matches the implemented schema, includes the changes from these seven specs, and is the authority. FEAT-123's part was replaced on 2027-01-01. Run it again only if a schema decision changes. |
 | **UX design** | `/spec-ux-design`, writing [ux_design_next.md](ux_design_next.md) and [DESIGN.md](DESIGN.md) | FEAT-116, FEAT-117, FEAT-119, FEAT-125 | **Done and approved 2026-12-30.** It also covers the screens of FEAT-118, FEAT-120, FEAT-121, and FEAT-124, and is the authority for layout and wording. Each spec lists the decisions its tasks follow. A later pass toward a more modern look is in `TODO.md`. |
 
 The affected specs are updated for both. If a step is run again, update them again before implementing.
@@ -89,7 +95,7 @@ The affected specs are updated for both. If a step is run again, update them aga
 | FEAT-122 | None | No | No | FEAT-116's sample. FEAT-118's check must allow the map helper. |
 | FEAT-124 | None | No | Same pass | FEAT-114 improves heading detection. |
 | FEAT-125 | FEAT-124 TASK-001 | **Yes** | **Yes** | FEAT-117: both write the system prompt for tasks without a file. FEAT-119 shows pinned apps. |
-| FEAT-123 | FEAT-118 | **Yes** | No | FEAT-121 and FEAT-122 add inputs the runner must allow. |
+| FEAT-123 | FEAT-118 | **Yes** | Small changes, listed in its spec | Changes FEAT-118's rules, FEAT-117's approval screen, and how FEAT-111 and FEAT-121 rerun saved tasks. |
 | FEAT-115 | FEAT-114 TASK-011, and the user's decision to ship (P12) | No | No | Packages the runtime files of FEAT-118, FEAT-122, and FEAT-123. |
 
 **Suggested order:** FEAT-114 → data model and UX design → FEAT-118 → FEAT-116 → FEAT-117 → FEAT-119 → FEAT-120 → FEAT-121 → FEAT-122 → FEAT-124 → FEAT-125 → FEAT-123 → FEAT-115 when shipping. Stage 2 can be reordered as long as "Must come first" holds.
@@ -147,7 +153,7 @@ The affected specs are updated for both. If a step is run again, update them aga
 - Show one plain notice at setup and a short reminder at approval, for example: "This runs on your computer with the same access you have. Auto-Mate checks it first, but can't fully contain it."
 - Write the pilot rules in the app and docs: invited people only, copies of files rather than originals, no confidential data, and the tester's own AI key, preferably a new one made for Auto-Mate with a spending limit.
 - Update the README, quickstart, and other docs that currently say not to use the preview for a target-user pilot. The new wording must state P02 and keep the denial of isolation.
-- **Not a boundary**: a determined or unusual script can get around a source check. Only FEAT-123 changes that.
+- **Not a boundary**: a determined or unusual script can get around a source check. FEAT-123 makes the check harder to get around, but does not change that.
 
 ### FEAT-119 — Home page
 
@@ -168,7 +174,7 @@ The affected specs are updated for both. If a step is run again, update them aga
 - Restore an earlier revision by appending a copy of it as the newest one. Revisions stay immutable.
 - Settings a person can change on each run without AI, such as "older than **6** months". The agent declares them when it writes the code; the application validates them, passes them to the script, records them with the run, and shows them at approval.
 - Saved tasks without settings keep working unchanged.
-- Sharing saved tasks between people is excluded until FEAT-123, because importing one means running someone else's code.
+- Sharing saved tasks between people is excluded from this plan, because importing one means running someone else's code.
 
 ### FEAT-122 — Offline maps
 
@@ -177,13 +183,17 @@ The affected specs are updated for both. If a step is run again, update them aga
 - Addresses without coordinates are out of scope: looking them up would send the person's data to another service. Say so before the run starts.
 - Starts with a short proof that a useful basemap fits the output-size limits and has an acceptable licence. Street-level detail is not promised.
 
-### FEAT-123 — Restricted runner
+### FEAT-123 — Checked code and approved access
 
-- Run generated tests and final scripts where they can read only their own inputs, write only their own output, and use no network, with memory and time limits on every platform including Windows.
-- Implement it behind the existing `PythonRunner` interface so the rest of the pipeline is unchanged.
-- Starts with a comparison of a container runtime (Docker or Podman) and WebAssembly Python. Judge them on containment, package support, speed, and what the person must install.
-- Becomes the default. Unrestricted mode remains only as a labelled developer option.
-- **Done when** automated tests show that a script cannot read a file outside its folders, reach the network, see the AI key or the app database, or exceed its limits.
+- Replaces the restricted runner (P14). People can ask for almost anything, and the app shows what the code uses.
+- **While the code is written**, fixed rules read it and the AI fixes the findings. They refuse what is hidden, and a short list of things that are never allowed, such as Auto-Mate's own data folder.
+- **If the AI can't fix it**, the person sees every finding and can try again, choose another model, or ask for another way.
+- **At approval**, the person sees the websites, folders, programs, and added libraries, each with a reason.
+- **On a rerun**, a saved task starts at once when its code, its runtime, and the rules are the same as when it was approved.
+- **Libraries**: the AI may ask for one that is not included. Auto-Mate checks it in four ways (P17). A popular one is then added; for any other it asks the person once.
+- Tests run before anything is approved, so this access is switched off for them. Nothing like that applies to the approved run.
+- **Not a boundary**: code that gets past the rules, and code inside an added library, has the person's own access.
+- The first part (checks, approval, and reruns) is useful without the second (libraries).
 
 ### FEAT-124 — Richer viewing inside the app
 
@@ -210,9 +220,12 @@ FEAT-109 already shows tables, images, Markdown, text, JSON, HTML reports, and P
 
 ### Not in this plan
 
+† needs FEAT-123 first, and then its own plan.
+
+- **Running generated code in a container**: possible later as an option (P14). The [notes from the trial](features/FEAT-123-restricted_runner/proof/container-design.md) are kept.
 - **Documents** (PDF, DOCX, summaries, quizzes): the AI must read the content itself, which needs a new disclosure design.
 - **Watched folders, scheduling, and multi-step workflows** †: these need a rule for runs nobody is present to approve.
-- **Connectors, online files, and web research** †: these put credentials and network access near generated code.
+- **Connectors, online files, and web research** †: these put credentials near generated code. FEAT-123 covers only websites that need no password or key.
 - **Sharing saved tasks or mini apps** †, **tools that connect to other services** †, **notifications**, **multiple users**.
 
 ## 3. Tech Stack Additions
@@ -224,7 +237,7 @@ FEAT-109 already shows tables, images, Markdown, text, JSON, HTML reports, and P
 | Browser tests     | Playwright, pinned                                                                    | Automates only the Key Journeys in §9. Development dependency.                                                                                                               |
 | Basemap data      | Bundled outline map, chosen in FEAT-122                                               | The preview has no network access, so map tiles cannot load.                                                                                                                 |
 | PDF viewer        | Bundled open-source renderer, chosen in FEAT-124 and loaded only when a PDF is opened | Browsers do not reliably show PDFs inside the restricted preview.                                                                                                            |
-| Restricted runner | Chosen in FEAT-123                                                                    | Decided from the comparison, not in advance.                                                                                                                                 |
+| Library checks | OSV and PyPI, through Node's own `fetch`; `uv` installs | Free, no account, no new dependency. Socket is a possible later addition: it needs an account, and its limits and prices were not confirmed. GuardDog needs Docker on Windows, according to its documentation. |
 
 ## 4. Data Model (High-Level)
 
@@ -241,6 +254,10 @@ FEAT-109 already shows tables, images, Markdown, text, JSON, HTML reports, and P
 - **Mini app**: a small tool the person asked for and accepted; a named thing they reopen, not a run result.
 - **Mini app version**: one immutable copy of the app's file.
 - **Mini app data**: what the app saved for the person, kept apart from its versions so an update does not erase it.
+- **Access**: a website, folder, or program that a version of the code uses.
+- **Library set**: one exact combination of included and added libraries.
+- **Allowed library**: a library the person agreed to, so the app does not ask again.
+- **Standing approval**: what the person approved for a saved revision, so unchanged code can run again.
 - **Manual-time estimate**: the person's own answer for how long a saved task takes by hand.
 
 ### Conceptual Relationships
@@ -249,6 +266,7 @@ FEAT-109 already shows tables, images, Markdown, text, JSON, HTML reports, and P
 - A saved-task revision declares many task settings; a run of it records one value for each.
 - An output may be a favorite and always belongs to one run.
 - A saved task has at most one manual-time estimate.
+- A version of the code uses one library set and many kinds of access. A saved revision has standing approvals, one for each runtime.
 - A mini app has many versions and one set of saved data. Like a saved task, it outlives the task that created it.
 
 ### Storage Strategy
@@ -266,13 +284,13 @@ SQLite and the existing data root, unchanged. The AI key goes to the app-managed
 | First run      | New: connect provider → what is sent → try a sample                    |
 | Home (`/`)     | New landing page                                                       |
 | New task       | Moves to its own address; adds example requests and the provider check |
-| Before you run | Rewritten in plain words; details behind the existing switch           |
+| Before you run | Rewritten in plain words; details behind the existing switch. FEAT-123 adds "What it will use" |
 | Result         | Each file shows its row count, with the review question directly below |
 | Results        | New library page                                                       |
 | Viewer         | New full-size page for a report, table, PDF, or mini app               |
 | Apps           | New list of mini apps, with open, pin, change, and delete              |
-| Saved tasks    | Adds rename, restore, and settings                                     |
-| Settings       | Adds AI key entry, replacement, and removal; app version               |
+| Saved tasks | Adds rename, restore, and settings. FEAT-123 shows the approved access and runs at once |
+| Settings | Adds AI key entry, replacement, and removal; app version; added libraries |
 
 ### API surface
 
@@ -282,11 +300,15 @@ SQLite and the existing data root, unchanged. The AI key goes to the app-managed
 - **Runs:** result evidence on the existing run record.
 - **Mini apps:** list, open, pin, version, delete, and load or save the app's own data within a size limit.
 - **Saved tasks:** edit metadata, restore a revision, and supply settings when starting a run.
+- **Libraries:** list the allowed ones, remove one, and answer a request to add one.
 
 ## 6. Security Considerations
 
-- **Unisolated pilot (P02).** Generated code runs with the person's own access to files and network. FEAT-118 reduces accidents only. No screen or document may suggest otherwise.
-- **The AI key is readable by generated code.** Secret-shaped environment variables are already withheld from scripts, but a key saved on disk is a file the script's user account can open. The key belongs to the tester, so the cost of a leak is theirs. Restrict the file's permissions (an access list on Windows, not only file mode), recommend a separate key with a spending limit, and state the remaining risk. Only FEAT-123 closes it.
+- **Generated code is not isolated (P02, P14).** It runs with the person's own access to files and network. FEAT-118 and FEAT-123 check it first and show what they find; neither contains it. No screen or document may suggest otherwise.
+- **Approved access is real access.** An approved website can receive data from the person's files, and an approved folder holds their real files. The approval says both.
+- **Added libraries are other people's code.** The four checks lower the risk. They do not show what a library does, and a new attack can be missing from every list. The app says so before adding one.
+- **Library lookups.** Names and versions go to PyPI and OSV. Requests, code, and files never do.
+- **The AI key is readable by generated code.** Secret-shaped environment variables are already withheld from scripts, but a key saved on disk is a file the script's user account can open. The key belongs to the tester, so the cost of a leak is theirs. Restrict the file's permissions (an access list on Windows, not only file mode), recommend a separate key with a spending limit, and state the remaining risk. FEAT-123 refuses code that names the folder holding the key, but does not close this risk.
 - **Key handling.** Accept it only over the protected loopback API. Never log it, return it, store it in the browser, or place it in a URL. Add it to the sanitizer's exact-match list.
 - **Local access.** The launcher opens the app with a one-time code that is exchanged for an `HttpOnly`, `SameSite=Strict` cookie. REST and WebSocket requests need the cookie, and Origin/Host checks stay. This blocks other local programs that lack the secret; it does not stop generated code running as the same user.
 - **Previews and mini apps are untrusted code.** They stay in the existing frame: scripts only, separate origin, no network. The frame's permissions are not widened.
@@ -298,11 +320,11 @@ SQLite and the existing data root, unchanged. The AI key goes to the app-managed
 ## 7. Architecture & Design (Plan-Specific)
 
 - **Packaging wraps the monolith.** The packaged app is the same Express server and web build. Development keeps `pnpm dev`.
-- **Safeguards run wherever generated code would.** FEAT-118's check is one application-owned module called before every `PythonRunner.run` of generated code: agent tests, verification tests, and the final script. One place decides, so no path can skip it.
+- **Safeguards run wherever generated code would.** FEAT-118's check is one application-owned module called before every `PythonRunner.run` of generated code: agent tests, verification tests, and the final script. One place decides, so no path can skip it. FEAT-123 keeps that one place, and lets it reuse its answer for code that has not changed.
 - **Evidence comes from the application.** It reads input and output files with FEAT-104's and FEAT-109's existing bounded readers. A generated script never reports on its own correctness as if the app had checked it.
 - **Settings are data, not code edits.** Values reach the script through a declared input; saved code is never rewritten, so its digest and checks still apply.
 - **Mini apps take their own path.** They use the agent, clarification, history, and review steps, but not Python generation, fixtures, or the Python runner. Checks for an HTML file are separate from FEAT-107's Python checks and never reported as equivalent to them.
-- **The runner interface does not widen for FEAT-123** unless its comparison proves that necessary.
+- **Each library set has its own environment.** Included versions never move, and the checkers never run in an environment with added libraries.
 
 ## 8. Coding Standards (Plan-Specific Overrides)
 
@@ -312,6 +334,7 @@ No overrides — see memory. Memory's rule on plain, everyday English for questi
 
 - **Packaging:** CI builds the Windows package, and later the macOS one, and starts it on a machine without Node, pnpm, or `uv`, then checks that the page and health endpoint load.
 - **Safeguards:** fixtures of code that must be blocked and ordinary pandas, Plotly, and Excel scripts that must not. Assert that no process starts when the check blocks, including from the agent's `run_tests`.
+- **Access and libraries:** a collection of tricks that must each be refused or shown, and at least 50 ordinary scripts that must pass. Services are recorded in tests; one opt-in live run adds a real library.
 - **Key handling:** submit a known fake key, then assert it appears in no response, log, database row, or event.
 - **Evidence:** compare against files with known row and column changes, including an empty result and several inputs.
 - **Updates:** start a new version on data created by the previous one, including after a failed migration.
@@ -328,7 +351,7 @@ No overrides — see memory. Memory's rule on plain, everyday English for questi
 | ------------------------------------------------------------------------------- | ----------------------------------------- | ------------------ |
 | First start → connect through Pi → finish the sample task → open its result     | Someone who fails here never uses the app | FEAT-116           |
 | Attach a file → review what is sent → approve → accept the result → download it | This is the product's main job            | FEAT-117, FEAT-118 |
-| Save a task → run it with a new file → get a new result                         | This is the reason to come back           | FEAT-121           |
+| Save a task → run it with a new file → get a new result | This is the reason to come back | FEAT-121, FEAT-123 |
 
 ## 10. Logging Strategy (Plan-Specific)
 
@@ -339,11 +362,13 @@ No overrides — see memory. Memory's rule on plain, everyday English for questi
 
 | Risk                                                                               | Response                                                                                                                |
 | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Generated code damages or exposes a pilot user's files before FEAT-123             | FEAT-118, pilot rules, invited people only. Move FEAT-123 forward if any run touches something it should not.           |
-| The safeguard check blocks ordinary work                                           | Test it against ordinary scripts and record which rule fired, by name.                                                  |
+| Generated code damages or exposes a pilot user's files | FEAT-118, then FEAT-123's stricter rules and visible access; pilot rules; invited people only. Record every run that touches something it should not, and reconsider a container if it happens. |
+| An added library is malicious and on no list yet | The seven-day wait, ready-built files only, daily lookups for saved tasks, and a clear question before it is added. |
+| Questions and checks annoy people, or slow them down | FEAT-123's limits: no added step for ordinary tasks, one question for each library, and no checks on unchanged code. |
+| The safeguard check blocks ordinary work | Test it against ordinary scripts and record which rule fired, by name. FEAT-123 refuses only what is hidden or never allowed. |
 | Packaging takes longer than expected                                               | Begin FEAT-115 with a proof on Windows before building the rest.                                                        |
 | AI cost or quota stops a pilot user                                                | Help setting a spending limit, plain error messages, and the cost already shown for each run.                           |
-| A script uses all of a tester's memory: Windows has no memory limit until FEAT-123 | Keep the existing time and output limits, test with files at the upload size limit, and tell testers how to stop a run. |
+| A script uses all of a tester's memory: Windows has no memory limit, and none is planned here | Keep the existing time and output limits, test with files at the upload size limit, and tell testers how to stop a run. A trial on 2027-01-01 found a possible way; see `TODO.md`. |
 | Results look right but are wrong                                                   | FEAT-117's evidence, and recording the cause of every rejected run.                                                     |
 
 ## Open Questions
@@ -351,4 +376,4 @@ No overrides — see memory. Memory's rule on plain, everyday English for questi
 - **Resolved 2026-12-30, FEAT-125 TASK-007:** Auto-Mate may send a mini app's current file to the AI when the person asks for a change, and the screen says what is sent and to whom. Saved app data is never sent.
 - **Resolved 2026-12-30, FEAT-121 TASK-006:** the by-hand time can be corrected on a saved task's **Edit** form.
 
-No question blocks a feature. FEAT-115 (packaging tool), FEAT-122 (basemap), FEAT-124 (PDF viewer), and FEAT-123 (runner technology) each settle their own choice in their spec.
+No question blocks a feature. FEAT-115 (packaging tool), FEAT-122 (basemap), and FEAT-124 (PDF viewer) each settle their own choice in their spec.

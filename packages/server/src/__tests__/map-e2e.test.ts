@@ -57,7 +57,7 @@ describe('code that uses the map helper', () => {
     const sessions = h.provider.sessions.length;
     const { execution } = s.runs.start(template.id, { uploadIds: [upload.id], compatibilityDigest: checked.digest, asOf: checked.asOf });
     await h.settledPhases(execution.id);
-    expect(h.repos.executions.getById(execution.id)?.status).toBe('awaiting_approval');
+    expect(h.repos.executions.getById(execution.id)?.status).toBe('awaiting_review');
     expect(h.provider.sessions).toHaveLength(sessions);
   });
 });

@@ -60,10 +60,10 @@ function RuntimeChanged({ changes }: { changes: readonly string[] }) {
   return changes.length ? <div className={ds.noteWarning}><p>Python or a package changed since the last check, so Auto-Mate is checking the code again before it runs.</p><ul className={ds.bullets}>{changes.map((change) => <li key={change}>{change}.</li>)}</ul></div> : null;
 }
 
-interface GateProps { readonly execution: ExecutionSummary; readonly events: readonly ConversationEvent[]; readonly api: GateApi; readonly onActed: (acted: boolean) => void }
+interface GateProps { readonly execution: ExecutionSummary; readonly events: readonly ConversationEvent[]; readonly api: GateApi; readonly onActed: (acted: boolean) => void; readonly onAnotherWay?: (words: string | null) => void }
 
 /** The approval step: load what the person approves, show it, and send their answer with its digest. */
-function ApprovalStep({ execution, events, api, onActed, onRuntimeChanges }: GateProps & { onRuntimeChanges: (changes: readonly string[]) => void }) {
+function ApprovalStep({ execution, events, api, onActed, onAnotherWay, onRuntimeChanges }: GateProps & { onRuntimeChanges: (changes: readonly string[]) => void }) {
   const key = `${execution.id}:${count(events, 'verification_finished')}`;
   const intent = useLoaded(true, key, () => api.getIntent(execution.id));
   const report = useLoaded(true, key, () => api.getVerification(execution.id));
@@ -78,11 +78,11 @@ function ApprovalStep({ execution, events, api, onActed, onRuntimeChanges }: Gat
       return response;
     } catch (cause) { onActed(false); throw cause; }
   };
-  return <RunIntentPanel key={data.intentDigest} data={data} report={report.value} reportFailed={report.failed} onRetryReport={report.retry} onStale={() => { setStale(true); intent.retry(); }} onDecide={decide} {...(stale ? { notice: STALE_NOTICE } : {})} />;
+  return <RunIntentPanel key={data.intentDigest} data={data} report={report.value} reportFailed={report.failed} onRetryReport={report.retry} onStale={() => { setStale(true); intent.retry(); }} onDecide={decide} {...(onAnotherWay ? { onAnotherWay } : {})} {...(stale ? { notice: STALE_NOTICE } : {})} />;
 }
 
 /** Why the checks stopped a run that failed at them; nothing for a run that failed later. */
-function BlockedStep({ execution, events, api }: Omit<GateProps, 'onActed'>) {
+function BlockedStep({ execution, events, api }: Omit<GateProps, 'onActed' | 'onAnotherWay'>) {
   const report = useLoaded(true, `${execution.id}:${count(events, 'verification_finished')}`, () => api.getVerification(execution.id));
   if (report.value) return report.value.status === 'passed' ? null : <BlockingFindings report={report.value} />;
   return report.failed ? <p role="alert">What the checks found could not be loaded. <button type="button" className={ds.linkButton} onClick={report.retry}>Try again</button></p> : null;
@@ -93,10 +93,10 @@ function BlockedStep({ execution, events, api }: Omit<GateProps, 'onActed'>) {
  * what stopped it, each shown only when it applies. The review belongs to the
  * result it asks about, in `RunResultLead`.
  */
-export function GateSection({ execution, events, onActed = () => undefined, api = DEFAULT_API, now: fixedNow }: { execution: ExecutionSummary; events: readonly ConversationEvent[]; onActed?: (acted: boolean) => void; api?: GateApi; now?: number }) {
+export function GateSection({ execution, events, onActed = () => undefined, onAnotherWay, api = DEFAULT_API, now: fixedNow }: { execution: ExecutionSummary; events: readonly ConversationEvent[]; onActed?: (acted: boolean) => void; /** Told the words to start from when the person asks for another way, and null for any other answer. */ onAnotherWay?: (words: string | null) => void; api?: GateApi; now?: number }) {
   const [changes, setChanges] = useState<readonly string[]>([]);
   const now = useNow(execution.status === 'executing', fixedNow);
-  const gate = { execution, events, api, onActed };
+  const gate = { execution, events, api, onActed, ...(onAnotherWay ? { onAnotherWay } : {}) };
   switch (execution.status) {
     case 'verifying': return <WorkingPanel title="Checking the code" execution={execution}><RuntimeChanged changes={changes} /></WorkingPanel>;
     case 'awaiting_approval': return <ApprovalStep {...gate} onRuntimeChanges={setChanges} />;

@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { deferred } from '../support/deferred';
-import { REUSE_NOTHING_SENT, type CompatibilityResponse, type DeclaredSetting, type TemplateDetailResponse, type TemplateListResponse, type UploadResponse } from '@automate/core';
+import { type CompatibilityResponse, type DeclaredSetting, type TemplateDetailResponse, type TemplateListResponse, type UploadResponse } from '@automate/core';
 
 const HOSTILE = '<img src=x onerror=alert(1)>';
 const mock = vi.hoisted(() => ({ params: {} as Record<string, string>, navigate: vi.fn(), templates: { pages: [] as TemplateListResponse[], hasNextPage: false, fetchNextPage: vi.fn() }, detail: undefined as TemplateDetailResponse | undefined, revision: vi.fn(), refetch: vi.fn(), compatibility: vi.fn(), start: vi.fn(), repair: vi.fn(), remove: vi.fn(), slotUploads: [] as (UploadResponse | null)[] }));
@@ -46,7 +46,7 @@ const REGION: DeclaredSetting = { name: 'region', label: 'Region', kind: 'choice
 /** The saved task with these settings, at revision `number`. */
 const withSettings = (settings: DeclaredSetting[], number = 2): TemplateDetailResponse => { const base = detail(); return { ...base, currentRevision: { ...base.currentRevision, number, settings } }; };
 const fits = (revisionNumber: number, digest = 'd'): CompatibilityResponse => { const base = compat('compatible'); return { ...base, digest: digest.repeat(64), report: { ...base.report, revisionNumber } }; };
-const compat = (status: CompatibilityResponse['report']['status']): CompatibilityResponse => ({ digest: 'd'.repeat(64), asOf: { at: 1, date: '2026-09-26', timeZone: 'UTC', source: 'now' }, report: { version: 1, templateId: 1, revisionNumber: 2, contractDigest: 'c'.repeat(64), status, inputs: [], findings: status === 'incompatible' ? [{ code: 'column_missing', severity: 'blocking', inputPosition: 0, sheet: 'Sheet1', column: 'Amount', expected: 'decimal', found: null, suggestion: null }] : [], rules: { applied: 0, notNeeded: 0, conflicts: 0, unrecorded: 0 }, runtime: { revision: 'a', current: 'a', changes: [] }, asOf: { at: 1, date: '2026-09-26', timeZone: 'UTC', source: 'now' } } });
+const compat = (status: CompatibilityResponse['report']['status']): CompatibilityResponse => ({ start: { ready: true, approvedAt: '2027-01-01T12:00:00.000Z', reason: null, access: [] }, digest: 'd'.repeat(64), asOf: { at: 1, date: '2026-09-26', timeZone: 'UTC', source: 'now' }, report: { version: 1, templateId: 1, revisionNumber: 2, contractDigest: 'c'.repeat(64), status, inputs: [], findings: status === 'incompatible' ? [{ code: 'column_missing', severity: 'blocking', inputPosition: 0, sheet: 'Sheet1', column: 'Amount', expected: 'decimal', found: null, suggestion: null }] : [], rules: { applied: 0, notNeeded: 0, conflicts: 0, unrecorded: 0 }, runtime: { revision: 'a', current: 'a', changes: [] }, asOf: { at: 1, date: '2026-09-26', timeZone: 'UTC', source: 'now' } } });
 
 beforeEach(() => {
   mock.navigate.mockReset().mockResolvedValue(undefined); mock.revision.mockReset(); mock.refetch.mockReset().mockImplementation(async () => ({ data: mock.detail })); mock.compatibility.mockReset(); mock.start.mockReset(); mock.repair.mockReset(); mock.remove.mockReset().mockResolvedValue({});
@@ -156,7 +156,7 @@ describe('/saved/$templateId/run', () => {
     expect(screen.getByText(/Choose and analyze a file for every slot/)).toBeTruthy();
     expect(mock.compatibility).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'attach 1' }));
-    expect(await screen.findByText(REUSE_NOTHING_SENT)).toBeTruthy();
+    expect(await screen.findByText("You approved this code on 1 January 2027 and it hasn't changed. It runs as soon as you start it. Nothing is sent to the AI.")).toBeTruthy();
     await user.dblClick(screen.getByRole('button', { name: 'Start' }));
     await waitFor(() => expect(mock.start).toHaveBeenCalledTimes(1));
     expect(mock.start).toHaveBeenCalledWith(1, expect.objectContaining({ uploadIds: [30], compatibilityDigest: 'd'.repeat(64) }));
@@ -261,5 +261,30 @@ describe('/saved/$templateId/run with settings', () => {
     expect(mock.refetch).toHaveBeenCalled();
     expect(screen.getByRole('combobox', { name: 'Region' })).toBeTruthy();
     expect(screen.queryByRole('textbox', { name: 'Older than' })).toBeNull();
+  });
+});
+
+describe('what Start will do', () => {
+  const SITE = { kind: 'website' as const, target: 'api.example.com', actions: ['gets' as const], places: [], reason: HOSTILE };
+  const open = async (start: CompatibilityResponse['start']) => {
+    mock.compatibility.mockResolvedValue({ ...compat('compatible'), start });
+    const user = userEvent.setup();
+    const view = mount(await component('../../routes/saved.$templateId.run'));
+    await user.click(screen.getByRole('button', { name: 'attach 1' }));
+    await screen.findByRole('button', { name: 'Start' });
+    return view.container.textContent ?? '';
+  };
+
+  it('shows what approved code uses and that it runs at once, before the button, with the reason as text', async () => {
+    const text = await open({ ready: true, approvedAt: '2027-01-01T12:00:00.000Z', reason: null, access: [SITE] });
+    const order = ['What it will use', 'api.example.com', HOSTILE, 'You approved this code on 1 January 2027', 'Start'].map((part) => text.indexOf(part));
+    expect(order.every((position, index) => position >= 0 && (index === 0 || position > order[index - 1]!))).toBe(true);
+    expect(document.querySelector('img')).toBeNull();
+  });
+
+  it('says it will be checked first, and lists nothing that was never recorded', async () => {
+    const text = await open({ ready: false, approvedAt: null, reason: 'runtime_changed', access: null });
+    expect(text).toContain('This will be checked first, because Python or a library changed.');
+    expect(text).not.toContain('What it will use');
   });
 });

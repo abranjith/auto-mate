@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { describeRunState } from '@automate/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { ConnectionIndicator } from '../conversation/connection-indicator';
@@ -46,7 +46,12 @@ export function RunView({ taskId, executionId }: { taskId: string; executionId: 
   const inputCount = record ? record.inputs.length : null;
   const artifacts = useRunArtifacts(execution, events);
   const [technical, onTechnicalChange] = useTechnicalDetails();
-  const onActed = useFocusAfterAction(execution?.status);
+  const [anotherWay, setAnotherWay] = useState<string | null>(null);
+  const moveFocus = useFocusAfterAction(execution?.status);
+  // Asking for another way goes to the filled form, which takes the focus itself.
+  const asked = useRef(false);
+  const onActed = (acted: boolean) => moveFocus(acted && !asked.current);
+  const onAnotherWay = (words: string | null) => { asked.current = words !== null; setAnotherWay(words); };
   useSectionLinks(!!execution);
   useFreshRecord(executionId, execution?.status);
   const working = execution?.status === 'pending' || execution?.status === 'generating';
@@ -59,8 +64,8 @@ export function RunView({ taskId, executionId }: { taskId: string; executionId: 
     {execution ? <>
       {working ? <WorkingPanel title={describeRunState({ status: execution.status, inputCount }).label} execution={execution}><GenerationSection execution={execution} events={events} /></WorkingPanel> : null}
       {execution.status === 'waiting' ? <WaitingPanel execution={execution} events={events} /> : null}
-      <RunResultLead execution={execution} events={events} artifacts={artifacts} record={record} recordFailed={recordFailed} onActed={onActed} onRetried={() => { for (const key of [['task', taskId], ['run-timeline', Number(taskId)]]) void client.invalidateQueries({ queryKey: key }); }} />
-      <GateSection execution={execution} events={events} onActed={onActed} />
+      <RunResultLead execution={execution} events={events} artifacts={artifacts} record={record} recordFailed={recordFailed} onActed={onActed} onRetried={() => { for (const key of [['task', taskId], ['run-timeline', Number(taskId)]]) void client.invalidateQueries({ queryKey: key }); }} {...(anotherWay === null ? {} : { guidance: anotherWay })} />
+      <GateSection execution={execution} events={events} onActed={onActed} onAnotherWay={onAnotherWay} />
       <MoreAboutRun taskId={Number(taskId)} execution={execution} events={events} runNumber={runNumber} inputCount={inputCount} openClarificationId={openClarificationId(execution, events)} technical={technical} onTechnicalChange={onTechnicalChange} />
     </> : null}
   </div></TechnicalDetailsContext.Provider>;

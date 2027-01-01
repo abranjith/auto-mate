@@ -34,6 +34,23 @@ describe('UvRuntimeProbe', () => {
     probe.invalidate();
     expect(checkers.calls).toBe(2);
   });
+  it('leaves the checkers alone for a code-only probe, and gives the same fingerprint', async () => {
+    const { probe, checkers, runner } = probeWith();
+    const codeOnly = await probe.probe(signal(), { codeOnly: true });
+    expect(checkers.calls).toBe(0);
+    expect(codeOnly.detail.packages.some(({ name }) => name.startsWith('checker:'))).toBe(false);
+    expect(await probe.probe(signal(), { codeOnly: true })).toBe(codeOnly);
+    const full = await probe.probe(signal());
+    expect([full.fingerprint, checkers.calls, runner.requests.length]).toEqual([codeOnly.fingerprint, 1, 2]);
+  });
+  it('forgets a full probe that a fresh code-only one shows to be out of date', async () => {
+    const upgraded = JSON.stringify({ python: '3.12.5', packages: [] });
+    const runner = new FakePythonRunner([OUTPUT, upgraded, upgraded].map((stdout) => ({ result: { stdout, exitCode: 0 } })));
+    const probe = new UvRuntimeProbe({ runner, workingDir: '.', checkerVersions: () => Promise.resolve({}) });
+    await probe.probe(signal());
+    await probe.probe(signal(), { fresh: true, codeOnly: true });
+    expect((await probe.probe(signal())).detail.pythonVersion).toBe('3.12.5');
+  });
   it('fails plainly when the environment cannot report itself', async () => {
     await expect(probeWith('Traceback…', 1).probe.probe(signal())).rejects.toThrow(/could not report its version/);
   });

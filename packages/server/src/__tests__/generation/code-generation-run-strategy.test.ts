@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { SAFEGUARD_RULES, assemblePromptContext, renderCodeContract, safeguardInstruction } from '@automate/core';
+import { SAFEGUARD_RULES, assemblePromptContext, earlierRulesNote, renderCodeContract, safeguardInstruction } from '@automate/core';
 import { SCRIPT_DEPENDENCY_SET } from '../../execution/dependency-policy';
 import { GENERATION_SYSTEM_PROMPT } from '../../generation/code-generation-run-strategy';
 import { CLARIFICATION_STYLE_RULES } from '@automate/core';
-import { createGenerationHarness, type GenerationHarness, type HarnessOptions } from '../support/generation-harness';
+import { blockText } from '../../safeguard/testing/fake-safeguard';
+import { createGenerationHarness, writeSteps, type GenerationHarness, type HarnessOptions } from '../support/generation-harness';
 import { HIGH_CARDINALITY_SENTINEL, ROW_11_SENTINEL } from '../support/generation-fixtures';
 
 const harnesses: GenerationHarness[] = [];
@@ -109,5 +110,27 @@ describe('CodeGenerationRunStrategy', () => {
     const plain = await harness();
     await plain.run();
     expect(plain.provider.sessions[0]!.prompts[0]).not.toContain('guidance');
+  });
+});
+
+describe('a retry after code that broke the rules', () => {
+  const SECRET = 'import subprocess  # SECRET-CODE';
+  it('is told the broken rules in the application\'s words, and nothing of the code', async () => {
+    const h = await harness({ safeguard: blockText('SECRET-CODE'), steps: (upload) => [...writeSteps(upload!.storedFilename, `${SECRET}\n`), { call: { tool: 'run_tests', args: {} } }] });
+    const first = await h.run();
+    expect(first.status).toBe('failed');
+    await h.run(h.repos.executions.createRetry(h.execution.id, ''));
+    const prompt = h.provider.sessions.at(-1)!.prompts[0]!;
+    expect(h.provider.sessions).toHaveLength(2);
+    expect(prompt).toContain(earlierRulesNote(['other_program'])!);
+    expect(prompt).not.toMatch(/SECRET-CODE|main\.py, line/);
+    expect(h.provider.sessions[0]!.prompts[0]).not.toContain('refused the code of an earlier attempt');
+  });
+
+  it('is told nothing when the earlier run broke no rule', async () => {
+    const h = await harness({ steps: () => [] });
+    await h.run();
+    await h.run(h.repos.executions.createRetry(h.execution.id, ''));
+    expect(h.provider.sessions.at(-1)!.prompts[0]).not.toContain('refused the code of an earlier attempt');
   });
 });

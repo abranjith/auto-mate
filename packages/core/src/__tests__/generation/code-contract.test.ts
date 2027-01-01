@@ -11,12 +11,12 @@ describe('renderCodeContract', () => {
     expect(renderCodeContract(context)).toBe(renderCodeContract({ ...context, inputFiles: [...context.inputFiles] }));
   });
 
-  it('names every dependency, the platform, the Python version, and forbids installs, the network, and shell', () => {
+  it('names every dependency, the platform, the Python version, and forbids installs and shell', () => {
     const text = renderCodeContract(context);
     for (const name of DEPENDENCIES) expect(text).toContain(name);
     expect(text).toContain('Python 3.12.4');
     expect(text).toContain('for Windows');
-    expect(text).toMatch(/Do not install packages, do not use the network, and do not write shell scripts\./);
+    expect(text).toMatch(/Do not install packages, and do not write shell scripts\./);
   });
 
   it('states the synthetic-data warning verbatim — the sentence a refactor most easily drops', () => {

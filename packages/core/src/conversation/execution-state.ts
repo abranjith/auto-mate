@@ -60,8 +60,8 @@ export const INTERRUPTION_MESSAGES: Readonly<Record<(typeof INTERRUPTED_ON_RESTA
 export const TRANSITIONS: Readonly<
   Record<ExecutionStatus, readonly ExecutionStatus[]>
 > = {
-  // FEAT-111: a saved task's run has no generation phase.
-  pending: ['generating', 'verifying', 'failed', 'aborted'],
+  // FEAT-111: a saved task's run has no generation phase. FEAT-123: approved saved code has no checks either.
+  pending: ['generating', 'verifying', 'executing', 'failed', 'aborted'],
   // FEAT-125: an app has no Python to check, approve, or run, so it goes straight to the person.
   generating: ['waiting', 'verifying', 'awaiting_review', 'completed', 'failed', 'aborted'],
   verifying: ['awaiting_approval', 'failed', 'aborted'],

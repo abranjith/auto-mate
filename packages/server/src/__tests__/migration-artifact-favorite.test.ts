@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, it } from 'vitest';
-import { MIGRATIONS_FOLDER, migrateDatabase } from '../db/migrate';
+import { MIGRATIONS_FOLDER } from '../db/migrate';
 import { databaseBefore } from './support/earlier-database';
 import { homeRows } from './support/home-rows';
 
@@ -16,10 +16,10 @@ it('adds the mark to every earlier output, off, without rebuilding the table or 
     const read = () => db.prepare('SELECT * FROM artifact ORDER BY id').all() as Record<string, unknown>[];
     const before = read();
     expect(before).toHaveLength(2);
-    migrateDatabase(database.connection);
+    database.apply();
     const after = read();
     expect(after).toEqual(before.map((row) => ({ ...row, favorite: 0 })));
-    migrateDatabase(database.connection);
+    database.apply();
     expect(read()).toEqual(after);
   } finally { database.dispose(); }
   expect(readFileSync(path.join(MIGRATIONS_FOLDER, MIGRATION, 'migration.sql'), 'utf8').trim()).toBe('ALTER TABLE `artifact` ADD `favorite` integer DEFAULT false NOT NULL;');

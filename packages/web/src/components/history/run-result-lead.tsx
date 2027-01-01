@@ -18,6 +18,7 @@ import { isGenerationRun } from '../generation/generation-section';
 import { ReviewPanel } from '../review/review-panel';
 import { SaveOffer } from '../saved/save-offer';
 import { CURRENT_STEP_ID } from '../shared/current-step';
+import { CodeProblems, useRefusedCode, type RefusedCode } from '../verification/code-problems';
 import { RunAgainButton } from './run-again-button';
 import { RunOutcomePanel } from './run-outcome-panel';
 
@@ -36,23 +37,25 @@ export interface RunResultLeadProps {
   /** Told when the person answers, so that focus follows to the next panel; `false` when the answer was not saved. */
   readonly onActed?: (acted: boolean) => void;
   readonly onRetried?: (retryExecutionId: number) => void;
+  /** Words already in the retry form, when the person asked for another way at the approval. */
+  readonly guidance?: string;
 }
 
 /** Explain a run that did not end well, or that made less than it said it would. */
-function useFailure({ execution, events, artifacts, record }: RunResultLeadProps, run: ScriptRun | undefined): RunFailure | null {
+function useFailure({ execution, events, artifacts, record }: RunResultLeadProps, run: ScriptRun | undefined, rulesBroken: boolean): RunFailure | null {
   const settled = [...events].reverse().find((event): event is Settled => event.type === 'generation_settled');
   const attempts = useQuery({ queryKey: ['generation-attempts', execution.id], queryFn: () => getAttempts(execution.id), enabled: !!settled });
   if (!['failed', 'aborted', 'rejected'].includes(execution.status) && !(run && needsOutcomePanel(run, artifacts))) return null;
   const missing = artifacts?.discrepancies.find((entry) => entry.kind === 'missing')?.count ?? 0;
   const scriptRun: RunOutcomeInput | null = run ? { status: run.status, exitCode: run.exitCode, limitBreached: run.limitBreached, manifestPresent: run.manifestPresent, declaredOutputCount: run.declaredOutputCount, missingDeclaredCount: missing } : null;
-  return describeRunFailure({ status: execution.status, errorCode: execution.error?.code ?? record?.execution.errorCode ?? null, errorMessage: execution.error?.message ?? record?.execution.errorMessage ?? null, correlationId: execution.error?.correlationId ?? null, scriptRun, artifacts: artifacts?.artifacts ?? [], checks: record?.checks ?? null, generation: settled ? { summary: settled.summary, attempts: attempts.data?.attempts ?? [] } : null, reviewFeedback: record?.personWords.reviewFeedback ?? null });
+  return describeRunFailure({ status: execution.status, errorCode: execution.error?.code ?? record?.execution.errorCode ?? null, errorMessage: execution.error?.message ?? record?.execution.errorMessage ?? null, correlationId: execution.error?.correlationId ?? null, scriptRun, artifacts: artifacts?.artifacts ?? [], checks: record?.checks ?? null, generation: settled ? { summary: settled.summary, attempts: attempts.data?.attempts ?? [] } : null, reviewFeedback: record?.personWords.reviewFeedback ?? null, rulesBroken });
 }
 
 /** The way to run the task again from its latest run, or links to the runs that already came from this one. */
-function useRunAgain({ execution, record }: RunResultLeadProps): ReactNode {
+function useRunAgain({ execution, record, guidance }: RunResultLeadProps, refused: RefusedCode | null): ReactNode {
   const latest = useQuery({ queryKey: ['run-timeline', execution.taskId, 'latest'], queryFn: () => getRunTimeline(execution.taskId), enabled: RESULT_STATUSES.has(execution.status) });
   if (!record) return null;
-  const again = <RunAgainButton taskId={execution.taskId} executionId={execution.id} uploadIds={record.inputs.map((input) => input.id)} savedCode={isSavedCodeRun(record.reuse?.kind)} connectionExplained={providerProblemForCode(execution.error?.code ?? record.execution.errorCode ?? null) !== undefined} />;
+  const again = <RunAgainButton taskId={execution.taskId} executionId={execution.id} uploadIds={record.inputs.map((input) => input.id)} savedCode={isSavedCodeRun(record.reuse?.kind)} connectionExplained={providerProblemForCode(execution.error?.code ?? record.execution.errorCode ?? null) !== undefined} {...(guidance === undefined ? {} : { initialGuidance: guidance })} {...(refused ? { anotherWay: refused.anotherWay } : {})} />;
   // Another attempt at an app sends the app's file, so it says so first (UX-063).
   if (latest.data?.items[0]?.id === execution.id) return record.app ? <div className={ds.stackTight}><SendingNotice />{again}</div> : again;
   return record.chain.next.length ? record.chain.next.map((next) => <Link key={next.id} className={ds.historyLink} to="/tasks/$taskId/runs/$executionId" params={{ taskId: String(execution.taskId), executionId: String(next.id) }}>Run {next.runNumber} came from this run</Link>) : null;
@@ -82,8 +85,10 @@ export function RunResultLead(props: RunResultLeadProps) {
   const { execution, events, artifacts } = props;
   const ran = events.some((event) => event.type === 'run_finished');
   const run = useQuery({ queryKey: ['script-run', execution.id], queryFn: () => getRun(execution.id), enabled: ran });
-  const failure = useFailure(props, run.data);
-  const again = useRunAgain(props);
+  const refused = useRefusedCode(execution, events);
+  const savedCode = isSavedCodeRun(props.record?.reuse?.kind);
+  const failure = useFailure(props, run.data, refused !== null && !savedCode);
+  const again = useRunAgain(props, refused);
   if (!RESULT_STATUSES.has(execution.status)) return null;
   const reviewing = execution.status === 'awaiting_review';
   const completed = execution.status === 'completed';
@@ -101,7 +106,7 @@ export function RunResultLead(props: RunResultLeadProps) {
       {judged ? <EmptyTableNotices evidence={evidence} /> : null}
       {artifacts && judged ? <ResultEvidencePanel list={artifacts} evidence={evidence} account={account} /> : artifacts?.artifacts.length ? <ArtifactList list={artifacts} /> : null}
       {reply?.type === 'assistant_text' ? <section><h3 className={ds.subheading}>Answer</h3><AssistantMessage text={reply.text} /></section> : null}
-      {failure ? <RunOutcomePanel failure={failure} retry={again} reviewing={reviewing} executionId={execution.id} artifacts={artifacts} errorOutput={run.data?.status === 'failed' && run.data.exitCode !== 0 && !run.data.limitBreached ? run.data.stderr : null} /> : null}
+      {failure ? <RunOutcomePanel failure={failure} retry={again} reviewing={reviewing} executionId={execution.id} artifacts={artifacts} errorOutput={run.data?.status === 'failed' && run.data.exitCode !== 0 && !run.data.limitBreached ? run.data.stderr : null}>{refused ? <CodeProblems refused={refused} /> : null}</RunOutcomePanel> : null}
       {reviewing ? <ReviewQuestion {...props} /> : null}
     </section>
   </>;

@@ -18,7 +18,9 @@ export interface Journey { readonly base: string; readonly log: () => string; st
 export interface ScriptedResult { readonly filename: string; readonly title: string; readonly content: string; readonly reads: string; readonly notes?: readonly string[] }
 /** Apps that are already kept, and the files that each later AI session hands over (FEAT-125). */
 export interface AppScenario { readonly kept?: readonly { readonly name: string; readonly html: string; readonly data?: unknown }[]; readonly sessions?: readonly (readonly string[])[] }
-interface JourneyOptions { readonly personal?: readonly string[]; readonly result?: ScriptedResult; readonly setting?: boolean; readonly apps?: AppScenario }
+/** Whether the script uses a site and a folder, or first hides an address and never fixes it (FEAT-123). */
+export type AccessCase = 'site-and-folder' | 'hidden-then-fixed';
+interface JourneyOptions { readonly personal?: readonly string[]; readonly result?: ScriptedResult; readonly setting?: boolean; readonly access?: AccessCase; readonly apps?: AppScenario }
 
 /** Start the app and wait until it says where it listens. */
 export async function startJourney(options: JourneyOptions = {}): Promise<Journey> {
@@ -38,13 +40,14 @@ export async function startJourney(options: JourneyOptions = {}): Promise<Journe
   return { base: await address, log: () => output, stop: async () => { child.stdin.end(); await exited; } };
 }
 
-/** A test with a fresh installation. Set `personal` to plant a Pi sign-in, `result` to start connected and choose what the script makes, or `setting` to start connected with a script that has a setting. */
-export const test = base.extend<{ personal: readonly string[]; result: ScriptedResult | undefined; setting: boolean; journey: Journey }>({
+/** A test with a fresh installation. Set `personal` to plant a Pi sign-in, `result` to start connected and choose what the script makes, `setting` to start connected with a script that has a setting, or `access` for one that uses more than its file. */
+export const test = base.extend<{ personal: readonly string[]; result: ScriptedResult | undefined; setting: boolean; access: AccessCase | undefined; journey: Journey }>({
   personal: [[], { option: true }],
   result: [undefined, { option: true }],
   setting: [false, { option: true }],
-  journey: async ({ personal, result, setting }, provide) => {
-    const journey = await startJourney({ personal, result, setting });
+  access: [undefined, { option: true }],
+  journey: async ({ personal, result, setting, access }, provide) => {
+    const journey = await startJourney({ personal, result, setting, access });
     await provide(journey);
     await journey.stop();
   },

@@ -79,7 +79,8 @@ export const RunRecordSchema = Type.Object({
   questions: Nullable(Type.Object({ total: Count, answered: Count, byPerson: Count, seeded: Count, defaulted: Count, declined: Count, followUps: Count })),
   code: Nullable(Type.Object({ id: Id, attempt: Count, digest: Type.String(), shortDigest: Type.String(), testsPassed: Nullable(Type.Boolean()), attemptCount: Count })),
   checks: Nullable(Type.Object({ status: Type.String(), blockingCount: Count, advisoryCount: Count, summary: Type.String(), runtime: Nullable(Type.String()) })),
-  approval: Nullable(Type.Object({ decidedAt: Type.String(), acknowledgedWarnings: Type.Boolean() })),
+  /** `approvedEarlierAt` is set when saved code ran on an approval from then, so it has no checks (FEAT-123). */
+  approval: Nullable(Type.Object({ decidedAt: Type.String(), acknowledgedWarnings: Type.Boolean(), approvedEarlierAt: Nullable(Type.String()) })),
   scriptRun: Nullable(Type.Object({ status: Type.String(), exitCode: Nullable(Type.Integer()), durationMs: Nullable(Count), limitBreach: Nullable(Type.String()), outputTruncated: Type.Boolean(), declaredOutputCount: Count, producedOutputCount: Count, artifactCount: Count, unregisteredOutputCount: Count })),
   outputs: Nullable(Type.Object({ count: Count })),
   /** What Auto-Mate counted in the outputs. Null for a run that did not succeed, or from before FEAT-117. */

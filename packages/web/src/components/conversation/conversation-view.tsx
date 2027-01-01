@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { describeRunState, formatBytes, isTerminal, providerProblemForCode, type ConversationEvent } from '@automate/core';
+import { describeEarlierApproval, describeRunState, formatBytes, isTerminal, providerProblemForCode, type ConversationEvent } from '@automate/core';
 import { ds } from '../../design-system/tokens';
 import { ToolCallCard } from './tool-call-card';
 import { TurnSummary } from './turn-summary';
@@ -202,7 +202,7 @@ export function ConversationView({
             case 'verification_finished':
               return <p key={event.seq} className={event.status === 'passed' ? ds.verdictPassed : ds.verdictBlocked}>{event.summary} Checked against {event.runtimeDescription}.</p>;
             case 'approval_decided':
-              return <p key={event.seq} className={ds.eventLine}>{event.decision === 'approved' ? `You chose to run it${event.acknowledgedWarnings ? ', having read the warnings' : ''}.` : 'You cancelled the run.'}</p>;
+              return <p key={event.seq} className={ds.eventLine}>{event.approvedEarlierAt ? describeEarlierApproval(event.approvedEarlierAt) : event.decision === 'approved' ? `You chose to run it${event.acknowledgedWarnings ? ', having read the warnings' : ''}.` : 'You cancelled the run.'}</p>;
             case 'run_finished':
               return <p key={event.seq} className={event.status === 'succeeded' ? ds.verdictPassed : ds.verdictBlocked}>{describeRunStatus({ status: event.status, exitCode: event.exitCode })}{event.declaredOutputCount === null ? '' : ` It declared ${event.declaredOutputCount} output${event.declaredOutputCount === 1 ? '' : 's'} and wrote ${event.producedOutputCount ?? 0}.`}</p>;
             case 'review_decided':

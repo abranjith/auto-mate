@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased — FEAT-123 Checked code and approved access
+
+- **See what the code will use before you run it.** The approval lists each website, other folder, and other program under **What it will use**, with the AI's reason. Auto-Mate reads this from the code with fixed rules, on your computer. See [What the code will use](docs/features/verification-execution-gate.md#what-the-code-will-use).
+- **Fewer refusals.** Code that uses a website, another folder, or another program is no longer refused when it names them plainly. The rules refuse what is hidden, such as an address built from a file's contents, and places that are never allowed, such as Auto-Mate's own data, this computer's own web addresses, and password stores. Two rules are new: `hidden_route` and `protected_place`.
+- **Ask for another way** cancels the run and starts your next request with a sentence such as "Do this without using api.example.com."
+- **When the AI can't write code that passes the checks**, the page lists each place and what to change, and offers **Try another AI model**. None of the code runs.
+- **Saved tasks start at once.** Code you already approved is not checked or asked about again. It is checked once more when Python, a library, or the rules change. Tasks saved before this version are checked and approved once first. See [Save and rerun](docs/features/save-and-rerun.md).
+- **Tests can't use the network, other programs, or other folders.** This limit is for tests only, and does not apply to a run you approve.
+- The AI is told about a problem as soon as it writes a file, which uses no attempt. Unchanged code is read once.
+- New included libraries: requests 2.34.2, beautifulsoup4 4.15.0, and lxml 6.2.1. Pillow, which matplotlib uses, moves to 13.0.0. The first start after the update downloads them.
+- Updating `uv` or a checker no longer causes saved code to be checked again.
+- A run you cancel at the approval now says "You cancelled this run." instead of "I couldn't write working code for this."
+- Two migrations add one table and five columns, and rebuild `execution_approval`.
+- None of this isolates generated code. A program that gets past the check has your own access.
+
 ## Unreleased — FEAT-125 Mini apps
 
 - **Ask for a small tool** in a task without a file, such as a calculator, checklist, tracker, quiz, or game. Try it, keep it, and open it again from **Apps**. See [Mini apps](docs/features/mini-apps.md).

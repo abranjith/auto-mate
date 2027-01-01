@@ -180,7 +180,9 @@ describe('HistoryRepository', () => {
 
   it('selects none of the columns history must never read', () => {
     const source = readFileSync(path.join(import.meta.dirname, '..', '..', '..', 'db', 'repositories', 'history-repository.ts'), 'utf8')
-      .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+      .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+      // The one exception: the date of an earlier approval, which the application writes (FEAT-123).
+      .replace("json_extract(payload, '$.approvedEarlierAt')", '');
     // The FEAT-110 spec §2 "never selected by history" column: a read model widens one field at a time.
     for (const column of ['agent_log_path', 'agent_session_id', 'payload', 'payload_snapshot', 'prompt_text', 'answer', 'rationale', 'content', 'stdout', 'stderr', 'message']) {
       expect(source, column).not.toMatch(new RegExp(`\\b${column}\\b`));

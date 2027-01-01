@@ -1,6 +1,7 @@
 // The map helper and its outline (FEAT-122), copied beside the script
-// environment so generated code can import them. Application code, and a
-// convenience: it neither limits nor contains what a script does.
+// environment so generated code can import them, and the pytest plugin that
+// switches access off while tests run (FEAT-123). Application code. None of it
+// limits or contains an approved script.
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -8,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { resolveWithin } from '../config/app-paths';
 
 export const SUPPORT_SOURCE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../runtime/support');
-export const SUPPORT_FILES = ['automate_map.py', 'basemap.json.gz'] as const;
+export const SUPPORT_FILES = ['automate_map.py', 'basemap.json.gz', 'automate_test_limits.py'] as const;
 const sha256 = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');
 const committed = new Map<string, string>();
 

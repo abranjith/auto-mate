@@ -25,6 +25,10 @@ import { ReviewService } from '../../verification/review-service';
 import { FakeCheckerEnvironment, FakeRuntimeProbe, type FakeCheckerResponse } from '../../verification/testing/fake-runtime-probe';
 import type { CheckerTool } from '../../verification/verify-env';
 import { createGenerationHarness, type HarnessOptions } from './generation-harness';
+import { ACCESS_RULES_VERSION } from '@automate/core';
+import { TemplateApprovalRepository } from '../../db/repositories/template-approval-repository';
+import { ApprovedStart, SavedApprovals } from '../../reuse/index';
+import { savedRunApproval } from '../../verification/verification-stack';
 import { finalizedSteps } from './verification-fixtures';
 
 export interface VerificationHarnessOptions extends HarnessOptions {
@@ -67,14 +71,18 @@ export async function createVerificationHarness(options: VerificationHarnessOpti
   const state = new ExecutionStateWriter(repos.executions, publish);
   const probe = new FakeRuntimeProbe();
   const checkers = new FakeCheckerEnvironment(options.checkers);
-  const pass = { integrity: { project: (id: number) => h.workspace.project(id), fixtures: h.fixtureService }, safeguard: { safeguard: h.safeguard, logger }, checkers, runner: h.safeguarded, limits: { lintTimeoutMs: 60_000, securityTimeoutMs: 120_000, testRunTimeoutMs: 120_000 } };
+  const pass = { integrity: { project: (id: number) => h.workspace.project(id), fixtures: h.fixtureService }, safeguard: { safeguard: h.remembering, logger }, checkers, runner: h.safeguarded, limits: { lintTimeoutMs: 60_000, securityTimeoutMs: 120_000, testRunTimeoutMs: 120_000 } };
   const verification = new VerificationService({ executions: repos.executions, versions: repos.versions, verifications: repos.verifications, fixtures: repos.fixtures, uploads: repos.uploads, inputs, reuse: repos.reuse, profiles: repos.profiles, probe, pass, paths: h.store.paths, state, publish, track: (id, job) => h.registry.track(id, job), logger, ...(options.verificationTimeoutMs ? { timeoutMs: options.verificationTimeoutMs } : {}) });
   ref.verification = verification;
   const intents = new RunIntentService({ executions: repos.executions, versions: repos.versions, verifications: repos.verifications, uploads: repos.uploads, inputResolver: inputs, reuse: repos.reuse, profiles: repos.profiles, clarifications: repos.clarifications, templates: repos.templates });
   const approved: number[] = [];
   const scriptRun = new ScriptRunService({ executions: repos.executions, versions: repos.versions, uploads: repos.uploads, inputs, scriptRuns: repos.scriptRuns, runner: h.safeguarded, probe, project: (id) => h.workspace.project(id), paths: h.store.paths, state, publish, track: (id, job) => h.registry.track(id, job), logger, ...(options.provisioner ? { provisioner: options.provisioner } : {}), ...(options.scriptRunTimeoutMs ? { timeoutMs: options.scriptRunTimeoutMs } : {}), ...(options.maxRunOutputBytes ? { maxOutputBytes: options.maxRunOutputBytes } : {}), ...(registrar ? { registrar, artifacts: repos.artifacts } : {}), ...(evidence ? { evidence } : {}) });
   const hooks = { onApproved: (id: number) => { approved.push(id); if (options.onApproved) options.onApproved(id); else scriptRun.start(id); } };
-  const approval = new ApprovalService({ executions: repos.executions, approvals: repos.approvals, intents, probe, state, publish, assertCapacity: () => h.registry.assertCapacity(), onApproved: (id) => hooks.onApproved(id), reverify: (id) => { verification.start(id); }, logger });
+  /** The rules version the saved approvals are held to; a test raises it to stand for an app update. */
+  const rules = { version: ACCESS_RULES_VERSION };
+  const savedApprovals = new SavedApprovals({ approvals: new TemplateApprovalRepository(c), templates: repos.templates, rulesVersion: () => rules.version });
+  const approvedStart = new ApprovedStart({ executions: repos.executions, reuse: repos.reuse, versions: repos.versions, approvals: repos.approvals, saved: savedApprovals, probe, scriptRuns: scriptRun, publish, logger });
+  const approval = new ApprovalService({ executions: repos.executions, approvals: repos.approvals, intents, probe, state, publish, assertCapacity: () => h.registry.assertCapacity(), onApproved: (id) => hooks.onApproved(id), reverify: (id) => { verification.start(id); }, rememberSaved: savedRunApproval(repos.reuse, repos.templates, savedApprovals), logger });
   const review = new ReviewService({ executions: repos.executions, reuse: repos.reuse, state, publish, retry: (id, feedback) => h.service.retry(id, feedback, 'feedback'), logger, acceptApp: (id, name) => h.miniApps.service.accept(id, name), ...(options.onAccepted ? { onAccepted: options.onAccepted } : {}) });
   /** Run generation and wait until the hand-off's verification has settled too. */
   async function runToGate(execution: ExecutionRow = h.execution): Promise<ExecutionRow> {
@@ -94,7 +102,7 @@ export async function createVerificationHarness(options: VerificationHarnessOpti
   function approve(executionId = h.execution.id, acknowledgedWarnings = true) {
     return approval.decide(executionId, { intentDigest: intents.buildRunIntent(executionId).intentDigest, decision: 'approved', acknowledgedWarnings });
   }
-  return { ...h, repos, inputs, state, probe, checkers, verification, intents, approval, scriptRun, review, approved, hooks, pass, logger, publish, runToGate, settledPhases, quiesce, approve,
+  return { ...h, repos, inputs, state, probe, checkers, verification, intents, approval, rules, savedApprovals, approvedStart, scriptRun, review, approved, hooks, pass, logger, publish, runToGate, settledPhases, quiesce, approve,
     /** Stop everything live before the data root is removed. */
     async dispose(): Promise<void> { await quiesce(); await h.dispose(); } };
 }

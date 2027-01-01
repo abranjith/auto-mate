@@ -1,4 +1,4 @@
-import { AutoMateError, CompatibilityStaleError, InputsIncompatibleError, ReplayNotAvailableError, RevisionIntegrityError, isTerminal, effectiveSettings, parseDeclaredSettings, resolveSettingValues, parseStatedAssumptions, shortDigest, describeCompatibilityFinding, type AsOf, type CompatibilityReport, type DeclaredInput, type DeclaredOutput } from '@automate/core';
+import { ACCESS_RULES_VERSION, AutoMateError, parseAccess, CompatibilityStaleError, InputsIncompatibleError, ReplayNotAvailableError, RevisionIntegrityError, isTerminal, effectiveSettings, parseDeclaredSettings, resolveSettingValues, parseStatedAssumptions, shortDigest, describeCompatibilityFinding, type AsOf, type CompatibilityReport, type DeclaredInput, type DeclaredOutput } from '@automate/core';
 import type { Logger } from 'pino';
 import type { TaskSessionRegistry, PhaseJob } from '../conversation/task-session-registry';
 import type { TaskRepository } from '../db/repositories/task-repository';
@@ -12,9 +12,11 @@ import type { CodeWorkspace } from '../generation/code-workspace';
 import type { VerificationService } from '../verification/verification-service';
 import type { CompatibilityService } from './compatibility-service';
 import type { ExecutionInputs } from '../execution/execution-inputs';
+import type { ApprovedStart } from './approved-start';
+import type { SavedApprovals } from './saved-approvals';
 import type { DatabaseConnection } from '../db/client';
 
-export interface ReuseRunDependencies { readonly connection: DatabaseConnection; readonly tasks: TaskRepository; readonly executions: ExecutionRepository; readonly templates: TemplateRepository; readonly reuse: ExecutionReuseRepository; readonly versions: CodeVersionRepository; readonly uploads: UploadService; readonly inputs: ExecutionInputs; readonly fixtures: FixtureService; readonly workspace: CodeWorkspace; readonly verification: VerificationService; readonly compatibility: CompatibilityService; readonly registry: Pick<TaskSessionRegistry, 'assertCapacity' | 'track' | 'publish'>; readonly logger: Pick<Logger, 'info' | 'warn'> }
+export interface ReuseRunDependencies { readonly connection: DatabaseConnection; readonly tasks: TaskRepository; readonly executions: ExecutionRepository; readonly templates: TemplateRepository; readonly reuse: ExecutionReuseRepository; readonly versions: CodeVersionRepository; readonly uploads: UploadService; readonly inputs: ExecutionInputs; readonly fixtures: FixtureService; readonly workspace: CodeWorkspace; readonly verification: VerificationService; readonly saved: Pick<SavedApprovals, 'accessOf'>; readonly approvedStart: Pick<ApprovedStart, 'run'>; readonly compatibility: CompatibilityService; readonly registry: Pick<TaskSessionRegistry, 'assertCapacity' | 'track' | 'publish'>; readonly logger: Pick<Logger, 'info' | 'warn'> }
 export interface StartSavedRun { readonly uploadIds: readonly number[]; readonly compatibilityDigest: string; readonly asOf?: AsOf; readonly asOfDate?: string; readonly timeZone?: string; /** Setting name to value. One left out uses its usual value. */ readonly settings?: Readonly<Record<string, unknown>> }
 interface RunSnapshot { readonly templateName: string; readonly revisionNumber: number; readonly contentDigest: string; readonly asOfNotRecorded?: boolean }
 
@@ -22,7 +24,7 @@ function revisionFiles(templates: TemplateRepository, revision: TemplateRevision
   return templates.listFiles(revision.id).map(({ path, role, content }) => ({ path, role: role as 'script' | 'test' | 'support', content }));
 }
 
-/** Creates saved-code executions and then checks them locally, with no provider call. */
+/** Creates saved-code executions with no provider call. Code approved on this runtime runs at once; anything else is checked first. */
 export class ReuseRunService {
   constructor(private readonly deps: ReuseRunDependencies) {}
 
@@ -34,13 +36,14 @@ export class ReuseRunService {
     const settingValues = resolveSettingValues(declaredSettings, request.settings);
     this.deps.registry.assertCapacity();
     const template = this.deps.templates.getById(templateId)!;
+    const access = this.deps.saved.accessOf(checked.revision);
     const files = revisionFiles(this.deps.templates, checked.revision);
     let claimed: ReturnType<UploadService['attachWithinTransaction']> = [];
     const created = this.deps.tasks.createNamedWithExecution(template.name, template.description, checked.asOf, (tx, taskId, executionId) => {
       claimed = this.deps.uploads.attachWithinTransaction(taskId, request.uploadIds);
       for (const [position, uploadId] of request.uploadIds.entries()) this.deps.reuse.bind(tx, { executionId, uploadId, position, inputName: checked.contract.inputs[position]!.inputName });
       this.deps.reuse.record(tx, { executionId, kind: 'run', templateId, templateRevisionId: checked.revision.id, templateName: template.name, revisionNumber: checked.revision.revisionNumber, revisionDigest: checked.revision.contentDigest, compatibilityReport: checked.report, compatibilityDigest: checked.digest, mapping: null });
-      this.deps.versions.materialize(tx, { executionId, files, entrypoint: checked.revision.entrypoint, summary: checked.revision.summary, declaredInputs: JSON.parse(checked.revision.declaredInputs) as DeclaredInput[], declaredOutputs: JSON.parse(checked.revision.declaredOutputs) as DeclaredOutput[], assumptions: parseStatedAssumptions(checked.revision.assumptions), declaredSettings, expectedDigest: checked.revision.contentDigest });
+      this.deps.versions.materialize(tx, { executionId, files, entrypoint: checked.revision.entrypoint, summary: checked.revision.summary, declaredInputs: JSON.parse(checked.revision.declaredInputs) as DeclaredInput[], declaredOutputs: JSON.parse(checked.revision.declaredOutputs) as DeclaredOutput[], assumptions: parseStatedAssumptions(checked.revision.assumptions), declaredSettings, access: access && { entries: access, rulesVersion: ACCESS_RULES_VERSION }, accessReasons: checked.revision.accessReasons, expectedDigest: checked.revision.contentDigest });
     }, declaredSettings.length ? { settingValues } : {});
     this.begin(created.execution.id, claimed, { templateName: template.name, revisionNumber: checked.revision.revisionNumber, contentDigest: checked.revision.contentDigest }, checked.report, checked.asOf);
     this.deps.logger.info({ templateId, revisionNumber: checked.revision.revisionNumber, executionId: created.execution.id, settingCount: declaredSettings.length }, 'saved-code run started');
@@ -57,11 +60,12 @@ export class ReuseRunService {
     const original = this.deps.versions.getByIdWithFiles(version.id)!;
     const report = origin.compatibilityReport ? JSON.parse(origin.compatibilityReport) as CompatibilityReport : null;
     if (!report) throw new ReplayNotAvailableError();
+    const access = original.accessRulesVersion === ACCESS_RULES_VERSION ? parseAccess(original.access) : null;
     const created = this.deps.connection.db.transaction((tx) => {
       const run = this.deps.executions.createReplay(tx, executionId);
       for (const binding of bindings) this.deps.reuse.bind(tx, { executionId: run.id, uploadId: binding.uploadId, position: binding.position, inputName: binding.inputName });
       this.deps.reuse.record(tx, { executionId: run.id, kind: 'replay', templateId: origin.templateId, templateRevisionId: origin.templateRevisionId, templateName: origin.templateName, revisionNumber: origin.revisionNumber, revisionDigest: origin.revisionDigest, compatibilityReport: report, compatibilityDigest: origin.compatibilityDigest, mapping: null });
-      this.deps.versions.materialize(tx, { executionId: run.id, files: original.files.map(({ path, role, content }) => ({ path, role: role as 'script' | 'test' | 'support', content })), entrypoint: original.entrypoint, summary: original.summary ?? '', declaredInputs: JSON.parse(original.declaredInputs ?? '[]') as DeclaredInput[], declaredOutputs: JSON.parse(original.declaredOutputs ?? '[]') as DeclaredOutput[], assumptions: parseStatedAssumptions(original.assumptions), declaredSettings: effectiveSettings(original.declaredSettings, source.settingValues).declared, expectedDigest: original.contentDigest! });
+      this.deps.versions.materialize(tx, { executionId: run.id, files: original.files.map(({ path, role, content }) => ({ path, role: role as 'script' | 'test' | 'support', content })), entrypoint: original.entrypoint, summary: original.summary ?? '', declaredInputs: JSON.parse(original.declaredInputs ?? '[]') as DeclaredInput[], declaredOutputs: JSON.parse(original.declaredOutputs ?? '[]') as DeclaredOutput[], assumptions: parseStatedAssumptions(original.assumptions), declaredSettings: effectiveSettings(original.declaredSettings, source.settingValues).declared, access: access && { entries: access, rulesVersion: ACCESS_RULES_VERSION }, accessReasons: original.accessReasons, expectedDigest: original.contentDigest! });
       return run;
     });
     const asOf: AsOf = created.asOfAt && created.asOfDate && created.asOfTimezone && created.asOfSource ? { at: Math.floor(created.asOfAt.getTime() / 1000), date: created.asOfDate, timeZone: created.asOfTimezone, source: created.asOfSource as AsOf['source'] } : report.asOf;
@@ -76,7 +80,7 @@ export class ReuseRunService {
       const current = this.deps.executions.getById(executionId);
       const code = cause instanceof AutoMateError ? cause.code : 'REUSE_START_FAILED';
       const message = cause instanceof AutoMateError ? cause.message : 'The saved task could not be checked. Run it again to retry.';
-      if (current?.status === 'pending' || current?.status === 'verifying') this.deps.executions.markSettled(executionId, controller.signal.aborted ? { status: 'aborted' } : { status: 'failed', errorCode: code, errorMessage: message });
+      if (current?.status === 'pending' || current?.status === 'verifying' || current?.status === 'executing') this.deps.executions.markSettled(executionId, controller.signal.aborted ? { status: 'aborted' } : { status: 'failed', errorCode: code, errorMessage: message });
       if (cause instanceof RevisionIntegrityError) this.deps.logger.warn({ executionId, code, digest: shortDigest(snapshot.contentDigest) }, 'saved-code revision failed its integrity check');
       else this.deps.logger.warn({ executionId, code }, 'saved-code run could not start');
     });
@@ -90,6 +94,7 @@ export class ReuseRunService {
     const version = this.deps.versions.findFinal(executionId)!;
     this.deps.workspace.project(version.id);
     this.deps.registry.publish(executionId, { type: 'reuse_started', templateName: snapshot.templateName, revisionNumber: snapshot.revisionNumber, digestShort: shortDigest(snapshot.contentDigest), asOfDate: asOf.date, timeZone: asOf.timeZone, compatibilityStatus: report.status, advisoryHeadlines: report.findings.filter((finding) => finding.severity === 'advisory').map((finding) => describeCompatibilityFinding(finding).headline), runtimeChanged: report.findings.some((finding) => finding.code === 'runtime_changed'), ...(snapshot.asOfNotRecorded ? { asOfNotRecorded: true } : {}), at: new Date().toISOString() });
+    if (await this.deps.approvedStart.run(executionId, signal)) return;
     const inputs = this.deps.inputs.resolve(executionId);
     await this.deps.fixtures.materializeFixtures(executionId, inputs, signal);
     await this.deps.verification.verify(executionId, { signal });

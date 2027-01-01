@@ -2,7 +2,6 @@ import type { InferredType } from '../contracts/upload-api';
 import type { CompatibilityFinding, CompatibilityFindingCode, CompatibilityReport } from './compatibility';
 
 export const SAVED_TASK_KEEPS = 'A saved task keeps column and sheet names, your filenames as labels, your answers, what the AI said it assumed, the settings you can change with their usual values, and code that may mention a value the AI saw. It keeps no data rows and survives deleting the task it came from.';
-export const REUSE_NOTHING_SENT = 'Nothing is sent to the AI. The saved code is checked again, then waits for your go-ahead.';
 /** Shown at approval when a setting differs from its usual value: the checks ran with the usual ones. */
 export const SETTINGS_CHANGED_NOTE = 'The code was checked with the usual settings. Look at the result to make sure your change did what you expected.';
 export const REUSE_INTENT_CAVEAT = 'This is the saved code, unchanged. It was checked again on synthetic rows shaped like your new file.';

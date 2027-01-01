@@ -4,7 +4,7 @@ import { AI_NOT_ASKED_NOTE, SAVED_CHOICES_GONE_NOTE, assembleRunAssumptions, typ
 import type { ClarificationQuestionRow, ClarificationWithQuestions } from '../../db/repositories/clarification-repository';
 import type { VerificationHarness, VerificationHarnessOptions } from '../support/verification-harness';
 import { createVerificationHarness } from '../support/verification-harness';
-import { PRODUCING, acceptedHarness, reuseServices, stageSimilar } from '../support/reuse-harness';
+import { PRODUCING, acceptedHarness, forgetApprovals, reuseServices, stageSimilar } from '../support/reuse-harness';
 
 /** One table; every name in `dates` is a column whose dates read either way round. */
 function table(dates: readonly string[] = [], delimiter: string | null = null): TableProfile {
@@ -128,6 +128,7 @@ describe('the gate', () => {
     harnesses.push(h);
     const s = reuseServices(h);
     const saved = s.save.save(h.execution.id, { name: 'Totals' });
+    forgetApprovals(h);
     const upload = await stageSimilar(h);
     const checked = s.compatibility.checkStaged(saved.template.id, { uploadIds: [upload.id], timeZone: 'UTC' });
     const { execution } = s.runs.start(saved.template.id, { uploadIds: [upload.id], compatibilityDigest: checked.digest, asOf: checked.asOf, timeZone: 'UTC' });

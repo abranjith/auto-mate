@@ -1,8 +1,9 @@
 import { Value } from '@sinclair/typebox/value';
-import { FinalizeScriptArgsSchema } from '@automate/core';
+import { FinalizeScriptArgsSchema, type AccessEntry } from '@automate/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createGenerationHarness, finalizeStep, writeSteps, MAIN_PY, type GenerationHarness, type HarnessOptions } from '../../support/generation-harness';
 import { MONTHS, TOTAL_ROW, scriptReading } from '../../support/settings-fixture';
+import { FakeSafeguard } from '../../../safeguard/testing/fake-safeguard';
 import type { FakeAgentStep } from '../../../agent/testing/fake-agent-provider';
 
 const harnesses: GenerationHarness[] = [];
@@ -149,5 +150,41 @@ describe('finalize_script', () => {
     const settled = harness.transcript().find(({ type }) => type === 'generation_settled');
     expect(settled).toMatchObject({ outcome: 'finalized', codeVersionId: final.id, digest: final.contentDigest });
     expect(JSON.stringify(settled)).not.toContain('pandas');
+  });
+});
+
+describe('finalize_script and what the code uses', () => {
+  const SITE: AccessEntry = { kind: 'website', target: 'api.example.com', actions: ['gets'], places: [{ path: 'main.py', line: 3 }] };
+  const GIT: AccessEntry = { kind: 'program', target: 'git', actions: ['starts'], places: [] };
+  const why = (entry: AccessEntry, reason = 'Gets the rates.') => ({ kind: entry.kind, target: entry.target, reason });
+  const using = (access: readonly AccessEntry[], ...tries: (readonly object[] | undefined)[]) => run({ safeguard: new FakeSafeguard(() => ({ access })), steps: (upload) => [...writeSteps(upload!.storedFilename), RUN, ...tries.map((given) => finalizeStep(upload!.storedFilename, given ? { access: given } : {}))] });
+
+  it('returns each missing reason to the AI, and stores them once all are given', async () => {
+    const { harness, results } = await using([SITE, GIT], undefined, [why(SITE)], [why(SITE), why(GIT, 'Reads the history.')]);
+    expect(results.map(({ isError }) => isError)).toEqual([true, true, false]);
+    expect(text(results[0]!.output)).toContain('The script uses website "api.example.com", program "git".');
+    expect(text(results[1]!.output)).toContain('The script uses program "git".');
+    const final = harness.repos.versions.findFinal(harness.execution.id)!;
+    expect(JSON.parse(final.accessReasons!)).toEqual([why(SITE), why(GIT, 'Reads the history.')]);
+    expect(JSON.parse(final.access!)).toEqual([SITE, GIT]);
+  });
+
+  it('refuses a reason for something the code does not use', async () => {
+    const { harness, results } = await using([], [why(SITE)]);
+    expect(text(results[0]!.output)).toContain('access explains website "api.example.com", but the script does not use it. Leave it out.');
+    expect(finalCount(harness)).toBe(0);
+  });
+
+  it('asks for nothing when the code uses only its own files', async () => {
+    const { results } = await using([], undefined);
+    expect(results[0]!.isError).toBe(false);
+  });
+
+  it('leaves code that must be rewritten to the checks, and never logs a site or a reason', async () => {
+    const logLines: string[] = [];
+    const { results } = await run({ logLines, safeguard: new FakeSafeguard(() => ({ access: [SITE], findings: [{ path: 'main.py', line: 1, column: 1, rule: 'hidden_route', name: 'getattr' }] })), steps: (upload) => [...writeSteps(upload!.storedFilename), RUN, finalizeStep(upload!.storedFilename)] });
+    expect(results[0]!.isError).toBe(false);
+    await run({ logLines, safeguard: new FakeSafeguard(() => ({ access: [SITE] })), steps: (upload) => [...writeSteps(upload!.storedFilename), RUN, finalizeStep(upload!.storedFilename, { access: [why(SITE)] })] });
+    expect(logLines.join('\n')).not.toMatch(/api\.example\.com|Gets the rates/);
   });
 });
