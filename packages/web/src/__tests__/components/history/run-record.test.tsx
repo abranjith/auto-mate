@@ -1,9 +1,9 @@
 ﻿import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { INTERRUPTION_MESSAGES, type RunRecord } from '@automate/core';
+import { INTERRUPTION_MESSAGES, SETTINGS_CHANGED_NOTE, type RunRecord } from '@automate/core';
 import { RunRecordPanel } from '../../../components/history/run-record-panel';
 import { DisclosureReceipt } from '../../../components/disclosure/disclosure-receipt';
 import { ClarificationCard } from '../../../components/conversation/clarification-card';
@@ -95,6 +95,16 @@ describe('run record', () => {
     expect(view.container.textContent).not.toContain('Summarize my sales.');
     const text = view.container.textContent ?? '';
     for (const line of ['Your review: Totals were off by one region.', '1 input file · The run read exactly these files', '2 sends to fake (m)', '3 questions · 1 answered by you · 2 carried over from an earlier run · 1 follow-up', 'Attempt 2 · dddddddddddd · its own tests passed', 'Passed with 1 warning · Python 3.12.4 on win32 · 8 packages', 'you acknowledged the warnings', 'succeeded · 1 second', '1 output', 'Came from run 1', 'Led to run 3']) expect(text).toContain(line);
+  });
+
+  it('shows the settings the run used, and no heading for a run without any', () => {
+    mock.record = full();
+    expect(mount().container.textContent).not.toContain('Settings for this run');
+    cleanup();
+    mock.record = { ...full(), settings: [{ label: '<i>Older than</i>', value: '12 months', usual: '6 months', changed: true }, { label: 'Region', value: 'North', usual: 'North', changed: false }] };
+    const items = within(mount().getByText('Settings for this run').parentElement!).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual(['<i>Older than</i>: 12 monthsChanged. Usually 6 months.', 'Region: North']);
+    expect(screen.queryByText(SETTINGS_CHANGED_NOTE)).toBeNull();
   });
 
   it('mounts each owning view lazily on first open, with exactly one request, and none on reopening', async () => {

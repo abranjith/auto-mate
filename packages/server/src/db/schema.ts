@@ -70,6 +70,8 @@ export const execution = sqliteTable(
     retryOfExecutionId: integer('retry_of_execution_id').references((): AnySQLiteColumn => execution.id, { onDelete: 'set null' }),
     /** The person's free-text hint that seeded this run. User input: it reaches the provider only as the user_prompt source. */
     guidance: text('guidance'),
+    /** JSON object of setting name to value, for a run of saved code (FEAT-121). Written once; may hold the person's data. */
+    settingValues: text('setting_values'),
     /** The person's words on what was wrong with a reviewed result (FEAT-107). User input: it reaches the provider only as the user_prompt source of the feedback retry. */
     reviewFeedback: text('review_feedback'),
     /** When a person accepted or rejected the result (FEAT-107). */
@@ -113,6 +115,8 @@ export const taskTemplate = sqliteTable('task_template', {
   updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
   /** The person's own by-hand time (FEAT-119); NULL when skipped. No CHECK: adding one rebuilds this parent table, so the request schema and the repository enforce the range. */
   manualMinutes: integer('manual_minutes'),
+  /** The person's own wording (FEAT-121). NULL shows `description`, which stays the original request and is what an AI repair is asked. */
+  editedDescription: text('edited_description'),
 }, (table) => [
   check('task_template_name_check', sql`length(trim(${table.name})) between 1 and 120`),
   check('task_template_description_check', sql`length(trim(${table.description})) > 0`),
@@ -137,6 +141,10 @@ export const templateRevision = sqliteTable('template_revision', {
   note: text('note'),
   /** Copied from the saved run's version, with the same meaning of NULL and `[]`. */
   assumptions: text('assumptions'),
+  /** JSON list of the settings this revision accepts (FEAT-121). NULL means none. */
+  declaredSettings: text('declared_settings'),
+  /** Set only on a copy of an earlier revision, which has no source run of its own (FEAT-121). */
+  restoredFromRevisionNumber: integer('restored_from_revision_number'),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
 }, (table) => [
   check('template_revision_number_check', sql`${table.revisionNumber} >= 1`),
@@ -493,6 +501,8 @@ export const codeVersion = sqliteTable(
     summary: text('summary'),
     /** JSON list of what the AI said it assumed: untrusted text. NULL means it was not asked; `[]` means it stated none. */
     assumptions: text('assumptions'),
+    /** JSON list of the settings this code reads (FEAT-121). NULL means none. */
+    declaredSettings: text('declared_settings'),
     sealedAt: integer('sealed_at', { mode: 'timestamp' }),
     createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
   },

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { REPAIR_INSTRUCTIONS_PREFACE, renderMappingInstructions, type CompatibilityReport as Report, type InputContract, type RepairMapping, type UploadResponse } from '@automate/core';
@@ -71,12 +71,16 @@ describe('AsOfField', () => {
     const user = userEvent.setup(); const onChange = vi.fn();
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC' }).format(new Date());
     const { rerender } = render(<AsOfField date={null} onChange={onChange} zone="UTC" />);
-    expect(screen.getByText(/^Run as of today \(\d{1,2} [A-Z][a-z]{2} \d{4}\) · UTC$/)).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Choose another date' }));
+    await user.click(screen.getByText(/^As of today, \d{1,2} [A-Z][a-z]{2} \d{4}$/));
+    expect(screen.queryByRole('button', { name: 'Use today' })).toBeNull();
     const input = screen.getByLabelText('Date') as HTMLInputElement;
     expect(input.max).toBe(today);
     rerender(<AsOfField date="2026-08-31" onChange={onChange} zone="UTC" />);
-    expect(screen.getByText('Run as of 31 Aug 2026 · UTC')).toBeTruthy();
+    expect(screen.getByText('As of 31 Aug 2026')).toBeTruthy();
+    fireEvent.change(input, { target: { value: '2026-07-31' } });
+    expect(onChange).toHaveBeenLastCalledWith('2026-07-31');
+    await user.click(screen.getByRole('button', { name: 'Use today' }));
+    expect(onChange).toHaveBeenLastCalledWith(null);
   });
 });
 

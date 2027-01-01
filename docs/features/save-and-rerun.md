@@ -5,7 +5,7 @@ Save a result you accepted, then use its code with another monthly file. Auto-Ma
 
 ## What It Does
 
-A **saved task** owns a copy of the accepted run's code and tests, declared outputs, input shape, remembered decisions and answers, what the AI said it assumed, and the Python runtime on which that run was checked. It has numbered revisions. Saving an accepted repair adds the next revision; earlier revisions are kept unchanged, and the newest is used for new runs. **Saved tasks** lists the current revision, last run, and run count. The detail page shows expected files, required columns and types, outputs, remembered choices, runtime, revisions, code on request, runs, and your own estimate of the time by hand, if you gave one.
+A **saved task** owns a copy of the accepted run's code and tests, declared outputs, input shape, remembered decisions and answers, what the AI said it assumed, its [settings](#settings-you-can-change), and the Python runtime on which that run was checked. It has numbered revisions. Saving an accepted repair adds the next revision; earlier revisions are kept unchanged, and the newest is used for new runs. **Saved tasks** lists the current revision, last run, and run count. The saved task's page shows its name and description, what you can change, what it expects, and what it makes. **Revisions**, **Runs**, and **More about this saved task** (column types, remembered choices, and where it was checked) open on request.
 
 On the source task's run page, the run that produced a saved revision has a **Saved as** marker in the run rail. The marker links to the saved task and names its revision when it is later than revision 1. A task started with **Run with another file** shows its saved-task name and revision before Run 1; a task started through **Repair with AI** shows that repair origin there. These origin labels describe the saved revision used to start the task. The rail shows the runs of the current task, with the reason for each later run; it does not merge runs from other tasks that used the same saved task. If the saved task has since been deleted, its origin remains as a label without a saved-task link.
 
@@ -13,15 +13,15 @@ Remembered notes from the agent's questions use the choice's readable label, suc
 
 The saved input shape includes file formats, worksheet names, column names and types. The save dialog states what is kept in these words:
 
-> A saved task keeps column and sheet names, your filenames as labels, your answers, what the AI said it assumed, and code that may mention a value the AI saw. It keeps no data rows and survives deleting the task it came from.
+> A saved task keeps column and sheet names, your filenames as labels, your answers, what the AI said it assumed, the settings you can change with their usual values, and code that may mention a value the AI saw. It keeps no data rows and survives deleting the task it came from.
 
 For a fitting file, Auto-Mate checks the saved code again using synthetic rows shaped like the new file. The code then waits for your approval before it reads the real file. You review the outputs and say whether they did what you wanted. This path opens no AI provider session and records no new disclosure transmission. **Nothing sent to the AI is a statement about this path, not about execution isolation:** the Python code runs with this application's access, as it does for a first run.
 
 ## How to Use It
 
 1. Finish a run and accept its result. On its run page, choose **Save this task**, review **What will be kept** and any computer-clock warning, and give it a name. If you like, answer **How long would this take by hand?** with a number of minutes or hours, such as `45` or `1.5`; [Home](home-page.md#what-the-numbers-count) adds it up for each rerun you accept. Then choose **Save task**.
-2. Choose **Run with another file** beside the task on **Home** or in **Saved tasks**. Fill every file slot with an analyzed CSV or Excel file. Choose an optional **as-of** date, or leave it at today. The fit check appears after all slots are filled.
-3. Read the fit check. If the file fits, choose **Start**. Review the code checks and intent, choose **Run it**, then review the outputs. Accepting the result completes the run. A warning deserves review even when starting is allowed.
+2. Choose **Run with another file** beside the task on **Home** or in **Saved tasks**. Fill every file slot with an analyzed CSV or Excel file. The fit check appears after all slots are filled. To run as if on an earlier day, open **As of today** and choose a date.
+3. Read the fit check. If the file fits, change [a setting](#settings-you-can-change) if you want to, then choose **Start**. Review the code checks and intent, choose **Run it**, then review the outputs. Accepting the result completes the run. A warning deserves review even when starting is allowed.
 4. If a required column or worksheet is missing, choose the corresponding column or worksheet in the new file, or say that it is absent. Answer any new or conflicting decision and add a note if useful. Read **Instructions for the AI** and the new file's disclosure review before consenting to **Repair with AI**. The repair is a new generated run and passes through verification, approval, and result review.
 5. After accepting a repair, use **Save this task** on its run page to add the next revision. You may instead save that accepted run as a new saved task. The question about time by hand appears only for a new saved task. The original revision remains available to inspect.
 
@@ -37,11 +37,33 @@ For the column “Date” (how its dates are read), use “DD/MM/YYYY”.
 
 Your optional note follows the sentences word for word. The repair sends the reviewed instructions and the **new** file's approved description to the AI; it does **not** send the saved code.
 
-On a saved-code run, **Run again exactly** starts a linked run with that run's code, input files, and as-of date. It runs the checks and approval gate again. **Repair with AI** is the route for changing what the code does; it requires fresh disclosure consent. On the latest completed run, open **Run it again** below the result for these actions. If that run failed, find the retry actions in its outcome summary. While a run waits for your result review, use **Did this do what you wanted?**; rejecting a saved-code result records your feedback and offers replay or repair without automatically starting an AI retry. An earlier run links to the run that came from it instead of offering another retry control.
+On a saved-code run, **Run again exactly** starts a linked run with that run's code, input files, settings, and as-of date. It runs the checks and approval gate again. **Repair with AI** is the route for changing what the code does; it requires fresh disclosure consent. On the latest completed run, open **Run it again** below the result for these actions. If that run failed, find the retry actions in its outcome summary. While a run waits for your result review, use **Did this do what you wanted?**; rejecting a saved-code result records your feedback and offers replay or repair without automatically starting an AI retry. An earlier run links to the run that came from it instead of offering another retry control.
 
 If you retry an AI run of the same task, Auto-Mate carries earlier answered agent questions into the new AI request. It uses readable choice labels and your typed answers, places a retained follow-up directly after its parent with a **Follow-up** prefix, and keeps the latest answer when question wording repeats. This carried context is limited to 4,000 characters. A saved-code run has no AI request, so it does not use this context.
 
 **When a saved task does something Auto-Mate now blocks.** Every rerun and replay is read before it starts, with [the same rules](verification-execution-gate.md#what-auto-mate-refuses-to-start) as new code. A task saved before those rules existed may break one, for example because its test starts the script as a separate program. The run then stops and says: "This saved task does something Auto-Mate now blocks, so it was not run. Your file is not the problem. You can ask the AI to repair the task." Choose **Repair with AI**. The saved revision itself is not changed.
+
+## Settings you can change
+
+When your request states a value you may want to change next time, such as the 6 in "older than 6 months", the AI can make it a **setting** of the script. A setting is a number with a range, a choice from a list, or yes or no. A script has at most eight. Whether there are any depends on the request: the AI is told not to make one of a column name, a file name, or a business rule. Tasks saved before settings existed have none and work as before.
+
+The save dialog and the saved task's page list each setting with its usual value, under **What you can change**. For example: **Older than — usually 6 months (1 to 60)**.
+
+**To change one for a run:** choose **Run with another file**. Once the file fits, **Settings for this run** shows every setting at its usual value. Change what you need. A changed setting is marked, and **Use the usual values** goes back. A value that is not allowed is explained beside its field, and **Start** waits until you fix it. An empty number is not read as zero. Your change is for this run only: the next run starts at the usual values again, and nothing is sent to the AI.
+
+**What the checks cover.** Auto-Mate checks the code with the usual values, because a check is about the code, not about one run. When you changed a setting, the approval panel shows the usual value beside yours and says: "The code was checked with the usual settings. Look at the result to make sure your change did what you expected."
+
+The run record keeps the values each run used, and **Run again exactly** uses the same ones again. If the saved task changed while you were filling in the page, Auto-Mate loads the newest revision, keeps what you entered where it is still allowed, and tells you when a setting went back to its usual value.
+
+**Repairs.** A repair writes new code from your original request, and Auto-Mate does not send the settings to the AI. The new code may therefore have different settings or none. When you save it as the next revision, the dialog names the ones that are gone: "The new version no longer has these settings: …". You can still save it, and [the earlier revision](#rename-describe-and-go-back) stays available.
+
+## Rename, describe, and go back
+
+**Edit** on the saved task's page changes three things: the name, the description, and [the time by hand](home-page.md#what-the-numbers-count). It changes how the saved task is described, not what it does. Runs you already made keep the name they started with; new runs take the new one.
+
+Your own description never replaces what you first asked. The page shows the first request under **What you originally asked**, new runs carry it as their request, and **Repair with AI** sends it, not your description. Leave the description blank to go back to it.
+
+**Revisions** lists every revision, the one in use first. Choose **Use this revision again** beside an older one to go back to it. Auto-Mate adds a copy as the newest revision, marked **Restored from revision 1**, and your next runs use it. Nothing is removed or rewritten, so you can change your mind. Runs that already started keep their own code. If the saved task changed while the page was open, Auto-Mate shows the current revisions and asks you to look again.
 
 ## Understanding the fit check
 
@@ -70,14 +92,16 @@ Each saved file slot is associated with an original input name expected by the c
 
 Every new run records an as-of instant, calendar date, and time zone. A chosen date must be real and no later than today in the selected time zone. Auto-Mate passes `AUTOMATE_AS_OF`, `AUTOMATE_AS_OF_DATE`, and `AUTOMATE_TIMEZONE` to Python. The code contract asks generated code to use these values, but the save-time clock scan is only a best-effort warning about direct clock reads.
 
-**Run again exactly** preserves code, input files, and date; it uses today's locked Python environment. Python or package changes can alter results, and the approval gate names a detected runtime change. “Exactly” does not promise bit-for-bit output.
+A script with settings gets one value for each of them in `AUTOMATE_SETTINGS`, a JSON object such as `{"months":12}`. Auto-Mate stores the values with the run before it starts.
+
+**Run again exactly** preserves code, input files, settings, and date; it uses today's locked Python environment. Python or package changes can alter results, and the approval gate names a detected runtime change. “Exactly” does not promise bit-for-bit output.
 
 ## Configuration and Permissions
 
-This single-user local preview has no saved-task setting, account role, or per-user permission. The browser uses the local API; its write routes check the request's origin. Read routes rely on browser same-origin behavior, which is not protection from other programs or accounts on the computer. An AI provider is needed for a repair, and repair requires fresh consent for the new file's disclosure.
+This single-user local preview has no configuration option for saved tasks, no account role, and no per-user permission. The browser uses the local API; its write routes check the request's origin. Read routes rely on browser same-origin behavior, which is not protection from other programs or accounts on the computer. An AI provider is needed for a repair, and repair requires fresh consent for the new file's disclosure.
 
 ## Deleting and limits
 
 Deleting the source task leaves its saved task and copied revision code in place. Deleting a saved task removes its revisions, but tasks and runs already made from it remain in History with their saved-task labels. An existing saved-code run can still be replayed from its own retained code and inputs. Deleting a saved task prevents starting a new run from that saved task.
 
-The revision immutability rules stop the application from editing a saved revision; they do not protect the database from another program with write access, including unisolated generated code in this preview. A saved task stores no original data rows or reusable input file. There is no scheduler, task gallery, saved-task rename, or way to make an older revision current again. Replay of a generated run that did not use saved code is not available.
+The revision immutability rules stop the application from editing a saved revision; they do not protect the database from another program with write access, including unisolated generated code in this preview. A saved task stores no original data rows or reusable input file. There is no scheduler or task gallery. Replay of a generated run that did not use saved code is not available.

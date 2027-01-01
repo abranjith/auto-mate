@@ -10,7 +10,7 @@ export function SlotComposer({ position, label, format, onChange }: { position: 
   const attachments = useAttachments();
   const upload = attachments.items.find((item) => item.status === 'ready')?.result ?? null;
   useEffect(() => onChange(upload), [upload?.upload.id]);
-  return <section className={ds.savedItem}><h3>File {position + 1} — was “{label}” ({format === 'xlsx' ? 'Excel workbook' : 'CSV'})</h3>
+  return <section className={ds.stackTight}><h2 className={ds.subheading}>File {position + 1} — was “{label}” ({format === 'xlsx' ? 'Excel workbook' : 'CSV'})</h2>
     {!attachments.items.length ? <FileDropZone existingCount={0} onAccept={(files) => attachments.add(files.slice(0, 1))} /> : null}
     <UploadList items={attachments.items} onRemove={attachments.remove} onRetry={attachments.retry} />
   </section>;

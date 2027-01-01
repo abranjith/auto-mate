@@ -48,6 +48,7 @@ import { presentVerification } from './presenters';
 import type { ProbedRuntime, RuntimeProbe } from './runtime-probe';
 import { runVerificationPass, type PassDependencies } from './verification-pass';
 import { executionAsOfEnvironment } from '../execution/as-of-storage';
+import { usualSettingsEnvironment } from '../execution/settings-environment';
 import { resolveGeneratedInputs, type ExecutionInputs } from '../execution/execution-inputs';
 import type { ExecutionReuseRepository } from '../db/repositories/execution-reuse-repository';
 
@@ -177,7 +178,7 @@ export class VerificationService {
     const source = this.deps.inputs?.resolve(executionId) ?? resolveGeneratedInputs(this.deps.uploads.listByTask(this.deps.executions.getById(executionId)!.taskId));
     const uploads = source.map(({ inputName, uploadId }) => ({ inputName, tables: this.deps.profiles.listByUpload(uploadId) }));
     const verifyDir = resolveWithin(this.deps.paths.runsDir, String(executionId), 'verify');
-    return { executionId, version, fixtures: this.deps.fixtures.listByExecution(executionId), uploads, verifyDir: path.normalize(verifyDir), asOfEnv: executionAsOfEnvironment(this.deps.executions.getById(executionId)!) };
+    return { executionId, version, fixtures: this.deps.fixtures.listByExecution(executionId), uploads, verifyDir: path.normalize(verifyDir), runEnv: { ...executionAsOfEnvironment(this.deps.executions.getById(executionId)!), ...usualSettingsEnvironment(version) } };
   }
 
   /** Resolve blocking per check from the one gate policy, write everything at once, and announce it. */

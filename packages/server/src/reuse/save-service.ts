@@ -1,4 +1,4 @@
-import { ExecutionAlreadySavedError, ExecutionNotFoundError, ExecutionNotSaveableError, RevisionIntegrityError, TEMPLATE_NAME_MAX_CHARS, ValidationError, buildInputContract, buildTableIndex, computeVersionDigest, describeRunState, findWallClockReads, isSavedCodeRun, parseFindingKey, parseStatedAssumptions, recordRules, renderMappingInstructions, sha256Hex, type DeclaredInput, type DeclaredOutput, type ExecutionStatus, type Finding, type InputContract, type RecordedRule, type RepairMapping, type ReuseKind } from '@automate/core';
+import { ExecutionAlreadySavedError, ExecutionNotFoundError, ExecutionNotSaveableError, RevisionIntegrityError, TEMPLATE_NAME_MAX_CHARS, ValidationError, buildInputContract, buildTableIndex, computeVersionDigest, describeRunState, findWallClockReads, isSavedCodeRun, parseDeclaredSettings, parseFindingKey, parseStatedAssumptions, recordRules, renderMappingInstructions, sha256Hex, type DeclaredInput, type DeclaredOutput, type DeclaredSetting, type ExecutionStatus, type Finding, type InputContract, type RecordedRule, type RepairMapping, type ReuseKind } from '@automate/core';
 import { answerText, type FindingOption } from '@automate/core';
 import type { Logger } from 'pino';
 import type { DatabaseConnection } from '../db/client';
@@ -10,7 +10,8 @@ import type { VerificationRepository } from '../db/repositories/verification-rep
 import type { UploadProfileRepository } from '../db/repositories/upload-profile-repository';
 import type { ClarificationRepository } from '../db/repositories/clarification-repository';
 import type { ConversationEventRepository } from '../db/repositories/conversation-event-repository';
-import type { TemplateRepository, RevisionInput } from '../db/repositories/template-repository';
+import { readableSettings } from './presenters';
+import type { TemplateRepository, RevisionInput, TemplateRevisionRow } from '../db/repositories/template-repository';
 import type { ExecutionReuseRepository } from '../db/repositories/execution-reuse-repository';
 import type { ExecutionInputs } from '../execution/execution-inputs';
 
@@ -37,6 +38,12 @@ function answered(questions: ReturnType<ClarificationRepository['listByExecution
   return questions.flatMap((batch) => batch.questions.map((question) => ({ findingKey: question.findingKey, answer: answerText({ answer: question.answer, answerSource: question.answerSource as 'user' | 'default' | 'seeded' | null, options: question.options ? JSON.parse(question.options) as FindingOption[] : null }) ?? question.proposedDefault, proposedDefault: question.proposedDefault, question: question.promptText, status: batch.status })));
 }
 
+/** Labels of the settings a saved task has now and the new revision would not have, compared by name. */
+function lostSettings(current: TemplateRevisionRow | undefined, kept: readonly DeclaredSetting[]): string[] {
+  const names = new Set(kept.map(({ name }) => name));
+  return readableSettings(current?.declaredSettings ?? null).filter(({ name }) => !names.has(name)).map(({ label }) => label);
+}
+
 /** Copies only shapes, decisions, runtime, and code from a person-accepted run. */
 export class SaveService {
   constructor(private readonly deps: SaveServiceDependencies) {}
@@ -55,7 +62,8 @@ export class SaveService {
     }
     const contract = prepared?.input.inputContract;
     const target = reuse?.kind === 'repair' && reuse.templateId ? this.deps.templates.getById(reuse.templateId) : undefined;
-    return { saveable: !!prepared, reason: execution.status !== 'completed' ? 'Only a run you accepted can be saved.' : already ? 'This run is already saved.' : isSavedCodeRun(reuse?.kind as 'run' | 'replay' | 'repair' | null) ? 'This run already used saved code.' : reason, alreadySaved: already ? { templateId: already.templateId, name: this.deps.templates.getById(already.templateId)?.name ?? '', revisionNumber: already.revisionNumber } : null, defaultName: task.name, promoteTarget: target ? { templateId: target.id, name: target.name, nextRevisionNumber: (this.deps.templates.getCurrentRevision(target.id)?.revisionNumber ?? 0) + 1 } : null, keeps: { inputs: contract?.inputs.map((input) => ({ label: input.label, format: input.format, sheets: input.tables.map((table) => table.selector.kind === 'only' ? '' : table.selector.name), requiredColumns: input.tables.flatMap((table) => table.columns.filter((column) => column.required).map((column) => column.name)) })) ?? [], ruleCount: contract?.rules.length ?? 0, noteCount: contract?.notes.length ?? 0 }, readsWallClock: prepared?.clock.map(({ path, line }) => ({ path, line })) ?? [] };
+    const kept = prepared?.input.declaredSettings ?? [];
+    return { saveable: !!prepared, reason: execution.status !== 'completed' ? 'Only a run you accepted can be saved.' : already ? 'This run is already saved.' : isSavedCodeRun(reuse?.kind as 'run' | 'replay' | 'repair' | null) ? 'This run already used saved code.' : reason, alreadySaved: already ? { templateId: already.templateId, name: this.deps.templates.getById(already.templateId)?.name ?? '', revisionNumber: already.revisionNumber } : null, defaultName: task.name, promoteTarget: target ? { templateId: target.id, name: target.name, nextRevisionNumber: (this.deps.templates.getCurrentRevision(target.id)?.revisionNumber ?? 0) + 1 } : null, keeps: { inputs: contract?.inputs.map((input) => ({ label: input.label, format: input.format, sheets: input.tables.map((table) => table.selector.kind === 'only' ? '' : table.selector.name), requiredColumns: input.tables.flatMap((table) => table.columns.filter((column) => column.required).map((column) => column.name)) })) ?? [], ruleCount: contract?.rules.length ?? 0, noteCount: contract?.notes.length ?? 0, settings: [...kept] }, lostSettings: target && prepared ? lostSettings(this.deps.templates.getCurrentRevision(target.id), kept) : [], readsWallClock: prepared?.clock.map(({ path, line }) => ({ path, line })) ?? [] };
   }
 
   save(executionId: number, request: { name?: string; templateId?: number; manualMinutes?: number }) {
@@ -95,6 +103,6 @@ export class SaveService {
     const notes = answers.filter((answer) => !answer.findingKey).map((answer) => ({ question: answer.question, answer: answer.answer ?? '' }));
     const contract: InputContract = buildInputContract({ inputs, declaredInputs: parseArray<DeclaredInput>(version.declaredInputs), answeredFindings: rules, notes });
     const clock = findWallClockReads(files);
-    return { input: { sourceExecutionId: executionId, contentDigest: version.contentDigest, entrypoint: version.entrypoint, summary: version.summary ?? '', declaredInputs: parseArray<DeclaredInput>(version.declaredInputs), declaredOutputs: parseArray<DeclaredOutput>(version.declaredOutputs), inputContract: contract, runtimeFingerprint: verified.runtimeFingerprint, runtimeDetail: JSON.parse(verified.runtimeDetail) as unknown, readsWallClock: clock.length > 0, assumptions: parseStatedAssumptions(version.assumptions), files: files.map(({ path, role, content }) => ({ path, role: role as 'script' | 'test' | 'support', content })) }, clock };
+    return { input: { sourceExecutionId: executionId, contentDigest: version.contentDigest, entrypoint: version.entrypoint, summary: version.summary ?? '', declaredInputs: parseArray<DeclaredInput>(version.declaredInputs), declaredOutputs: parseArray<DeclaredOutput>(version.declaredOutputs), inputContract: contract, runtimeFingerprint: verified.runtimeFingerprint, runtimeDetail: JSON.parse(verified.runtimeDetail) as unknown, readsWallClock: clock.length > 0, assumptions: parseStatedAssumptions(version.assumptions), declaredSettings: parseDeclaredSettings(version.declaredSettings), files: files.map(({ path, role, content }) => ({ path, role: role as 'script' | 'test' | 'support', content })) }, clock };
   }
 }

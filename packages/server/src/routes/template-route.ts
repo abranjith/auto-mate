@@ -1,6 +1,6 @@
 import { Value } from '@sinclair/typebox/value';
 import { Router } from 'express';
-import { TemplateCompatibilityQuerySchema, SaveExecutionRequestSchema, StartTemplateRunRequestSchema, StartTemplateRepairRequestSchema, RepairExecutionRequestSchema, ValidationError, TemplateNotFoundError, TemplateRevisionNotFoundError, type SaveExecutionRequest, type TemplateCompatibilityQuery, type StartTemplateRunRequest, type StartTemplateRepairRequest, type RepairExecutionRequest } from '@automate/core';
+import { TemplateCompatibilityQuerySchema, SaveExecutionRequestSchema, StartTemplateRunRequestSchema, StartTemplateRepairRequestSchema, RepairExecutionRequestSchema, UpdateTemplateRequestSchema, RestoreRevisionRequestSchema, ValidationError, TemplateNotFoundError, TemplateRevisionNotFoundError, type SaveExecutionRequest, type TemplateCompatibilityQuery, type StartTemplateRunRequest, type StartTemplateRepairRequest, type RepairExecutionRequest, type UpdateTemplateRequest, type RestoreRevisionRequest } from '@automate/core';
 import type { ServerConfig } from '../config/env';
 import { originGuard } from '../middleware/origin-guard';
 import { presentExecution, presentTask } from '../conversation/presenters';
@@ -8,9 +8,9 @@ import type { TemplateRepository } from '../db/repositories/template-repository'
 import type { ExecutionReuseRepository } from '../db/repositories/execution-reuse-repository';
 import type { HistoryRepository } from '../db/repositories/history-repository';
 import type { ExecutionRepository } from '../db/repositories/execution-repository';
-import { presentRevision, presentRevisionFile, presentRevisionSummary, presentTemplate, type SaveService, type CompatibilityService, type ReuseRunService, type RepairService } from '../reuse/index';
+import { presentRevision, presentRevisionFile, presentRevisionSummary, presentTemplate, type SaveService, type TemplateEditService, type CompatibilityService, type ReuseRunService, type RepairService } from '../reuse/index';
 
-export interface TemplateRouteDependencies { config: ServerConfig; templates: TemplateRepository; reuse: ExecutionReuseRepository; history: HistoryRepository; executions: ExecutionRepository; save: SaveService; compatibility: CompatibilityService; runs: ReuseRunService; repairs: RepairService; /** Refuses new AI work when no AI service is connected (FEAT-116). Saved code runs without one. */ assertConnected?: () => Promise<void> }
+export interface TemplateRouteDependencies { config: ServerConfig; templates: TemplateRepository; reuse: ExecutionReuseRepository; history: HistoryRepository; executions: ExecutionRepository; save: SaveService; edit: TemplateEditService; compatibility: CompatibilityService; runs: ReuseRunService; repairs: RepairService; /** Refuses new AI work when no AI service is connected (FEAT-116). Saved code runs without one. */ assertConnected?: () => Promise<void> }
 
 function id(value: unknown): number {
   const parsed = Number(value);
@@ -40,7 +40,15 @@ function compatibilityQuery(query: Record<string, unknown>) {
   return body<TemplateCompatibilityQuery>(TemplateCompatibilityQuerySchema, parsed);
 }
 
-/** Saved-task creation, inspection, compatibility, execution, repair, and deletion. */
+/** One saved task with its newest revision and every revision's summary, newest first. */
+function templateDetail(templates: TemplateRepository, templateId: number) {
+  const template = templates.getById(templateId);
+  if (!template) throw new TemplateNotFoundError(templateId);
+  const revisions = templates.listRevisions(templateId);
+  return { template: presentTemplate(template), currentRevision: presentRevision(revisions[0]!, templates.listFiles(revisions[0]!.id)), revisions: revisions.map(presentRevisionSummary) };
+}
+
+/** Saved-task creation, inspection, editing, restoring, compatibility, execution, repair, and deletion. */
 export function templateRoute(deps: TemplateRouteDependencies): Router {
   const router = Router();
   const guard = originGuard(deps.config);
@@ -88,11 +96,18 @@ export function templateRoute(deps: TemplateRouteDependencies): Router {
     res.json(deps.history.listTemplateTasks(templateId, page(req.query)));
   } catch (e) { next(e); } });
   router.get('/api/templates/:id', (req, res, next) => { try {
+    res.json(templateDetail(deps.templates, id(req.params.id)));
+  } catch (e) { next(e); } });
+  router.patch('/api/templates/:id', guard, (req, res, next) => { try {
     const templateId = id(req.params.id);
-    const template = deps.templates.getById(templateId);
-    if (!template) throw new TemplateNotFoundError(templateId);
-    const revisions = deps.templates.listRevisions(templateId);
-    res.json({ template: presentTemplate(template), currentRevision: presentRevision(revisions[0]!, deps.templates.listFiles(revisions[0]!.id)), revisions: revisions.map(presentRevisionSummary) });
+    deps.edit.edit(templateId, body<UpdateTemplateRequest>(UpdateTemplateRequestSchema, req.body));
+    res.json(templateDetail(deps.templates, templateId));
+  } catch (e) { next(e); } });
+  router.post('/api/templates/:id/revisions/:revisionId/restore', guard, (req, res, next) => { try {
+    const templateId = id(req.params.id);
+    const request = body<RestoreRevisionRequest>(RestoreRevisionRequestSchema, req.body);
+    deps.edit.restore(templateId, id(req.params.revisionId), request.currentRevisionNumber);
+    res.status(201).json(templateDetail(deps.templates, templateId));
   } catch (e) { next(e); } });
   router.get('/api/template-revisions/:id', (req, res, next) => { try {
     const revisionId = id(req.params.id);

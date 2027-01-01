@@ -152,6 +152,16 @@ describe('run intent digest', () => {
     expect(buildIntentDigest(changed)).not.toBe(buildIntentDigest(intent));
     expect(buildIntentDigest({ ...intent, assumptionsNote: 'n' })).not.toBe(buildIntentDigest(intent));
   });
+  it('keeps the digest a run without settings had before settings existed, and moves with a changed one', () => {
+    const setting = { label: 'Older than', value: '6 months', usual: '6 months', changed: false };
+    const changed = { ...setting, value: '12 months', changed: true };
+    expect(buildIntentDigest(intent)).toBe('42a9ffbeb184dd5e69d779cf0d05da0490279c86eaca69ecb1f074511ea1f192');
+    const digests = [intent, { ...intent, settings: [setting] }, { ...intent, settings: [changed] }].map(buildIntentDigest);
+    expect(new Set(digests).size).toBe(3);
+    const accepts = (value: unknown) => Value.Check(RunIntentResponseSchema, JSON.parse(JSON.stringify({ intentDigest: D, intent: value })));
+    expect(accepts({ ...intent, settings: [changed] })).toBe(true);
+    expect(accepts({ ...intent, settings: [{ ...changed, name: 'months' }] })).toBe(false);
+  });
   it('accepts a null and a set as-of date, and only known assumption sources', () => {
     const accepts = (value: unknown) => Value.Check(RunIntentResponseSchema, JSON.parse(JSON.stringify({ intentDigest: D, intent: value })));
     expect(accepts(intent)).toBe(true);

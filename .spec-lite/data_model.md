@@ -119,7 +119,7 @@ One run of a task, tracked through its states.
 | `as_of_date` | TEXT | — | — | That moment as a calendar date |
 | `as_of_timezone` | TEXT | — | — | Time zone of that date |
 | `as_of_source` | TEXT | — | — | `now`, `chosen`, or `copied` |
-| `setting_values` | TEXT | — | — | *(planned: FEAT-121)* JSON object: one value per declared setting. Written once, for saved-task runs and replays only |
+| `setting_values` | TEXT | — | — | JSON object: one value per declared setting. Written once, for saved-task runs and replays only |
 
 Checks:
 
@@ -381,7 +381,7 @@ One candidate script. Its files cannot change once sealed.
 | `summary` | TEXT | — | — | The AI's description; untrusted text |
 | `sealed_at` | INTEGER | — | — | When it was sealed |
 | `created_at` | INTEGER | NOT NULL | `unixepoch()` | Record creation time |
-| `declared_settings` | TEXT | — | — | *(planned: FEAT-121)* JSON list of at most 8 settings; NULL means none |
+| `declared_settings` | TEXT | — | — | JSON list of at most 8 settings; NULL means none |
 | `assumptions` | TEXT | — | — | JSON list of what the AI assumed. NULL means not asked; `[]` means none |
 
 Checks:
@@ -669,7 +669,7 @@ A saved task. It outlives the task it came from.
 | `created_at` | INTEGER | NOT NULL | `unixepoch()` | Record creation time |
 | `updated_at` | INTEGER | NOT NULL | `unixepoch()` | Last change |
 | `manual_minutes` | INTEGER | — | — | The person's own answer (FEAT-119) for how long it takes by hand, 1 to 6,000. NULL means skipped |
-| `edited_description` | TEXT | — | — | *(planned: FEAT-121)* The person's own wording for display; NULL shows the original |
+| `edited_description` | TEXT | — | — | The person's own wording for display; NULL shows the original |
 
 Checks:
 
@@ -698,8 +698,8 @@ One accepted copy of the code. Append-only; the highest number is current.
 | `reads_wall_clock` | INTEGER | NOT NULL | — | The code reads the clock directly |
 | `note` | TEXT | — | — | The person's note |
 | `created_at` | INTEGER | NOT NULL | `unixepoch()` | Record creation time |
-| `declared_settings` | TEXT | — | — | *(planned: FEAT-121)* Copied from the saved version; NULL means none |
-| `restored_from_revision_number` | INTEGER | — | — | *(planned: FEAT-121)* Set only on a restored copy |
+| `declared_settings` | TEXT | — | — | Copied from the saved version; NULL means none |
+| `restored_from_revision_number` | INTEGER | — | — | Set only on a restored copy |
 | `assumptions` | TEXT | — | — | Copied from the saved version |
 
 Checks:
@@ -1056,7 +1056,7 @@ The application is not public, so **existing data does not have to be preserved*
 | FEAT-117 | `result_evidence`; `assumptions` on two tables | Adds only, plus trigger `template_revision_assumptions_immutable` |
 | FEAT-119 (built) | `manual_minutes` | `20261231195714_manual_time` adds only |
 | FEAT-120 (built) | `favorite` | `20261231225530_artifact_favorite` adds only |
-| FEAT-121 | Five columns on four tables | Adds only, plus trigger `template_revision_settings_immutable` |
+| FEAT-121 (built) | Five columns on four tables | Adds only, plus trigger `template_revision_settings_immutable` |
 | FEAT-125 | Five tables, two event kinds | Adds only, plus two triggers on `mini_app_version` |
 | FEAT-123 | `runner` twice, `image_id` | Adds only |
 

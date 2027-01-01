@@ -69,7 +69,7 @@ export class ExecutionRepository {
     const source = tx.select().from(execution).where(eq(execution.id, fromExecutionId)).get();
     if (!source) throw new RepositoryError('The source execution could not be found.');
     this.assertNoOpenRun(tx, source.taskId);
-    return tx.insert(execution).values({ taskId: source.taskId, trigger: 'rerun', retryOfExecutionId: source.id, ...asOfColumns(copiedAsOf(source, this.now())) }).returning().get();
+    return tx.insert(execution).values({ taskId: source.taskId, trigger: 'rerun', retryOfExecutionId: source.id, settingValues: source.settingValues, ...asOfColumns(copiedAsOf(source, this.now())) }).returning().get();
   }
 
   /** Start an AI repair inside the caller's transaction, after the new consent is checked. */

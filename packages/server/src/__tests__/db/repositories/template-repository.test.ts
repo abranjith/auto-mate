@@ -71,6 +71,32 @@ describe('TemplateRepository: round trips and numbering', () => {
   });
 });
 
+describe('TemplateRepository.updateDetails', () => {
+  const later = new Date('2030-01-02T03:04:05Z');
+  it('changes only the given fields and updated_at, and never the original request', () => {
+    const f = setup();
+    const { template, revision } = f.create();
+    const renamed = f.templates.updateDetails(template.id, { name: 'Renamed' }, later);
+    expect(renamed).toEqual({ ...template, name: 'Renamed', updatedAt: later });
+    const described = f.templates.updateDetails(template.id, { editedDescription: 'Mine', manualMinutes: 90 }, later);
+    expect(described).toEqual({ ...renamed, editedDescription: 'Mine', manualMinutes: 90 });
+    expect(f.templates.updateDetails(template.id, { editedDescription: null, manualMinutes: null }, later)).toEqual(renamed);
+    expect(f.templates.getCurrentRevision(template.id)).toEqual(revision);
+  });
+  it.each([0, 6_001, 1.5])('refuses %s minutes by hand and changes nothing', (manualMinutes) => {
+    const f = setup();
+    const { template } = f.create();
+    expect(() => f.templates.updateDetails(template.id, { name: 'X', manualMinutes }, later)).toThrow(expect.objectContaining({ code: 'VALIDATION_ERROR' }));
+    expect(f.templates.getById(template.id)).toEqual(template);
+  });
+  it('names an unknown saved task, and turns a refused write into a repository error', () => {
+    const f = setup();
+    const { template } = f.create();
+    expect(() => f.templates.updateDetails(999, { name: 'X' }, later)).toThrow(expect.objectContaining({ code: 'TEMPLATE_NOT_FOUND' }));
+    expect(() => f.templates.updateDetails(template.id, { name: ' ' }, later)).toThrow(expect.objectContaining({ code: 'REPOSITORY_ERROR' }));
+  });
+});
+
 describe('TemplateRepository: immutability', () => {
   it('rejects edits to a revision and its files but lets the source task be deleted', () => {
     const f = setup();

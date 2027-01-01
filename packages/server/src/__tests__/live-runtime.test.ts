@@ -16,6 +16,8 @@ import { RuntimeEnvironmentRepository } from '../db/repositories/runtime-environ
 import { RuntimeProvisioner } from '../execution/runtime-provisioner';
 import { UvPythonRunner, type UvPythonRunnerOptions } from '../execution/uv-python-runner';
 import { createTempStore, type TempStore } from './support/ingestion-fixtures';
+import { reuseServices, stageSimilar } from './support/reuse-harness';
+import { MONTHS } from './support/settings-fixture';
 import { createVerificationHarness, type VerificationHarness } from './support/verification-harness';
 
 const RUNTIME_SOURCE = fileURLToPath(new URL('../../runtime', import.meta.url));
@@ -49,6 +51,14 @@ const SCRIPTS = {
     'plt.plot([1, 2], [2, 3])', 'plt.savefig(OUT / "plot.png")',
     'json.dump({"artifacts": [{"filename": "totals.csv", "type": "csv", "title": "Totals", "description": ""}, {"filename": "plot.png", "type": "image", "title": "Plot", "description": ""}]}, open(OUT / "manifest.json", "w"))',
   ),
+  setting: script(
+    'import pandas as pd', 'def main():',
+    '    months = json.loads(os.environ.get("AUTOMATE_SETTINGS", "{}")).get("months", 6)',
+    '    frame = pd.read_csv(IN / SOURCE)',
+    '    frame[frame["amount"] > months].to_csv(OUT / "totals.csv", index=False)',
+    '    json.dump({"artifacts": [{"filename": "totals.csv", "type": "csv", "title": "Totals", "description": ""}]}, open(OUT / "manifest.json", "w"))',
+    'if __name__ == "__main__":', '    main()',
+  ),
   sleep: script(PIDFILE, 'time.sleep(60)'),
   flood: script('with open(OUT / "large.bin", "wb") as f:', '    f.write(b"x" * 1048576)', '    f.flush()', '    time.sleep(30)'),
   memory: script('block = bytearray(1024 * 1024 * 1024)'),
@@ -71,7 +81,7 @@ const LIMITS_BY_PLATFORM = [
  * checkers reach `awaiting_approval`, and the approved run goes through a real
  * `UvPythonRunner` against a really prepared environment.
  */
-async function liveGate(code: string, runner: Partial<UvPythonRunnerOptions> = {}, scriptRunTimeoutMs?: number) {
+async function liveGate(code: string, runner: Partial<UvPythonRunnerOptions> = {}, scriptRunTimeoutMs?: number, finalize?: Record<string, unknown>) {
   let provisioner!: RuntimeProvisioner;
   const proxy = {
     ensureRuntime: (kind: 'script' | 'verify', signal: AbortSignal) => provisioner.ensureRuntime(kind, signal),
@@ -79,7 +89,7 @@ async function liveGate(code: string, runner: Partial<UvPythonRunnerOptions> = {
     getLauncherDigest: () => provisioner.getLauncherDigest(),
   };
   const h = await createVerificationHarness({
-    script: code, provisioner: proxy, onApproved: () => undefined, ...(scriptRunTimeoutMs ? { scriptRunTimeoutMs } : {}),
+    script: code, provisioner: proxy, onApproved: () => undefined, ...(scriptRunTimeoutMs ? { scriptRunTimeoutMs } : {}), ...(finalize ? { finalize } : {}),
     runner: (paths, connection): PythonRunner => {
       provisioner = new RuntimeProvisioner({ scriptEnvDir: paths.envDir, verifyEnvDir: paths.verifyEnvDir, environments: new RuntimeEnvironmentRepository(connection) });
       const real = new UvPythonRunner({ envDir: paths.envDir, provisioner, ...runner });
@@ -183,6 +193,25 @@ describe.skipIf(!LIVE)('live Python runtime', () => {
     // The PNG is the assertion that matplotlib earns its place in the set.
     expect(produced('plot.png').subarray(1, 4).toString('ascii')).toBe('PNG');
   }, 20 * MINUTES);
+
+  it('filters by the usual setting, and by a changed one when the saved task runs again', async () => {
+    const { h } = await liveGate(SCRIPTS.setting, {}, undefined, { declaredSettings: [MONTHS] });
+    const smallest = (executionId: number) => Math.min(...readFileSync(path.join(h.store.paths.root, h.repos.artifacts.listByExecution(executionId).find((row) => row.filename === 'totals.csv')!.filePath), 'utf8').trim().split(/\r?\n/).slice(1).map((line) => Number(line.split(',')[2])));
+    await runToSettle(h);
+    expect(smallest(h.execution.id)).toBe(6.5);
+    h.review.review(h.execution.id, { verdict: 'accepted' });
+    const s = reuseServices(h);
+    const { template } = s.save.save(h.execution.id, { name: 'Monthly' });
+    // From here every Python start is real, the check of the saved code included.
+    const upload = await stageSimilar(h);
+    const checked = s.compatibility.checkStaged(template.id, { uploadIds: [upload.id], timeZone: 'UTC' });
+    const { execution } = s.runs.start(template.id, { uploadIds: [upload.id], compatibilityDigest: checked.digest, asOf: checked.asOf, timeZone: 'UTC', settings: { months: 12 } });
+    expect(await until(() => h.repos.executions.getById(execution.id)!.status === 'awaiting_approval', 2 * MINUTES)).toBe(true);
+    await h.approve(execution.id);
+    await h.scriptRun.run(execution.id, new AbortController().signal);
+    expect(h.repos.executions.getById(execution.id)!.status).toBe('awaiting_review');
+    expect(smallest(execution.id)).toBe(12.5);
+  }, 10 * MINUTES);
 
   it('stops a script that outruns its clock and kills its process', async () => {
     const { h, output, stored } = await liveGate(SCRIPTS.sleep, {}, 5_000);

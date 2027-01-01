@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SAVED_TASK_KEEPS, toManualMinutes } from '@automate/core';
 import { getSavePreview, saveExecution } from '../../api/template-queries';
 import { ds } from '../../design-system/tokens';
+import { SettingList } from './setting-list';
 import { ManualTimeField, type ManualTimeAnswer } from './manual-time-field';
 
 /** Save a person-accepted run after showing its retained metadata. */
@@ -46,7 +47,9 @@ export function SaveTaskDialog({ executionId }: { executionId: number }) {
       <h4 className={ds.fieldLabel}>What will be kept</h4>
       <ul className={ds.noteList}>{preview.data.keeps.inputs.map((input, index) => <li key={index}>{input.label} ({input.format}){input.sheets.length ? ` · sheets: ${input.sheets.join(', ')}` : ''}{input.requiredColumns.length ? ` · required columns: ${input.requiredColumns.join(', ')}` : ''}</li>)}</ul>
       <p>{preview.data.keeps.ruleCount} remembered choices · {preview.data.keeps.noteCount} notes</p>
+      {preview.data.keeps.settings.length ? <><h4 className={ds.fieldLabel}>Settings you can change next time</h4><SettingList settings={preview.data.keeps.settings} /></> : null}
       <p className={ds.keepsNote}>{SAVED_TASK_KEEPS}</p>
+      {preview.data.promoteTarget && !newTask && preview.data.lostSettings.length ? <p className={ds.noteWarning}>The new version no longer has these settings: {preview.data.lostSettings.join(', ')}.</p> : null}
       {preview.data.readsWallClock.length ? <p className={ds.statusDanger}>This code reads the computer clock at {preview.data.readsWallClock.map((item) => `${item.path}:${item.line}`).join(', ')}. Choosing an as-of date may not control that read.</p> : null}
       {preview.data.promoteTarget ? <label className={ds.checkboxRow}><input type="checkbox" checked={newTask} onChange={(event) => setNewTask(event.target.checked)} /> Save as a new saved task</label> : null}
       {preview.data.promoteTarget && !newTask ? null : <ManualTimeField value={byHand} problem={timeProblem} onChange={(value) => { setByHand(value); setTimeProblem(undefined); }} />}

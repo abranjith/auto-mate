@@ -2,6 +2,7 @@ import { Value } from '@sinclair/typebox/value';
 import { FinalizeScriptArgsSchema } from '@automate/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createGenerationHarness, finalizeStep, writeSteps, MAIN_PY, type GenerationHarness, type HarnessOptions } from '../../support/generation-harness';
+import { MONTHS, TOTAL_ROW, scriptReading } from '../../support/settings-fixture';
 import type { FakeAgentStep } from '../../../agent/testing/fake-agent-provider';
 
 const harnesses: GenerationHarness[] = [];
@@ -63,6 +64,37 @@ describe('finalize_script', () => {
     expect(accepts(Array.from({ length: 11 }, () => 'x'))).toBe(false);
     expect(accepts(['x'.repeat(301)])).toBe(false);
     expect(accepts([''])).toBe(false);
+  });
+
+  it('stores the declared settings in their strict form, and logs only how many there are', async () => {
+    const logLines: string[] = [];
+    const { harness, results } = await run({ logLines, steps: (upload) => [...writeSteps(upload!.storedFilename, scriptReading([MONTHS, TOTAL_ROW])), finalizeStep(upload!.storedFilename, { declaredSettings: [{ ...MONTHS, label: ' Older  than ' }, { ...TOTAL_ROW, min: 1 }] })] });
+    expect(results[0]!.isError).toBe(false);
+    expect(JSON.parse(harness.repos.versions.findFinal(harness.execution.id)!.declaredSettings!)).toEqual([MONTHS, TOTAL_ROW]);
+    expect(logLines.join('\n')).toContain('"settingCount":2');
+    expect(logLines.join('\n')).not.toMatch(/Older than|total_row/);
+  });
+
+  it.each([['left out', {}], ['an empty list', { declaredSettings: [] }]])('stores NULL when settings are %s', async (_name, args) => {
+    const { harness } = await run({ steps: (upload) => [...writeSteps(upload!.storedFilename), finalizeStep(upload!.storedFilename, args)] });
+    expect(harness.repos.versions.findFinal(harness.execution.id)).toMatchObject({ isFinal: true, declaredSettings: null });
+  });
+
+  it.each<[string, string, readonly unknown[], string]>([
+    ['a declaration that is not valid', scriptReading([MONTHS]), [{ ...MONTHS, default: 99 }], 'Setting 1 is not valid: its default is not a value it allows.'],
+    ['a setting when nothing reads the variable', MAIN_PY, [MONTHS], 'No script reads "months" from AUTOMATE_SETTINGS.'],
+    ['a setting the script does not name', scriptReading([MONTHS]), [MONTHS, TOTAL_ROW], 'No script reads "total_row" from AUTOMATE_SETTINGS.'],
+    ['a variable read with nothing declared', scriptReading([MONTHS]), [], 'Declare each setting it reads, or stop reading the variable.'],
+  ])('refuses %s, says how to fix it and finalizes nothing', async (_name, script, declaredSettings, hint) => {
+    const { harness, results } = await run({ steps: (upload) => [...writeSteps(upload!.storedFilename, script), finalizeStep(upload!.storedFilename, { declaredSettings })] });
+    expect(results[0]!.isError).toBe(true);
+    expect(text(results[0]!.output)).toContain(hint);
+    expect(finalCount(harness)).toBe(0);
+  });
+
+  it('does not count a setting that only a test reads', async () => {
+    const { results } = await run({ steps: (upload) => [...writeSteps(upload!.storedFilename), { call: { tool: 'write_test', args: { path: 'test_main.py', content: 'import os\n\ndef test_x():\n    os.environ["AUTOMATE_SETTINGS"] = \'{"months": 9}\'\n' } } }, finalizeStep(upload!.storedFilename, { declaredSettings: [MONTHS] })] });
+    expect(text(results[0]!.output)).toContain('No script reads "months"');
   });
 
   it('seals an open draft first and finalizes that version, untested', async () => {

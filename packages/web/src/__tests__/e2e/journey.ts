@@ -16,7 +16,7 @@ export interface Journey { readonly base: string; readonly log: () => string; st
 
 /** One file the scripted run makes, and what the script says about it. */
 export interface ScriptedResult { readonly filename: string; readonly title: string; readonly content: string; readonly reads: string; readonly notes?: readonly string[] }
-interface JourneyOptions { readonly personal?: readonly string[]; readonly result?: ScriptedResult }
+interface JourneyOptions { readonly personal?: readonly string[]; readonly result?: ScriptedResult; readonly setting?: boolean }
 
 /** Start the app and wait until it says where it listens. */
 export async function startJourney(options: JourneyOptions = {}): Promise<Journey> {
@@ -36,12 +36,13 @@ export async function startJourney(options: JourneyOptions = {}): Promise<Journe
   return { base: await address, log: () => output, stop: async () => { child.stdin.end(); await exited; } };
 }
 
-/** A test with a fresh installation. Set `personal` to plant a Pi sign-in, or `result` to start connected and choose what the script makes. */
-export const test = base.extend<{ personal: readonly string[]; result: ScriptedResult | undefined; journey: Journey }>({
+/** A test with a fresh installation. Set `personal` to plant a Pi sign-in, `result` to start connected and choose what the script makes, or `setting` to start connected with a script that has a setting. */
+export const test = base.extend<{ personal: readonly string[]; result: ScriptedResult | undefined; setting: boolean; journey: Journey }>({
   personal: [[], { option: true }],
   result: [undefined, { option: true }],
-  journey: async ({ personal, result }, provide) => {
-    const journey = await startJourney({ personal, result });
+  setting: [false, { option: true }],
+  journey: async ({ personal, result, setting }, provide) => {
+    const journey = await startJourney({ personal, result, setting });
     await provide(journey);
     await journey.stop();
   },

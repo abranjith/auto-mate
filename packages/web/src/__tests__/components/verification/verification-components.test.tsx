@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { AutoMateError, CHECK_KEYS, ERROR_CODES, RUN_INTENT_CAVEATS, type ApprovalResponse, type Assumption, type ConversationEvent, type ExecutionSummary, type ProviderReadiness, type ReviewResponse, type RunIntentResponse, type ScriptRun, type VerificationReport as Report } from '@automate/core';
+import { AutoMateError, CHECK_KEYS, ERROR_CODES, RUN_INTENT_CAVEATS, SETTINGS_CHANGED_NOTE, type ApprovalResponse, type Assumption, type ConversationEvent, type ExecutionSummary, type ProviderReadiness, type ReviewResponse, type RunIntentResponse, type ScriptRun, type VerificationReport as Report } from '@automate/core';
 import { VerificationReport } from '../../../components/verification/verification-report';
 import { RunIntentPanel, type RunIntentPanelProps } from '../../../components/verification/run-intent-panel';
 import { TechnicalDetailsContext } from '../../../components/shared/use-technical-details';
@@ -72,6 +72,18 @@ describe('RunIntentPanel', () => {
   const assumption = (over: Partial<Assumption> = {}): Assumption => ({ source: 'stated_by_ai', question: null, answer: 'Refunds count as negative.', technical: false, ...over });
   const text = () => document.body.textContent ?? '';
 
+  it('shows each setting, and says what the checks covered only when one was changed', () => {
+    const usual = { label: 'Older than', value: '6 months', usual: '6 months', changed: false };
+    const { rerender } = render(panel(intent()));
+    expect(screen.queryByText('Settings for this run')).toBeNull();
+    rerender(panel(intent({ settings: [usual] })));
+    const item = () => within(screen.getByText('Settings for this run').parentElement!).getByRole('listitem').textContent;
+    expect(item()).toBe('Older than: 6 months');
+    expect(screen.queryByText(SETTINGS_CHANGED_NOTE)).toBeNull();
+    rerender(panel(intent({ settings: [{ ...usual, value: '12 months', changed: true }] })));
+    expect(item()).toBe('Older than: 12 monthsChanged. Usually 6 months.');
+    expect(screen.getByText(SETTINGS_CHANGED_NOTE)).toBeTruthy();
+  });
   it('answers the three questions in order, in plain words', () => {
     render(panel(intent({ inputs: [{ uploadId: 1, originalFilename: 'sales.xlsx', byteSize: 2048, shortSha256: 'c', sheets: ['Q1', 'Q2'] }], assumptions: [assumption(), assumption({ source: 'answered_by_you', question: 'Blank regions?', answer: 'Keep them' })] })));
     expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['Run this on your file?', 'What it will read', 'What it will make', 'What was assumed', 'Before you run it']);

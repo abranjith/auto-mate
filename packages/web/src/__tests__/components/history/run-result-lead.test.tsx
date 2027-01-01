@@ -24,7 +24,7 @@ const at = '2026-12-31T10:00:00.000Z';
 const ran: ConversationEvent = { seq: 3, type: 'run_finished', scriptRunId: 1, status: 'succeeded', exitCode: 0, durationMs: 5, declaredOutputCount: 1, producedOutputCount: 1, outputTruncated: false, at };
 const execution = (status: ExecutionStatus): ExecutionSummary => ({ id: 9, taskId: 3, status, trigger: 'manual', retryOfExecutionId: null, provider: null, model: null, usage: {}, startedAt: at, completedAt: null, durationMs: null, error: null, createdAt: at });
 const record = (status: ExecutionStatus, over: Partial<RunRecord> = {}) => ({ execution: { ...execution(status), runNumber: 1, errorCode: null, errorMessage: null }, personWords: { guidance: null, reviewFeedback: null }, chain: { previous: null, next: [] }, inputs: [], reuse: null, checks: null, evidence: evidence(), scriptAccount: ['Left out 2 rows.'], ...over } as unknown as RunRecord);
-const saveable: SavePreviewResponse = { saveable: true, reason: null, alreadySaved: null, defaultName: 'Totals', promoteTarget: null, keeps: { inputs: [], ruleCount: 0, noteCount: 0 }, readsWallClock: [] };
+const saveable: SavePreviewResponse = { saveable: true, reason: null, alreadySaved: null, defaultName: 'Totals', promoteTarget: null, keeps: { inputs: [], ruleCount: 0, noteCount: 0, settings: [] }, lostSettings: [], readsWallClock: [] };
 
 function show(status: ExecutionStatus, over: Partial<RunResultLeadProps> = {}) {
   const props: RunResultLeadProps = { execution: execution(status), events: [ran], artifacts: list([artifact()]), record: record(status), ...over };

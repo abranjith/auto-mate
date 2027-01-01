@@ -18,6 +18,7 @@ import type { ArtifactType } from '../contracts/generation-api';
 import { UNRESTRICTED_RUN_REMINDER } from './safeguard';
 import type { CheckKey, CheckStatus } from './verification';
 import type { AsOf } from '../reuse/as-of';
+import type { RunSetting } from '../reuse/task-settings';
 import type { Assumption } from './assumptions';
 import type { CompatibilityReport } from '../reuse/compatibility';
 
@@ -72,6 +73,8 @@ export interface RunIntent {
   readonly assumptions: readonly Assumption[];
   /** Why the list may be incomplete, in plain words. `null` when it is complete. */
   readonly assumptionsNote: string | null;
+  /** The values this run uses. Left out for code without settings. Untrusted text. */
+  readonly settings?: readonly RunSetting[];
   /** The date the script is told is today, or `null` for a run made before runs had one. */
   readonly asOf: AsOf | null;
   readonly reuse?: { readonly templateName: string; readonly revisionNumber: number; readonly revisionDigestShort: string; readonly compatibility: { readonly status: CompatibilityReport['status']; readonly advisories: readonly string[] }; readonly runtimeChanges: readonly string[] } | null;

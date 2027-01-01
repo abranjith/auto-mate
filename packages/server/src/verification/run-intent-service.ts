@@ -20,6 +20,8 @@ import {
   describeRuntime,
   parseOutputManifest,
   shortDigest,
+  describeRunSettings,
+  effectiveSettings,
   REUSE_INTENT_CAVEAT,
   isSavedCodeRun,
   describeCompatibilityFinding,
@@ -99,6 +101,7 @@ export class RunIntentService {
     const resolved = this.deps.inputResolver?.resolve(executionId) ?? resolveGeneratedInputs(this.deps.uploads.listByTask(taskId));
     const asOf = asOfOf(execution);
     const report = reuse?.compatibilityReport ? JSON.parse(reuse.compatibilityReport) as CompatibilityReport : null;
+    const { declared, values } = effectiveSettings(version.declaredSettings, execution.settingValues);
     return {
       executionId,
       codeVersion: { id: version.id, shortDigest: shortDigest(run.contentDigest), contentDigest: run.contentDigest, fileCount: version.files.length, lineCount: version.files.reduce((sum, { content }) => sum + countLines(content), 0), entrypoint: version.entrypoint },
@@ -113,6 +116,7 @@ export class RunIntentService {
       tests: { total: count(tests.total), passed: count(tests.passed), fixtureRowCount: count(tests.fixtureRowCount) },
       runtime: { fingerprint: run.runtimeFingerprint, description: describeRuntime(runtime), packages: runtime.packages.map(({ name, version: packageVersion }) => ({ name, version: packageVersion })) },
       ...this.assumptions(executionId, version, resolved, reuse, asOf),
+      ...(declared.length ? { settings: describeRunSettings(declared, values) } : {}),
       asOf,
       reuse: reuse && isSavedCodeRun(reuse.kind as 'run' | 'replay' | 'repair') ? { templateName: reuse.templateName, revisionNumber: reuse.revisionNumber, revisionDigestShort: shortDigest(reuse.revisionDigest), compatibility: { status: report?.status ?? 'compatible', advisories: report?.findings.filter((finding) => finding.severity === 'advisory').map((finding) => describeCompatibilityFinding(finding).headline) ?? [] }, runtimeChanges: this.runtimeChanges(execution, reuse.kind, report, runtime) } : null,
       caveats: reuse && isSavedCodeRun(reuse.kind as 'run' | 'replay' | 'repair') ? [...RUN_INTENT_CAVEATS, REUSE_INTENT_CAVEAT] : [...RUN_INTENT_CAVEATS],

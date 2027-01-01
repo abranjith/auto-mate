@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MANIFEST_FILENAME, SYNTHETIC_DATA_WARNING, renderCodeContract, type CodeContractContext } from '../../generation/code-contract';
+import { MANIFEST_FILENAME, SETTINGS_RULE, SYNTHETIC_DATA_WARNING, renderCodeContract, type CodeContractContext } from '../../generation/code-contract';
 import { SAFEGUARD_RULES, safeguardInstruction } from '../../verification/safeguard';
 import { ARTIFACT_TYPES } from '../../contracts/generation-api';
 
@@ -54,6 +54,12 @@ describe('renderCodeContract', () => {
     expect(rule).toContain('works out while it runs');
     expect(rule).toContain('Never write a count you saw in the test data.');
     expect(rule).toContain('Write an empty list');
+  });
+
+  it('asks for settings only where the request states a value, read with a default and tested with another value', () => {
+    const rule = renderCodeContract(context).split('\n').find((line) => line.startsWith('13. '));
+    expect(rule).toBe(`13. ${SETTINGS_RULE}`);
+    for (const part of ['declaredSettings', 'AUTOMATE_SETTINGS', 'uses its own default', 'Never make a setting of a column name, a file name, or a business rule', 'a value other than its default']) expect(rule).toContain(part);
   });
 
   it('states the attempt budget and what to do when it is spent', () => {

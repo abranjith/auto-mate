@@ -59,11 +59,11 @@ describe('migration 0005 (FEAT-107)', () => {
       const after = snapshot(connection);
       for (const table of COUNTED) expect(after[table], table).toHaveLength((before[table] as unknown[]).length);
       expect(after.conversation_event).toEqual(before.conversation_event);
-      expect((after.code_version as Record<string, unknown>[]).map(({ assumptions, ...rest }) => { expect(assumptions).toBeNull(); return rest; })).toEqual(before.code_version);
+      expect((after.code_version as Record<string, unknown>[]).map(({ assumptions, declared_settings, ...rest }) => { expect([assumptions, declared_settings]).toEqual([null, null]); return rest; })).toEqual(before.code_version);
       expect(after.code_file).toEqual(before.code_file);
       expect(after.generation_attempt).toEqual(before.generation_attempt);
       expect(after.synthetic_fixture).toEqual(before.synthetic_fixture);
-      expect((after.execution as Record<string, unknown>[]).map(({ review_feedback, reviewed_at, as_of_at, as_of_date, as_of_timezone, as_of_source, ...rest }) => { expect([review_feedback, reviewed_at, as_of_at, as_of_date, as_of_timezone, as_of_source]).toEqual([null, null, null, null, null, null]); return rest; })).toEqual(before.execution);
+      expect((after.execution as Record<string, unknown>[]).map(({ review_feedback, reviewed_at, as_of_at, as_of_date, as_of_timezone, as_of_source, setting_values, ...rest }) => { expect([review_feedback, reviewed_at, as_of_at, as_of_date, as_of_timezone, as_of_source, setting_values]).toEqual([null, null, null, null, null, null, null]); return rest; })).toEqual(before.execution);
       const seqs = (connection.client.prepare('SELECT seq FROM conversation_event WHERE execution_id = 2 ORDER BY seq').all() as { seq: number }[]).map(({ seq }) => seq);
       expect(seqs).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
       expect(connection.client.prepare('PRAGMA foreign_key_check').all()).toEqual([]);

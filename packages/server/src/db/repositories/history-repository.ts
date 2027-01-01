@@ -1,4 +1,4 @@
-import { artifactName, describeLimitBreach, excerptReason, HISTORY_STATUS_GROUPS, parseScriptAccount, RepositoryError, TERMINAL_STATUSES, type HistoryStatusGroup, type RunRecord, type RunTimelineItem, type RunTimelinePage, type TaskCounts, type TaskHistoryItem, type TaskHistoryPage } from '@automate/core';
+import { artifactName, describeLimitBreach, describeRunSettings, effectiveSettings, excerptReason, HISTORY_STATUS_GROUPS, parseScriptAccount, RepositoryError, TERMINAL_STATUSES, type HistoryStatusGroup, type RunRecord, type RunTimelineItem, type RunTimelinePage, type TaskCounts, type TaskHistoryItem, type TaskHistoryPage } from '@automate/core';
 import type { DatabaseConnection } from '../client';
 import { presentEvidence } from './result-evidence-repository';
 import { escapeLike } from '../like-sql';
@@ -91,7 +91,7 @@ export class HistoryRepository {
   /** Build a summary record; owning feature routes retain the full detail. */
   getRunRecord(executionId: number): RunRecord | undefined {
     return this.read(() => {
-      const e = this.one(`select id, task_id taskId, status, trigger, retry_of_execution_id retryOfExecutionId, guidance, review_feedback reviewFeedback, provider, model, error_code errorCode, error_message errorMessage, created_at createdAt, started_at startedAt, completed_at completedAt, duration_ms durationMs, as_of_at asOfAt, as_of_date asOfDate, as_of_timezone asOfTimezone, as_of_source asOfSource, ${RUN_NUMBER_SQL} runNumber from execution e where id = ?`, [executionId]);
+      const e = this.one(`select id, task_id taskId, status, trigger, retry_of_execution_id retryOfExecutionId, guidance, review_feedback reviewFeedback, provider, model, error_code errorCode, error_message errorMessage, created_at createdAt, started_at startedAt, completed_at completedAt, duration_ms durationMs, as_of_at asOfAt, as_of_date asOfDate, as_of_timezone asOfTimezone, as_of_source asOfSource, setting_values settingValues, ${RUN_NUMBER_SQL} runNumber from execution e where id = ?`, [executionId]);
       if (!e) return undefined;
       return this.recordSections(e);
     });
@@ -111,7 +111,7 @@ export class HistoryRepository {
     const inputs = this.all('select id, original_filename originalFilename, format, byte_size byteSize, sha256 from upload where task_id = ? order by id', [taskId]).map((row) => ({ id: number(row.id), originalFilename: text(row.originalFilename), format: text(row.format), byteSize: number(row.byteSize), sha256: text(row.sha256) }));
     const sends = this.one('select count(*) sends, max(t.provider) provider, max(t.model) model, max(c.granted_at) grantedAt from disclosure_transmission t join disclosure_consent c on c.id = t.consent_id where t.execution_id = ?', [id]);
     const questions = this.one("select count(q.id) total, sum(q.answer_source is not null) answered, sum(q.answer_source = 'user') byPerson, sum(q.answer_source = 'seeded') seeded, sum(q.answer_source = 'default') defaulted, sum(c.status = 'declined') declined, sum(q.follow_up_of_question_id is not null) followUps from clarification c join clarification_question q on q.clarification_id = c.id where c.execution_id = ?", [id]);
-    const version = this.one('select id, attempt, content_digest digest, tests_passed testsPassed from code_version where execution_id = ? and is_final = 1 order by id desc limit 1', [id]);
+    const version = this.one('select id, attempt, content_digest digest, tests_passed testsPassed, declared_settings declaredSettings from code_version where execution_id = ? and is_final = 1 order by id desc limit 1', [id]);
     const attempts = this.one('select count(*) n from generation_attempt where execution_id = ?', [id]);
     const check = this.one('select status, blocking_count blockingCount, advisory_count advisoryCount, summary, runtime_detail runtimeDetail from verification_run where execution_id = ? order by id desc limit 1', [id]);
     const approval = this.one("select decided_at decidedAt, acknowledged_warnings acknowledgedWarnings from execution_approval where execution_id = ? and decision = 'approved' order by id desc limit 1", [id]);
@@ -176,7 +176,13 @@ function presentRecord(e: SqlRow, s: Sections): RunRecord {
     transcript: { lastSeq: number(s.seq?.n) },
     reuse: s.reuse ? { ...reuseSummary(s.reuse)!, revisionDigestShort: text(s.reuse.revisionDigest).slice(0, 12), compatibility: typeof s.reuse.compatibilityReport === 'string' ? compatibilitySummary(s.reuse.compatibilityReport) : null, instructions: s.reuse.reuseKind === 'repair' && e.guidance ? text(e.guidance).split('\n') : null } : null,
     asOf: e.asOfAt && e.asOfDate && e.asOfTimezone && e.asOfSource ? { at: number(e.asOfAt), date: text(e.asOfDate), timeZone: text(e.asOfTimezone), source: text(e.asOfSource) as 'now' | 'chosen' | 'copied' } : null,
+    ...runSettings(v?.declaredSettings, e.settingValues),
   };
+}
+/** The settings the run used. Text that cannot be read is left out, so the rest of the record still opens. */
+function runSettings(declaration: unknown, stored: unknown): Pick<RunRecord, 'settings'> {
+  if (typeof declaration !== 'string') return {};
+  try { const { declared, values } = effectiveSettings(declaration, typeof stored === 'string' ? stored : null); return { settings: describeRunSettings(declared, values) }; } catch { return {}; }
 }
 function compatibilitySummary(raw: string): { status: string; advisoryCount: number } | null {
   try { const report = JSON.parse(raw) as { status: string; findings: { severity: string }[] }; return { status: report.status, advisoryCount: report.findings.filter((item) => item.severity === 'advisory').length }; }

@@ -20,8 +20,9 @@ it('adds the time by hand without rebuilding the saved-task table or losing a ro
     const before = read();
     migrateDatabase(database.connection);
     const [templates, ...others] = read();
-    expect(templates).toEqual([{ ...before[0]![0], manual_minutes: null }]);
-    expect(others).toEqual(before.slice(1));
+    expect(templates).toEqual([{ ...before[0]![0], manual_minutes: null, edited_description: null }]);
+    const [revision, ...copies] = before.slice(1);
+    expect(others).toEqual([[{ ...revision![0], declared_settings: null, restored_from_revision_number: null }], ...copies]);
     expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
   } finally { database.dispose(); }
   expect(readFileSync(path.join(MIGRATIONS_FOLDER, MIGRATION, 'migration.sql'), 'utf8').trim()).toBe('ALTER TABLE `task_template` ADD `manual_minutes` integer;');

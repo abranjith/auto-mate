@@ -13,14 +13,17 @@ import {
   FinalizeScriptArgsSchema,
   buildDisclosurePayload,
   cleanStatedAssumptions,
+  SETTINGS_ENV_NAME,
+  validateDeclaredSettings,
   ValidationError,
   validateCodePath,
   type AgentToolDefinition,
   type DeclaredInput,
+  type DeclaredSetting,
   type UnnumberedConversationEvent,
 } from '@automate/core';
 import type { Logger } from 'pino';
-import type { CodeVersionRow } from '../../db/repositories/code-version-repository';
+import type { CodeFileRow, CodeVersionRow } from '../../db/repositories/code-version-repository';
 import type { ExecutionRepository } from '../../db/repositories/execution-repository';
 import type { UploadProfileRepository } from '../../db/repositories/upload-profile-repository';
 import type { UploadRepository } from '../../db/repositories/upload-repository';
@@ -40,7 +43,7 @@ export interface FinalizeResult { readonly codeVersionId: number; readonly diges
 export function createFinalizeScriptTool(deps: FinalizeScriptToolDependencies): AgentToolDefinition<typeof FinalizeScriptArgsSchema> {
   return {
     name: 'finalize_script',
-    description: 'Choose the version to hand to the application: the files written since the last test run, or else the most recently tested version. Give the entrypoint script, a plain-English summary for a non-programmer, the input files and columns the script needs, every output it writes (the same entries as manifest.json), and the assumptions you made. Call it exactly once, then stop. A version whose tests did not pass may still be finalized; the application checks it independently before anything runs on real data.',
+    description: 'Choose the version to hand to the application: the files written since the last test run, or else the most recently tested version. Give the entrypoint script, a plain-English summary for a non-programmer, the input files and columns the script needs, every output it writes (the same entries as manifest.json), the assumptions you made, and any settings the person may want to change next time. Call it exactly once, then stop. A version whose tests did not pass may still be finalized; the application checks it independently before anything runs on real data.',
     parameters: FinalizeScriptArgsSchema,
     execute: async (args, context) => finalize(deps, executionIdOf(context), args),
   };
@@ -51,12 +54,24 @@ async function finalize(deps: FinalizeScriptToolDependencies, executionId: numbe
   if (existing) throw new ValidationError(`This run already finalized attempt ${existing.attempt}; it cannot be finalized twice. Stop here.`);
   const version = chooseVersion(deps, executionId);
   const entrypoint = validateCodePath(args.entrypoint, 'script');
-  const scripts = deps.versions.listFiles([version.id]).filter(({ role }) => role === 'script').map(({ path }) => path);
+  const files = deps.versions.listFiles([version.id]);
+  const scripts = files.filter(({ role }) => role === 'script').map(({ path }) => path);
   if (!scripts.includes(entrypoint)) throw new ValidationError(`\`${entrypoint}\` is not a script in attempt ${version.attempt}. Scripts in it: ${scripts.join(', ') || 'none'}.`);
   assertColumnsExist(deps, executionId, args.declaredInputs);
-  const final = deps.workspace.finalize(version.id, { entrypoint, summary: args.summary, declaredInputs: args.declaredInputs, declaredOutputs: args.declaredOutputs, assumptions: cleanStatedAssumptions(args.assumptions) });
-  deps.logger.info({ executionId, codeVersionId: final.id, digest: final.contentDigest, testsPassed: final.testsPassed }, 'code version finalized');
+  const declaredSettings = validateDeclaredSettings(args.declaredSettings ?? []);
+  assertSettingsAreRead(files, declaredSettings);
+  const final = deps.workspace.finalize(version.id, { entrypoint, summary: args.summary, declaredInputs: args.declaredInputs, declaredOutputs: args.declaredOutputs, assumptions: cleanStatedAssumptions(args.assumptions), declaredSettings });
+  deps.logger.info({ executionId, codeVersionId: final.id, digest: final.contentDigest, testsPassed: final.testsPassed, settingCount: declaredSettings.length }, 'code version finalized');
   return { codeVersionId: final.id, digest: final.contentDigest!, attempt: final.attempt, testsPassed: final.testsPassed };
+}
+
+/** Settings and code must agree: a setting nothing reads would change nothing, and one that is not declared can never be changed. */
+function assertSettingsAreRead(files: readonly CodeFileRow[], settings: readonly DeclaredSetting[]): void {
+  const code = files.filter(({ role }) => role !== 'test').map(({ content }) => content).join('\n');
+  const reads = code.includes(SETTINGS_ENV_NAME);
+  if (reads && settings.length === 0) throw new ValidationError(`The script reads ${SETTINGS_ENV_NAME}, but declaredSettings is empty. Declare each setting it reads, or stop reading the variable.`);
+  const unread = settings.filter(({ name }) => !reads || !new RegExp(`\\b${name}\\b`).test(code)).map(({ name }) => `"${name}"`);
+  if (unread.length) throw new ValidationError(`No script reads ${unread.join(', ')} from ${SETTINGS_ENV_NAME}. Read each declared setting there by its name, with its default when it is absent, or do not declare it.`);
 }
 
 /** Seal an open draft that has files and use it; otherwise use the most recent sealed version. */

@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import { describeAsOf, describeCompatibilityStatus, describeRunState, formatDurationMs, isSavedCodeRun, type CompatibilityReport, type RunRecord } from '@automate/core';
 import { useRunRecord } from '../../api/history-queries';
 import { ds } from '../../design-system/tokens';
+import { RunSettings } from '../run-settings';
 import { RecordSection } from './record-section';
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
@@ -29,6 +30,7 @@ export function RunRecordPanel({ executionId }: { executionId: number }) {
     <p className={ds.statusMuted}>{state.label}</p>
     {record.reuse ? <RecordSection title="Saved task" summary={reuseSummary(record.reuse)} executionId={executionId} /> : null}
     <p className={ds.hint}>{record.asOf ? describeAsOf(record.asOf) : 'As of: not recorded (this run predates as-of dates)'}</p>
+    {record.settings?.length ? <section className={ds.stackTight}><h3 className={ds.fieldLabel}>Settings for this run</h3><RunSettings settings={record.settings} /></section> : null}
     {record.reuse?.instructions ? <pre className={ds.historyPrompt}>{record.reuse.instructions.join('\n')}</pre> : null}
     {record.personWords.guidance ? <p>Your guidance for this run: {record.personWords.guidance}</p> : null}
     {record.personWords.reviewFeedback ? <p>Your review: {record.personWords.reviewFeedback}</p> : null}

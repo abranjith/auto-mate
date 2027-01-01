@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { AutoMateError, ERROR_CODES, describeArtifactType, formatBytes, type ApprovalResponse, type RunIntentResponse, type VerificationReport as Report } from '@automate/core';
 import { ds } from '../../design-system/tokens';
 import { CURRENT_STEP_ID } from '../shared/current-step';
+import { RunSettings } from '../run-settings';
 import { UntrustedText } from '../shared/untrusted-text';
 import { useShowTechnical } from '../shared/use-technical-details';
 import { AssumptionList } from './assumption-list';
@@ -71,8 +72,8 @@ function useDecision({ onDecide, onStale }: Pick<RunIntentPanelProps, 'onDecide'
 }
 
 /**
- * The approval gate: what the run will read, what it will make, and what was
- * assumed, then its warnings and the caveats that are always true. Nothing
+ * The approval gate: what the run will read, what it will make, its settings if
+ * it has any, and what was assumed, then its warnings and the caveats that are always true. Nothing
  * runs until a person chooses.
  */
 export function RunIntentPanel({ data, onDecide, onStale, report, reportFailed = false, onRetryReport = () => undefined, notice }: RunIntentPanelProps) {
@@ -90,6 +91,7 @@ export function RunIntentPanel({ data, onDecide, onStale, report, reportFailed =
       <div className={ds.lines}>
         <div className={ds.line}><h3 className={ds.fieldLabel}>What it will read</h3><Reads inputs={intent.inputs} /></div>
         <div className={ds.line}><h3 className={ds.fieldLabel}>What it will make</h3><Makes outputs={intent.outputs} /></div>
+        {intent.settings?.length ? <div className={ds.line}><h3 className={ds.fieldLabel}>Settings for this run</h3><RunSettings settings={intent.settings} checked /></div> : null}
         <div className={ds.line}><h3 className={ds.fieldLabel}>What was assumed</h3><Assumed intent={intent} /></div>
       </div>
       {intent.reuse ? <SavedTaskNotes reuse={intent.reuse} /> : null}

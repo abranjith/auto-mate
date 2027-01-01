@@ -24,6 +24,17 @@ export function toManualMinutes(text: string, unit: ManualTimeUnit): ManualTimeR
 }
 
 /**
+ * Turn a stored by-hand time back into what a person would type.
+ * @param minutes Whole minutes, or null when there is no answer.
+ * @returns The amount and unit. Hours are used only for an exact quarter of an hour, so reading it back gives the same time.
+ * @example manualTimeInput(150) // { text: '2.5', unit: 'hours' }
+ */
+export function manualTimeInput(minutes: number | null): { readonly text: string; readonly unit: ManualTimeUnit } {
+  if (minutes === null) return { text: '', unit: 'minutes' };
+  return minutes >= 60 && minutes % 15 === 0 ? { text: String(minutes / 60), unit: 'hours' } : { text: String(minutes), unit: 'minutes' };
+}
+
+/**
  * Whether a number can be stored as a by-hand time.
  * @param minutes The number to check.
  * @returns True for a whole number from 1 to {@link MANUAL_MINUTES_MAX}.

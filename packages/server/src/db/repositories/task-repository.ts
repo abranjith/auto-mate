@@ -3,7 +3,7 @@ import { AutoMateError, RepositoryError, TERMINAL_STATUSES, TaskHasOpenRunError,
 import type { DatabaseConnection } from '../client';
 import { artifact, execution, task, upload } from '../schema';
 import { asOfColumns, newAsOf } from '../../execution/as-of-storage';
-import type { AsOf } from '@automate/core';
+import type { AsOf, SettingValues } from '@automate/core';
 
 type Tx = Parameters<Parameters<DatabaseConnection['db']['transaction']>[0]>[0];
 
@@ -26,10 +26,10 @@ export class TaskRepository {
   constructor(private readonly connection: DatabaseConnection) {}
 
   /** Create a saved-task run and every related row in one outer transaction. */
-  createNamedWithExecution(name: string, description: string, asOf: AsOf, within: (tx: Tx, taskId: number, executionId: number) => void, guidance?: string | null) {
+  createNamedWithExecution(name: string, description: string, asOf: AsOf, within: (tx: Tx, taskId: number, executionId: number) => void, run: { readonly guidance?: string; readonly settingValues?: SettingValues } = {}) {
     return this.connection.db.transaction((tx) => {
       const createdTask = tx.insert(task).values({ name, description }).returning().get();
-      const createdExecution = tx.insert(execution).values({ taskId: createdTask.id, guidance: guidance ?? null, ...asOfColumns(asOf) }).returning().get();
+      const createdExecution = tx.insert(execution).values({ taskId: createdTask.id, guidance: run.guidance ?? null, settingValues: run.settingValues ? JSON.stringify(run.settingValues) : null, ...asOfColumns(asOf) }).returning().get();
       within(tx, createdTask.id, createdExecution.id);
       return { task: createdTask, execution: createdExecution };
     });

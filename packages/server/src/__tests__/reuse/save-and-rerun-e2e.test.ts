@@ -5,7 +5,7 @@ import { getIngestionConfig } from '../../config/env';
 import { TemplateRepository } from '../../db/repositories/template-repository';
 import { RuntimeEnvironmentRepository } from '../../db/repositories/runtime-environment-repository';
 import { UploadFileStore, UploadService, ProfileService } from '../../ingestion/index';
-import { SaveService, CompatibilityService, ReuseRunService } from '../../reuse/index';
+import { SaveService, TemplateEditService, CompatibilityService, ReuseRunService } from '../../reuse/index';
 import { createVerificationHarness, type VerificationHarness } from '../support/verification-harness';
 import { stageProfiledUpload, sentinelCsv } from '../support/generation-fixtures';
 import { createApp } from '../../app';
@@ -112,7 +112,7 @@ describe('saved-task HTTP routes', () => {
     const runs = new ReuseRunService({ connection, tasks: h.repos.tasks, executions: h.repos.executions, templates, reuse: h.repos.reuse, versions: h.repos.versions, uploads, inputs: h.inputs, fixtures: h.fixtureService, workspace: h.workspace, verification: h.verification, compatibility, registry: h.registry, logger: h.logger });
     const repairs = new RepairService({ connection, tasks: h.repos.tasks, executions: h.repos.executions, templates, reuse: h.repos.reuse, uploads: h.repos.uploads, profiles: h.repos.profiles, uploadService: uploads, disclosure: h.disclosure, consents: h.repos.consents, preflight: h.preflight, compatibility, registry: h.registry, logger: h.logger });
     const config = { host: '127.0.0.1', port: 0, logLevel: 'silent' as const, maxConcurrentExecutions: 5, allowedOrigins: [], nodeEnv: 'test' };
-    const app = createApp({ logger: h.logger, dataRoot: h.store.root, version: 'test', paths: h.store.paths, getSchemaVersion: () => '11', serverConfig: config, conversation: { tasks: h.repos.tasks, executions: h.repos.executions, events: h.repos.events, registry: h.registry, disclosure: h.disclosure, preflight: h.preflight, consents: h.repos.consents }, templates: { templates, reuse: h.repos.reuse, history, executions: h.repos.executions, save, compatibility, runs, repairs } });
+    const app = createApp({ logger: h.logger, dataRoot: h.store.root, version: 'test', paths: h.store.paths, getSchemaVersion: () => '11', serverConfig: config, conversation: { tasks: h.repos.tasks, executions: h.repos.executions, events: h.repos.events, registry: h.registry, disclosure: h.disclosure, preflight: h.preflight, consents: h.repos.consents }, templates: { templates, reuse: h.repos.reuse, history, executions: h.repos.executions, save, edit: new TemplateEditService({ connection, templates, logger: h.logger }), compatibility, runs, repairs } });
     const server = app.listen(0, '127.0.0.1');
     try {
       await new Promise<void>((resolve) => server.once('listening', resolve));

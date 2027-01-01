@@ -60,8 +60,8 @@ describe('migration 0007', () => {
       migrateDatabase(c);
       const after = snapshot(c);
       for (const table of TABLES.filter((name) => name !== 'script_run' && name !== 'execution' && name !== 'code_version')) expect(after[table], table).toEqual(before[table]);
-      expect((after.code_version as Record<string, unknown>[]).map(({ assumptions, ...rest }) => { expect(assumptions).toBeNull(); return rest; })).toEqual(before.code_version);
-      expect((after.execution as Record<string, unknown>[]).map(({ as_of_at, as_of_date, as_of_timezone, as_of_source, ...rest }) => { expect([as_of_at, as_of_date, as_of_timezone, as_of_source]).toEqual([null, null, null, null]); return rest; })).toEqual(before.execution);
+      expect((after.code_version as Record<string, unknown>[]).map(({ assumptions, declared_settings, ...rest }) => { expect([assumptions, declared_settings]).toEqual([null, null]); return rest; })).toEqual(before.code_version);
+      expect((after.execution as Record<string, unknown>[]).map(({ as_of_at, as_of_date, as_of_timezone, as_of_source, setting_values, ...rest }) => { expect([as_of_at, as_of_date, as_of_timezone, as_of_source, setting_values]).toEqual([null, null, null, null, null]); return rest; })).toEqual(before.execution);
       expect((after.script_run as Record<string, unknown>[]).map(({ artifact_count, unregistered_output_count, ...rest }) => { expect([artifact_count, unregistered_output_count]).toEqual([null, null]); return rest; })).toEqual(before.script_run);
       const seqs = (c.client.prepare('SELECT seq FROM conversation_event WHERE execution_id = 1 ORDER BY seq').all() as { seq: number }[]).map(({ seq }) => seq);
       expect(seqs).toEqual(Array.from({ length: 20 }, (_, index) => index + 1));

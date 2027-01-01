@@ -9,3 +9,4 @@ export * from './compatibility';
 export * from './mapping';
 export * from './wording';
 export * from './manual-time';
+export * from './task-settings';

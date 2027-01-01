@@ -281,12 +281,12 @@ When implementation is complete, close these `.spec-lite/TODO.md` items: "Make a
 
 ## 8. State Tracking
 
-- [ ] TASK-001: Rename a saved task and edit its description
-- [ ] TASK-002: Restore an earlier revision
-- [ ] TASK-003: The AI declares settings, and approval shows them
-- [ ] TASK-004: Saved tasks keep their settings
-- [ ] TASK-005: Change settings when running a saved task
-- [ ] TASK-006: Correct the manual-time estimate
-- [ ] TASK-007: Prove the journey in a browser
+- [x] TASK-001: Rename a saved task and edit its description
+- [x] TASK-002: Restore an earlier revision
+- [x] TASK-003: The AI declares settings, and approval shows them
+- [x] TASK-004: Saved tasks keep their settings
+- [x] TASK-005: Change settings when running a saved task
+- [x] TASK-006: Correct the manual-time estimate
+- [x] TASK-007: Prove the journey in a browser
 
 Legend: [ ] Not started | [/] In progress | [x] Completed

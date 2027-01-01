@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — FEAT-121 Easier saved tasks
+
+- **Edit** on a saved task's page changes its name, its description, and the time by hand. What you originally asked is kept, and it is still what a repair sends. See [Rename, describe, and go back](docs/features/save-and-rerun.md#rename-describe-and-go-back).
+- **Use this revision again** brings back an earlier revision. It adds a copy as the newest revision and removes nothing.
+- **Settings.** When a request states a value you may want to change, such as "older than 6 months", the script can offer it as a setting. Change it under **Settings for this run** when you run the saved task with another file. Nothing is sent to the AI. The approval panel and the run record show the value used, and **Run again exactly** repeats it. Tasks saved earlier have no settings and work as before. See [Settings you can change](docs/features/save-and-rerun.md#settings-you-can-change).
+- When a repaired version loses a setting, the save dialog names it.
+- The as-of date on the run page is in a fold, **As of today**.
+- The saved task's page starts with **Run with another file**. Revisions, runs, and details open on request.
+- New routes: `PATCH /api/templates/:id` and `POST /api/templates/:id/revisions/:revisionId/restore`. `POST /api/templates/:id/runs` accepts `settings`.
+- `pnpm test:e2e` also covers saving a task and running it again with a changed setting.
+- Two migrations: five empty columns, and a trigger that keeps a revision's settings unchanged.
+
 ## Unreleased — FEAT-120 Results library
 
 - **Results** lists the files of every task, newest first. Open, download, or go to the run that made a file. See [Results library](docs/features/results-library.md).

@@ -73,7 +73,7 @@ The API binds to `127.0.0.1` by default. `AUTOMATE_HOST` and `AUTOMATE_PORT` can
 | `pnpm doctor`               | Report required prerequisites; warn when `uv` or Python is missing. |
 | `pnpm doctor --agent-smoke` | Open one real agent session with the saved selection and close it.  |
 | `pnpm dev`                  | Start the API and browser development servers.                      |
-| `pnpm test:e2e`             | Check the two key journeys in a real browser with a scripted AI.    |
+| `pnpm test:e2e`             | Check the three key journeys in a real browser with a scripted AI.  |
 | `pnpm build`                | Type-check core and server; build the browser bundle.               |
 | `pnpm test`                 | Run route generation, Vitest suites, and repository checks.         |
 | `pnpm typecheck`            | Type-check the workspace packages.                                  |

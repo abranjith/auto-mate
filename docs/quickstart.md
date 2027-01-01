@@ -112,14 +112,14 @@ pnpm typecheck
 pnpm test
 ```
 
-`pnpm test:e2e` checks two journeys in a real browser, at desktop and phone width: the first run, and a task from its file to a judged and downloaded result. It runs with a scripted AI service, so it needs no account and costs nothing. It builds the web app first and uses Playwright's Chromium, which you install once:
+`pnpm test:e2e` checks three journeys in a real browser, at desktop and phone width: the first run, a task from its file to a judged and downloaded result, and a saved task run again on a new file with a changed setting. It runs with a scripted AI service, so it needs no account and costs nothing. It builds the web app first and uses Playwright's Chromium, which you install once:
 
 ```sh
 pnpm --filter @automate/web exec playwright install chromium
 pnpm test:e2e
 ```
 
-To use Chrome or Edge from this computer instead, set `E2E_BROWSER_CHANNEL` to `chrome` or `msedge`. Run it when you change setup, sign-in, or the path from a new task to its result. CI does not run it.
+To use Chrome or Edge from this computer instead, set `E2E_BROWSER_CHANNEL` to `chrome` or `msedge`. Run it when you change setup, sign-in, the path from a new task to its result, or saved tasks. CI does not run it.
 
 The **CI** workflow (`.github/workflows/ci.yml`) runs them on Windows, macOS, and Linux, and then fails if a test changed a tracked file. `uv` is not installed there, so a test that needs it belongs in the **Live Python runtime** workflow, which runs when the Python runtime or the code around it changes.
 

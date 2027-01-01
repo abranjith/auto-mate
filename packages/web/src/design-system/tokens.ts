@@ -276,6 +276,9 @@ export const ds = {
   resultOpen: 'inline-flex min-h-9 pointer-coarse:min-h-11 cursor-pointer items-center text-left font-semibold text-[var(--accent)] underline-offset-[3px] [overflow-wrap:anywhere] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]',
   star: 'inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-xl leading-none text-[var(--accent)] hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]',
   dialogList: 'm-0 flex max-h-40 list-disc flex-col gap-1 overflow-y-auto pl-5 [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]',
+  // A saved task (FEAT-121): its lines, and the revisions under a fold.
+  savedPage: 'mx-auto flex w-full max-w-[47rem] flex-col gap-8 leading-normal [overflow-wrap:anywhere]',
+  revisionRow: 'flex flex-wrap items-center gap-x-4 gap-y-2 py-3 [&>:first-child]:min-w-0 [&>:first-child]:flex-[1_1_16rem]',
   exampleList: 'm-0 flex list-none flex-col gap-2 p-0',
   btnExample: 'flex min-h-11 w-full items-center rounded-lg border border-[var(--outline)] bg-[var(--surface-raised)] px-4 py-2 text-left [overflow-wrap:anywhere] hover:border-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]',
 } as const;

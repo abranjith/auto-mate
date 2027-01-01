@@ -25,7 +25,7 @@ While a task is running, the page refreshes itself every few seconds, so a task 
 | Tasks completed | Tasks with at least one result you accepted. Running the same task twice still counts as one. A conversation without a file counts when it finishes, because it has no review. |
 | Saved tasks run again | Those of them that ran a saved task, also when that saved task was deleted later. |
 | Files made | Every file kept from accepted runs, also one the script did not list. |
-| Time saved | The time by hand you gave when you saved the task, once for each rerun you accepted. The run it was saved from is not a rerun. |
+| Time saved | The time by hand you gave when you saved the task, or later with **Edit** on its page, once for each rerun you accepted. The run it was saved from is not a rerun. |
 
 The time comes only from [your own answer](save-and-rerun.md#how-to-use-it) when you save a task. Without one, Home says nothing about time. The time Auto-Mate took is not subtracted, because it includes waiting for you.
 

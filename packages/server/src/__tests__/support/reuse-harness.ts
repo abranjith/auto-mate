@@ -8,7 +8,7 @@ import { TemplateRepository } from '../../db/repositories/template-repository';
 import { RuntimeEnvironmentRepository } from '../../db/repositories/runtime-environment-repository';
 import { HistoryRepository } from '../../db/repositories/history-repository';
 import { UploadFileStore, UploadService, ProfileService } from '../../ingestion/index';
-import { SaveService, CompatibilityService, ReuseRunService, RepairService } from '../../reuse/index';
+import { SaveService, TemplateEditService, CompatibilityService, ReuseRunService, RepairService } from '../../reuse/index';
 import type { FakePythonRun } from '../../execution/testing/fake-python-runner';
 import { createVerificationHarness, type VerificationHarness } from './verification-harness';
 import { finalizeStep, writeSteps, type HarnessOptions } from './generation-harness';
@@ -29,10 +29,11 @@ export function reuseServices(h: VerificationHarness) {
   const limits = getIngestionConfig(); const store = new UploadFileStore(h.store.paths);
   const uploads = new UploadService({ uploads: h.repos.uploads, profiles: h.repos.profiles, store, profiler: new ProfileService({ uploads: h.repos.uploads, profiles: h.repos.profiles, store, limits, logger: h.logger }), limits, logger: h.logger });
   const save = new SaveService({ connection, executions: h.repos.executions, tasks: h.repos.tasks, versions: h.repos.versions, approvals: h.repos.approvals, verifications: h.repos.verifications, profiles: h.repos.profiles, clarifications: h.repos.clarifications, events: h.repos.events, templates, reuse: h.repos.reuse, inputs: h.inputs, logger: h.logger });
+  const edit = new TemplateEditService({ connection, templates, logger: h.logger });
   const compatibility = new CompatibilityService({ templates, reuse: h.repos.reuse, executions: h.repos.executions, uploads: h.repos.uploads, profiles: h.repos.profiles, runtime, logger: h.logger });
   const runs = new ReuseRunService({ connection, tasks: h.repos.tasks, executions: h.repos.executions, templates, reuse: h.repos.reuse, versions: h.repos.versions, uploads, inputs: h.inputs, fixtures: h.fixtureService, workspace: h.workspace, verification: h.verification, compatibility, registry: h.registry, logger: h.logger });
   const repairs = new RepairService({ connection, tasks: h.repos.tasks, executions: h.repos.executions, templates, reuse: h.repos.reuse, uploads: h.repos.uploads, profiles: h.repos.profiles, uploadService: uploads, disclosure: h.disclosure, consents: h.repos.consents, preflight: h.preflight, compatibility, registry: h.registry, logger: h.logger });
-  return { connection, templates, runtime, history, uploads, save, compatibility, runs, repairs };
+  return { connection, templates, runtime, history, uploads, save, edit, compatibility, runs, repairs };
 }
 export type ReuseServices = ReturnType<typeof reuseServices>;
 
@@ -40,9 +41,9 @@ export type ReuseServices = ReturnType<typeof reuseServices>;
  * A harness whose first run was generated, verified, approved, run, and accepted.
  * Python runs are scripted generously so later reruns also produce an output.
  */
-export async function acceptedHarness(options: { readonly extraRuns?: readonly FakePythonRun[]; readonly script?: string; readonly safeguard?: HarnessOptions['safeguard']; readonly files?: HarnessOptions['files']; readonly finalize?: Record<string, unknown> } = {}): Promise<VerificationHarness> {
+export async function acceptedHarness(options: { readonly extraRuns?: readonly FakePythonRun[]; readonly script?: string; readonly safeguard?: HarnessOptions['safeguard']; readonly files?: HarnessOptions['files']; readonly finalize?: Record<string, unknown>; readonly logLines?: string[] } = {}): Promise<VerificationHarness> {
   const pythonRuns = [{}, {}, PRODUCING, ...(options.extraRuns ?? []), ...Array.from({ length: 12 }, (_, index) => (index % 2 ? PRODUCING : {}))];
-  const h = await createVerificationHarness({ pythonRuns, onApproved: () => undefined, ...(options.script ? { script: options.script } : {}), ...(options.safeguard ? { safeguard: options.safeguard } : {}), ...(options.files ? { files: options.files } : {}), ...(options.finalize ? { finalize: options.finalize } : {}) });
+  const h = await createVerificationHarness({ pythonRuns, onApproved: () => undefined, ...(options.script ? { script: options.script } : {}), ...(options.safeguard ? { safeguard: options.safeguard } : {}), ...(options.files ? { files: options.files } : {}), ...(options.finalize ? { finalize: options.finalize } : {}), ...(options.logLines ? { logLines: options.logLines } : {}) });
   await h.runToGate();
   await h.approve();
   await h.scriptRun.run(h.execution.id, new AbortController().signal);
@@ -62,9 +63,9 @@ export function stageSimilar(h: VerificationHarness, name = 'next.csv', csv = se
 }
 
 /** Check, start, verify, approve, run, and accept a saved-code run on a staged upload. */
-export async function runSavedToCompletion(h: VerificationHarness, s: ReuseServices, templateId: number, uploadId: number) {
+export async function runSavedToCompletion(h: VerificationHarness, s: ReuseServices, templateId: number, uploadId: number, settings?: Readonly<Record<string, unknown>>) {
   const checked = s.compatibility.checkStaged(templateId, { uploadIds: [uploadId], timeZone: 'UTC' });
-  const started = s.runs.start(templateId, { uploadIds: [uploadId], compatibilityDigest: checked.digest, asOf: checked.asOf, timeZone: 'UTC' });
+  const started = s.runs.start(templateId, { uploadIds: [uploadId], compatibilityDigest: checked.digest, asOf: checked.asOf, timeZone: 'UTC', ...(settings ? { settings } : {}) });
   await h.settledPhases(started.execution.id);
   await h.approve(started.execution.id);
   await h.scriptRun.run(started.execution.id, new AbortController().signal);
@@ -73,8 +74,8 @@ export async function runSavedToCompletion(h: VerificationHarness, s: ReuseServi
 }
 
 /** Script the next provider session to write and finalize code that reads `input`. */
-export function enqueueGeneration(h: VerificationHarness, input: string, requiredColumns: readonly { name: string; type: string }[] = [{ name: 'region', type: 'string' }]) {
-  h.provider.enqueue([{ events: [], steps: [...writeSteps(input), finalizeStep(input, { declaredInputs: [{ fileRole: input, requiredColumns }] })], result: { outcome: 'completed', stopReason: 'stop', usage: { turns: 1 } } }]);
+export function enqueueGeneration(h: VerificationHarness, input: string, requiredColumns: readonly { name: string; type: string }[] = [{ name: 'region', type: 'string' }], code: { readonly script?: string; readonly finalize?: Record<string, unknown> } = {}) {
+  h.provider.enqueue([{ events: [], steps: [...writeSteps(input, code.script), finalizeStep(input, { declaredInputs: [{ fileRole: input, requiredColumns }], ...code.finalize })], result: { outcome: 'completed', stopReason: 'stop', usage: { turns: 1 } } }]);
 }
 
 /** Count rows in a table, for "nothing was written" assertions. */

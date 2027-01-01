@@ -62,7 +62,7 @@ export async function startFullApp(options: FullAppOptions = {}) {
     connection.saved.add('acme');
     agent.configStore.save({ ...DEFAULT_AGENT_CONFIG, provider: 'acme', model: 'acme-small' });
   }
-  const { templates, save, compatibility, runs, repairs } = reuseServices(h);
+  const { templates, save, edit, compatibility, runs, repairs } = reuseServices(h);
   const setup = new SetupService({ meta: new AppMetaRepository(h.store.connection), configStore: agent.configStore, connection, tasks: h.repos.tasks, executions: h.repos.executions, logger });
   setupRef.current = setup;
   const app = createApp({
@@ -78,7 +78,7 @@ export async function startFullApp(options: FullAppOptions = {}) {
     artifacts: { artifacts, root: h.store.root, config, maxTablePageRows: artifactConfig.maxTablePageRows },
     history: { history, tasks: h.repos.tasks, deletion, config },
     home: { history, home: new HomeRepository(h.store.connection) },
-    templates: { templates, reuse: h.repos.reuse, history, executions: h.repos.executions, save, compatibility, runs, repairs },
+    templates: { templates, reuse: h.repos.reuse, history, executions: h.repos.executions, save, edit, compatibility, runs, repairs },
     ...(options.configureRoutes ? { configureRoutes: options.configureRoutes } : {}),
   });
   const server: Server = app.listen(0, '127.0.0.1');

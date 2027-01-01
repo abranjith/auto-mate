@@ -54,7 +54,7 @@ export class RepairService {
       this.deps.consents.attachToTask(consent.id, taskId);
       this.deps.preflight.persist(executionId, decisions, tx);
       this.deps.reuse.record(tx, { executionId, kind: 'repair', templateId, templateRevisionId: checked.revision.id, templateName: template.name, revisionNumber: checked.revision.revisionNumber, revisionDigest: checked.revision.contentDigest, compatibilityReport: checked.report, compatibilityDigest: checked.digest, mapping: request.mapping });
-    }, guidance);
+    }, { guidance });
     await this.deps.uploadService.moveAttached(created.task.id, claimed);
     this.deps.registry.start(created.execution, created.task);
     this.deps.logger.info({ templateId, revisionNumber: checked.revision.revisionNumber, executionId: created.execution.id }, 'saved-task repair started');

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { Link, createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
-import { ERROR_CODES, REUSE_NOTHING_SENT, renderMappingInstructions, type RepairMapping, type UploadResponse } from '@automate/core';
+import { ERROR_CODES, REUSE_NOTHING_SENT, renderMappingInstructions, type RepairMapping, type TemplateDetailResponse, type UploadResponse } from '@automate/core';
 import { getCompatibility, startTemplateRepair, startTemplateRun, useTemplate } from '../api/template-queries';
 import { SlotComposer } from '../components/saved/slot-composer';
 import { AsOfField } from '../components/saved/as-of-field';
@@ -9,47 +9,106 @@ import { CompatibilityReport } from '../components/saved/compatibility-report';
 import { MappingForm, choicesOf, initialMapping, withChoices } from '../components/saved/mapping-form';
 import { InstructionPreview } from '../components/saved/instruction-preview';
 import { RepairReview } from '../components/saved/repair-review';
+import { SettingsForm } from '../components/saved/settings-form';
+import { carryOver, readDraft, type SettingsDraft } from '../components/saved/settings-draft';
 import { ds } from '../design-system/tokens';
 
-function SavedRun() {
-  const { templateId } = Route.useParams(); const id = Number(templateId);
-  const template = useTemplate(id); const navigate = useNavigate();
+const NO_MAPPING: RepairMapping = { columns: [], sheets: [], decisions: [], note: null };
+
+/** The files put in each slot, and whether every slot has one. */
+function useSlots(inputCount: number) {
   const [slots, setSlots] = useState<(UploadResponse | null)[]>([]);
-  const [date, setDate] = useState<string | null>(null);
-  const [mapping, setMapping] = useState<RepairMapping>({ columns: [], sheets: [], decisions: [], note: null });
-  const [review, setReview] = useState(false);
+  const uploadIds = useMemo(() => slots.slice(0, inputCount).map((slot) => slot?.upload.id ?? 0), [slots, inputCount]);
+  const ready = inputCount > 0 && uploadIds.length === inputCount && uploadIds.every((uploadId) => uploadId > 0);
+  const setSlot = (position: number, upload: UploadResponse | null) => setSlots((current) => { if (current[position]?.upload.id === upload?.upload.id) return current; const next = [...current]; next[position] = upload; return next; });
+  return { slots, uploadIds, ready, setSlot };
+}
+
+/** Start the saved code once, and recover when the fit check or the saved task changed in the meantime. */
+function useStart(id: number, reload: { compatibility: () => void; template: () => Promise<TemplateDetailResponse | undefined> }) {
+  const navigate = useNavigate();
+  const [draft, setDraft] = useState<SettingsDraft>({});
+  const [reset, setReset] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   /** Blocks a second Start before the first click's re-render disables the button. */
   const starting = useRef(false);
+  /** Load the newest revision and its fit check, and keep what was entered when it is still allowed. */
+  const catchUp = async () => {
+    const settings = (await reload.template())?.currentRevision.settings;
+    if (settings) { const carried = carryOver(settings, draft); setDraft(carried.draft); setReset(carried.reset); }
+    reload.compatibility();
+  };
+  const start = async (request: Parameters<typeof startTemplateRun>[1]) => {
+    if (starting.current) return;
+    starting.current = true; setPending(true); setError(undefined); setReset(false);
+    try {
+      const created = await startTemplateRun(id, request);
+      await navigate({ to: '/tasks/$taskId', params: { taskId: String(created.task.id) } });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The saved task could not start.');
+      if ((cause as { code?: string }).code === ERROR_CODES.COMPATIBILITY_STALE) await catchUp();
+      starting.current = false;
+    } finally { setPending(false); }
+  };
+  return { draft, setDraft: (next: SettingsDraft) => { setReset(false); setDraft(next); }, reset, pending, error, start, catchUp };
+}
+
+/** The end of the panel: what happens next, **Start**, and why it cannot start yet. */
+function StartRow({ pending, blocked, onStart, onRepair }: { pending: boolean; blocked: boolean; onStart: () => void; onRepair: () => void }) {
+  return <><p className={ds.smallMuted}>{REUSE_NOTHING_SENT}</p>
+    <div className={ds.row}><button type="button" className={ds.btnMain} disabled={pending || blocked} {...(blocked ? { 'aria-describedby': 'why-not-start' } : {})} onClick={onStart}>{pending ? 'Starting…' : 'Start'}</button>
+      <button type="button" className={ds.btnPlain} onClick={onRepair}>Repair with AI instead</button>
+      {blocked ? <span id="why-not-start" className={ds.smallMuted}>To start, first fix the settings above.</span> : null}</div></>;
+}
+
+/** One saved task and a new file: check that it fits, change its settings if needed, and start. */
+function RunForm({ id, detail, refetch }: { id: number; detail: TemplateDetailResponse; refetch: () => Promise<TemplateDetailResponse | undefined> }) {
+  const navigate = useNavigate();
+  const revision = detail.currentRevision;
+  const { slots, uploadIds, ready, setSlot } = useSlots(revision.inputs.length);
+  const [date, setDate] = useState<string | null>(null);
+  const [mapping, setMapping] = useState<RepairMapping>(NO_MAPPING);
+  const [review, setReview] = useState(false);
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const inputCount = template.data?.currentRevision.inputs.length ?? 0;
-  const uploadIds = useMemo(() => slots.slice(0, inputCount).map((slot) => slot?.upload.id ?? 0), [slots, inputCount]);
-  const ready = inputCount > 0 && uploadIds.length === inputCount && uploadIds.every((uploadId) => uploadId > 0);
   const compatibility = useQuery({ queryKey: ['compatibility', id, uploadIds.join(','), date, zone], queryFn: () => getCompatibility(id, uploadIds, date ?? undefined, zone), enabled: ready });
-  useEffect(() => { if (compatibility.data) setMapping(initialMapping(compatibility.data.report)); }, [compatibility.data?.digest]);
-  if (template.isPending) return <p className={ds.statusMuted}>Loading saved task…</p>;
-  if (!template.data) return <p className={ds.statusDanger}>This saved task is no longer here.</p>;
-  const revision = template.data.currentRevision;
+  const run = useStart(id, { compatibility: () => void compatibility.refetch(), template: refetch });
+  const checked = ready ? compatibility.data : undefined;
+  useEffect(() => { if (checked) setMapping(initialMapping(checked.report)); }, [checked?.digest]);
+  // The check and this page load separately, so one of them can know a newer revision than the other.
+  const outdated = checked !== undefined && checked.report.revisionNumber !== revision.number;
+  useEffect(() => { if (outdated) void run.catchUp(); }, [outdated, checked?.digest]);
   const contract = { version: 1 as const, inputs: revision.inputs, rules: revision.rules, notes: revision.notes };
-  const instructions = renderMappingInstructions(mapping, contract);
-  const setSlot = (position: number, upload: UploadResponse | null) => setSlots((current) => { if (current[position]?.upload.id === upload?.upload.id) return current; const next = [...current]; next[position] = upload; return next; });
-  const start = async () => { if (!compatibility.data || starting.current) return; starting.current = true; setPending(true); setError(undefined); try {
-    const created = await startTemplateRun(id, { uploadIds, compatibilityDigest: compatibility.data.digest, asOf: compatibility.data.asOf });
-    await navigate({ to: '/tasks/$taskId', params: { taskId: String(created.task.id) } });
-  } catch (cause) { setError(cause instanceof Error ? cause.message : 'The saved task could not start.'); if ((cause as { code?: string }).code === ERROR_CODES.COMPATIBILITY_STALE) void compatibility.refetch(); starting.current = false; } finally { setPending(false); } };
+  const { values, problems } = readDraft(revision.settings, run.draft);
+  const start = () => { if (checked && values) void run.start({ uploadIds, compatibilityDigest: checked.digest, asOf: checked.asOf, ...(revision.settings.length ? { settings: values } : {}) }); };
   const repair = async (consent: { consentId: number; payloadDigest: string }) => {
     const created = await startTemplateRepair(id, { uploadIds, mapping, consent, ...(date ? { asOfDate: date } : {}), timeZone: zone });
     await navigate({ to: '/tasks/$taskId', params: { taskId: String(created.task.id) } });
   };
-  return <main className={ds.cardStack}><section className={ds.card}><h1 className={ds.title}>Run {template.data.template.name} with another file</h1><p>Revision {revision.number}</p></section>
+  const repairing = checked?.report.status === 'incompatible' || review;
+  return <><section className={review ? ds.section : ds.panel} aria-label="Your new file">
     {revision.inputs.map((input) => <SlotComposer key={input.position} position={input.position} label={input.label} format={input.format} onChange={(upload) => setSlot(input.position, upload)} />)}
+    {!ready ? <p className={ds.smallMuted}>Choose and analyze a file for every slot to see the fit check.</p> : compatibility.isPending ? <p role="status">Checking the files…</p> : compatibility.isError ? <p role="alert" className={ds.dangerText}>{compatibility.error.message}</p> : null}
+    {checked ? <CompatibilityReport report={checked.report} /> : null}
+    {checked && !repairing && !outdated && revision.settings.length ? <SettingsForm settings={revision.settings} draft={run.draft} problems={problems} onChange={run.setDraft} /> : null}
+    {run.reset ? <p role="status" className={ds.noteWarning}>The saved task changed, so a setting you entered is back at its usual value.</p> : null}
     <AsOfField date={date} onChange={setDate} zone={zone} />
-    {!ready ? <p className={ds.hint}>Choose and analyze a file for every slot to see the fit check.</p> : compatibility.isPending ? <p>Checking the files…</p> : compatibility.isError ? <p role="alert" className={ds.statusDanger}>{compatibility.error.message}</p> : compatibility.data ? <><CompatibilityReport report={compatibility.data.report} />
-      {compatibility.data.report.status === 'incompatible' || review ? <><MappingForm report={compatibility.data.report} uploads={slots} value={mapping} onChange={setMapping} /><InstructionPreview mapping={mapping} contract={contract} />
-        {review ? <RepairReview uploadIds={uploadIds} instructions={instructions} decisions={choicesOf(mapping)} onDecisionsChange={(choices) => setMapping((current) => withChoices(current, choices))} onApproved={repair} onCancel={() => setReview(false)} /> : <button type="button" className={ds.btnPrimary} onClick={() => setReview(true)}>Continue to review</button>}</> : <><p className={ds.keepsNote}>{REUSE_NOTHING_SENT}</p><button type="button" className={ds.btnPrimary} disabled={pending} onClick={() => void start()}>{pending ? 'Starting…' : 'Start'}</button><button type="button" className={ds.btnGhost} onClick={() => setReview(true)}>Repair with AI instead</button></>}
-    </> : null}
-    {error ? <p role="alert" className={ds.statusDanger}>{error}</p> : null}
-  </main>;
+    {run.error ? <p role="alert" className={ds.dangerText}>{run.error}</p> : null}
+    {checked && !repairing && !outdated ? <StartRow pending={run.pending} blocked={values === null} onStart={start} onRepair={() => setReview(true)} /> : null}
+    {checked && repairing ? <><MappingForm report={checked.report} uploads={slots} value={mapping} onChange={setMapping} /><InstructionPreview mapping={mapping} contract={contract} />
+      {review ? null : <div><button type="button" className={ds.btnMain} onClick={() => setReview(true)}>Continue to review</button></div>}</> : null}
+  </section>
+    {checked && review ? <RepairReview uploadIds={uploadIds} instructions={renderMappingInstructions(mapping, contract)} decisions={choicesOf(mapping)} onDecisionsChange={(choices) => setMapping((current) => withChoices(current, choices))} onApproved={repair} onCancel={() => setReview(false)} /> : null}</>;
+}
+
+function SavedRun() {
+  const { templateId } = Route.useParams(); const id = Number(templateId);
+  const template = useTemplate(id);
+  if (template.isPending) return <p className={ds.statusMuted}>Loading saved task…</p>;
+  if (!template.data) return <p className={ds.statusDanger}>This saved task is no longer here.</p>;
+  return <div className={ds.savedPage}>
+    <header className={ds.stackTight}><p><Link to="/saved/$templateId" params={{ templateId }} className={ds.historyLink}>‹ {template.data.template.name}</Link></p><h1 className={ds.pageTitle}>Run with another file</h1></header>
+    <RunForm id={id} detail={template.data} refetch={async () => (await template.refetch()).data} />
+  </div>;
 }
 export const Route = createFileRoute('/saved/$templateId/run')({ component: SavedRun });

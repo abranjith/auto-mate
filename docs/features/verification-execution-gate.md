@@ -38,7 +38,7 @@ The checks always run in this order, and every check appears in the report every
 | 5 | `contract_outputs` | The script's list of outputs can be read and is not empty. Every output is a plain file name (no folders, no `..`, no absolute path), has a type Auto-Mate knows, and appears only once. | Outputs written outside the output folder, outputs that can never be shown, and ambiguous results. |
 | 6 | `lint` | `ruff` looks for syntax errors, undefined names, likely bugs, and risky patterns (rule families `E9`, `F`, `B`, and `S`). | Code that is broken before it even starts. |
 | 7 | `security` | `bandit` scans for known dangerous patterns, such as running shell commands built from text. A file bandit cannot read counts as a blocking finding, because an unchecked file is not a clean one. | Code with high-confidence, high-severity security problems. |
-| 8 | `tests` | Auto-Mate runs the agent's pytest tests **itself**, against the rebuilt test data, rather than trusting the result the agent reported. A pass needs a zero exit code **and** a pytest summary Auto-Mate recognizes with no failures. A zero exit with no readable summary does not count as a pass. | Trusting the model's report on the model's own work. |
+| 8 | `tests` | Auto-Mate runs the agent's pytest tests **itself**, against the rebuilt test data, rather than trusting the result the agent reported. A script with settings is tested with their usual values. A pass needs a zero exit code **and** a pytest summary Auto-Mate recognizes with no failures. A zero exit with no readable summary does not count as a pass. | Trusting the model's report on the model's own work. |
 
 A report recorded before the `safeguard` check existed still shows its seven checks.
 
@@ -109,10 +109,11 @@ The report, and the approval panel's technical details, include a runtime line s
 
 Every run that passes its checks stops at this gate. There is no setting to skip it.
 
-The panel is headed **Run this on your file?** and answers three questions:
+The panel is headed **Run this on your file?** and shows:
 
 - **What it will read:** each attached file by its original name and size, with its sheets for a workbook.
 - **What it will make:** each output by title, description, type, and file name.
+- **Settings for this run**, only when the script has [settings](save-and-rerun.md#settings-you-can-change): each one with the value this run uses. For one you changed, the panel also shows the usual value and says: "The code was checked with the usual settings. Look at the result to make sure your change did what you expected."
 - **What was assumed:** the choices behind this run, each with who made it: **Auto-Mate decided this**, **The AI says it assumed this**, **Kept from an earlier run**, **You chose this**, or **The date this run uses**. The AI is asked to state at most 10 assumptions of up to 300 characters. They are its own words, shown as text, and Auto-Mate has not checked them. When a run has no such record, for example because it is older than this feature, the panel says that there may be more than is listed. It never shows a missing record as "none".
 
 Below them:
@@ -143,7 +144,7 @@ After **Run it**:
 1. Auto-Mate copies each attached file into `runs/<run id>/input/` under its stored name. It then recomputes the copy's SHA-256 and compares it with the fingerprint recorded at upload. If they differ, the run stops before the script starts, with `INPUT_COPY_MISMATCH`. The message names the file by position ("file 1"), not by name.
 2. It empties `runs/<run id>/output/`, rewrites the code from the database, and makes the gate comparison described above.
 3. It reads the code again. If the code breaks a rule, nothing is started and the run ends with `SAFEGUARD_BLOCKED`. This also covers a run you approved, or that was waiting for approval, before this check existed.
-4. It starts the script's entry point with `AUTOMATE_INPUT_DIR` pointing at the copies and `AUTOMATE_OUTPUT_DIR` pointing at the output folder. The script runs with the same Python runner and environment as the test runs. The page shows **This is running on your computer with the same access this application has.**
+4. It starts the script's entry point with `AUTOMATE_INPUT_DIR` pointing at the copies and `AUTOMATE_OUTPUT_DIR` pointing at the output folder. A script with settings also gets this run's values, in `AUTOMATE_SETTINGS`. The script runs with the same Python runner and environment as the test runs. The page shows **This is running on your computer with the same access this application has.**
 5. The script must write its outputs into the output folder and list them in `manifest.json` there.
 
 **A zero exit code is not acceptance.** A run is treated as finished only when all three of these are true: the script exited with code 0, it wrote a valid `manifest.json`, and every file listed there exists. The run then waits for your review. Otherwise it ends as failed. Each kind of failure has its own code and message:

@@ -31,7 +31,7 @@ import { MAX_CAPTURE_BYTES, UvPythonRunner, ProcessRunner, RuntimeProvisioner } 
 import { RuntimeEnvironmentRepository } from './db/repositories/runtime-environment-repository';
 import { TemplateRepository } from './db/repositories/template-repository';
 import { ExecutionReuseRepository } from './db/repositories/execution-reuse-repository';
-import { SaveService, CompatibilityService, ReuseRunService, RepairService } from './reuse/index';
+import { SaveService, TemplateEditService, CompatibilityService, ReuseRunService, RepairService } from './reuse/index';
 import { SafeguardChecker, SafeguardedPythonRunner } from './safeguard/index';
 import { createVerificationStack } from './verification/index';
 import {
@@ -175,6 +175,7 @@ async function start(): Promise<void> {
     const reuse = new ExecutionReuseRepository(connection);
     const compatibility = new CompatibilityService({ templates, reuse, executions, uploads: uploadRows, profiles: uploadProfiles, runtime: environments, logger });
     const save = new SaveService({ connection, executions, tasks, versions: generation.versions, approvals: new (await import('./db/repositories/approval-repository')).ApprovalRepository(connection), verifications: verification.verifications, profiles: uploadProfiles, clarifications, events, templates, reuse, inputs: generation.inputs, logger });
+    const edit = new TemplateEditService({ connection, templates, logger });
     const runs = new ReuseRunService({ connection, tasks, executions, templates, reuse, versions: generation.versions, uploads, inputs: generation.inputs, fixtures: generation.fixtureService, workspace: generation.workspace, verification: verification.verification, compatibility, registry, logger });
     const repairs = new RepairService({ connection, tasks, executions, templates, reuse, uploads: uploadRows, profiles: uploadProfiles, uploadService: uploads, disclosure, consents, preflight, compatibility, registry, logger });
     const sweeper = new StagedUploadSweeper({
@@ -210,7 +211,7 @@ async function start(): Promise<void> {
       artifacts: { artifacts: artifactService, root: paths.root, config, maxTablePageRows: artifactConfig.maxTablePageRows },
       history: { history, tasks, deletion, config },
       home: { history, home: new HomeRepository(connection) },
-      templates: { templates, reuse, history, executions, save, compatibility, runs, repairs },
+      templates: { templates, reuse, history, executions, save, edit, compatibility, runs, repairs },
     });
     const server = app.listen(config.port, config.host, () =>
       logger.info(

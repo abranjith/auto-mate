@@ -38,9 +38,9 @@ describe('docs/features/save-and-rerun.md matches the code', () => {
 
 describe('the API reference covers every saved-task route', () => {
   it('lists each route registered in template-route.ts', () => {
-    const routes = [...route.matchAll(/router\.(get|post|delete)\('([^']+)'/g)].map(([, method, url]) => `${method!.toUpperCase()} ${url}`);
-    // The spec says "eleven"; TASK-005 to TASK-010 define thirteen, all of which are documented.
-    expect(routes).toHaveLength(13);
+    const routes = [...route.matchAll(/router\.(get|post|patch|delete)\('([^']+)'/g)].map(([, method, url]) => `${method!.toUpperCase()} ${url}`);
+    // Thirteen from FEAT-111, then edit and restore from FEAT-121.
+    expect(routes).toHaveLength(15);
     for (const entry of routes) expect(usage, entry).toContain(entry.replace(/\?.*$/, ''));
   });
 });

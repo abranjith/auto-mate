@@ -16,6 +16,7 @@ import { ArtifactTypeSchema } from './generation-api';
 import { CHECK_KEYS, CHECK_STATUSES, FINDING_CONFIDENCES, FINDING_SEVERITIES, VERIFICATION_STATUSES } from '../verification/verification';
 import { ASSUMPTION_SOURCES } from '../verification/assumptions';
 import { AsOfSchema } from '../reuse/as-of';
+import { RunSettingSchema } from '../reuse/task-settings';
 import { REVIEW_VERDICTS } from '../verification/review';
 import { MAX_REVIEW_FEEDBACK_CHARS } from '../verification/limits';
 
@@ -98,6 +99,8 @@ export const RunIntentSchema = Type.Object({
   runtime: Type.Object({ fingerprint: Digest, description: Type.String(), packages: Type.Array(RuntimePackageSchema) }),
   assumptions: Type.Array(AssumptionSchema),
   assumptionsNote: Nullable(Type.String()),
+  /** Left out for code without settings, so its digest is the same as before settings existed. */
+  settings: Type.Optional(Type.Array(RunSettingSchema)),
   asOf: Nullable(AsOfSchema),
   caveats: Type.Array(Type.String()),
   reuse: Type.Optional(Nullable(Type.Object({ templateName: Type.String(), revisionNumber: Id, revisionDigestShort: Type.String(), compatibility: Type.Object({ status: Type.Union([Type.Literal('compatible'), Type.Literal('compatible_with_warnings'), Type.Literal('incompatible')]), advisories: Type.Array(Type.String()) }), runtimeChanges: Type.Array(Type.String()) }))),

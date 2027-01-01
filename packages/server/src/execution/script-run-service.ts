@@ -79,6 +79,7 @@ import { inspectOutput } from './output-watchdog';
 import { verifyLauncher } from './launcher-deploy';
 import type { RuntimeProvisioner } from './runtime-provisioner';
 import { executionAsOfEnvironment } from './as-of-storage';
+import { runSettingsEnvironment } from './settings-environment';
 import { resolveGeneratedInputs, type ExecutionInputs } from './execution-inputs';
 
 export interface ScriptRunServiceDependencies {
@@ -202,7 +203,9 @@ export class ScriptRunService {
 
   private async spawn(executionId: number, version: CodeVersionWithFiles, versionDir: string, dirs: RunDirs, signal: AbortSignal): Promise<PythonRunResult | StartFailure> {
     try {
-      return await this.deps.runner.run({ executionId, workingDir: versionDir, args: [version.entrypoint], env: { AUTOMATE_INPUT_DIR: dirs.input, AUTOMATE_OUTPUT_DIR: dirs.output, ...executionAsOfEnvironment(this.deps.executions.getById(executionId)!) }, timeoutMs: this.deps.timeoutMs ?? SCRIPT_RUN_TIMEOUT_MS, signal });
+      const execution = this.deps.executions.getById(executionId)!;
+      const settings = runSettingsEnvironment(version, execution);
+      return await this.deps.runner.run({ executionId, workingDir: versionDir, args: [version.entrypoint], env: { AUTOMATE_INPUT_DIR: dirs.input, AUTOMATE_OUTPUT_DIR: dirs.output, ...executionAsOfEnvironment(execution), ...settings }, timeoutMs: this.deps.timeoutMs ?? SCRIPT_RUN_TIMEOUT_MS, signal });
     } catch (cause) {
       const startFailureCode = cause instanceof AutoMateError ? cause.code : ERROR_CODES.RUN_START_FAILED;
       this.deps.logger.warn({ executionId, code: startFailureCode }, 'script run could not start');

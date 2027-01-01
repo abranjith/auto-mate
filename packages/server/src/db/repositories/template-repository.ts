@@ -1,6 +1,7 @@
 import { count, desc, eq, inArray, lt, max, sql } from 'drizzle-orm';
-import { AutoMateError, RepositoryError, TemplateNotFoundError, canonicalStringify, contractDigest, sha256Hex, computeVersionDigest, validateCodePath, type InputContract, type CodeFileRole, type DeclaredInput, type DeclaredOutput, RevisionIntegrityError, ValidationError, MANUAL_MINUTES_MAX, isManualMinutes } from '@automate/core';
+import { AutoMateError, RepositoryError, TemplateNotFoundError, canonicalStringify, contractDigest, sha256Hex, computeVersionDigest, validateCodePath, type InputContract, type CodeFileRole, type DeclaredInput, type DeclaredOutput, type DeclaredSetting, RevisionIntegrityError, ValidationError, MANUAL_MINUTES_MAX, isManualMinutes } from '@automate/core';
 import type { DatabaseConnection } from '../client';
+import { storedSettings } from './code-version-repository';
 import { execution, executionReuse, taskTemplate, templateRevision, templateRevisionFile } from '../schema';
 
 type Tx = Parameters<Parameters<DatabaseConnection['db']['transaction']>[0]>[0];
@@ -8,7 +9,15 @@ export type TemplateRow = typeof taskTemplate.$inferSelect;
 export type TemplateRevisionRow = typeof templateRevision.$inferSelect;
 export type TemplateRevisionFileRow = typeof templateRevisionFile.$inferSelect;
 export interface RevisionFileInput { readonly path: string; readonly role: CodeFileRole; readonly content: string }
-export interface RevisionInput { readonly sourceExecutionId: number; readonly contentDigest: string; readonly entrypoint: string; readonly summary: string; readonly declaredInputs: readonly DeclaredInput[]; readonly declaredOutputs: readonly DeclaredOutput[]; readonly inputContract: InputContract; readonly runtimeFingerprint: string; readonly runtimeDetail: unknown; readonly readsWallClock: boolean; readonly note?: string | null; readonly assumptions?: readonly string[] | null; readonly files: readonly RevisionFileInput[] }
+/** `sourceExecutionId` is null for a restored copy: a source run belongs to exactly one revision. */
+export interface RevisionInput { readonly sourceExecutionId: number | null; readonly restoredFromRevisionNumber?: number | null; readonly contentDigest: string; readonly entrypoint: string; readonly summary: string; readonly declaredInputs: readonly DeclaredInput[]; readonly declaredOutputs: readonly DeclaredOutput[]; readonly inputContract: InputContract; readonly runtimeFingerprint: string; readonly runtimeDetail: unknown; readonly readsWallClock: boolean; readonly note?: string | null; readonly assumptions?: readonly string[] | null; readonly declaredSettings?: readonly DeclaredSetting[]; readonly files: readonly RevisionFileInput[] }
+
+/** What the Edit form can change. A field left out keeps its value; null clears it. */
+export interface TemplateDetails { readonly name?: string; readonly editedDescription?: string | null; readonly manualMinutes?: number | null }
+
+function assertManualMinutes(minutes: number): void {
+  if (!isManualMinutes(minutes)) throw new ValidationError(`The time by hand must be a whole number of minutes from 1 to ${MANUAL_MINUTES_MAX}.`);
+}
 
 function checkedFiles(input: RevisionInput) {
   const files = input.files.map((file) => ({ path: validateCodePath(file.path, file.role), role: file.role, content: file.content, byteSize: new TextEncoder().encode(file.content).length, sha256: sha256Hex(file.content) }));
@@ -29,10 +38,23 @@ export class TemplateRepository {
   /** Create a saved task and its first revision. `manualMinutes` is the person's own by-hand time, omitted when they skipped it. */
   createWithFirstRevision(tx: Tx, template: { name: string; description: string; manualMinutes?: number | undefined }, input: RevisionInput): { template: TemplateRow; revision: TemplateRevisionRow } {
     const manualMinutes = template.manualMinutes ?? null;
-    if (manualMinutes !== null && !isManualMinutes(manualMinutes)) throw new ValidationError(`The time by hand must be a whole number of minutes from 1 to ${MANUAL_MINUTES_MAX}.`);
+    if (manualMinutes !== null) assertManualMinutes(manualMinutes);
     return written('The saved task could not be created.', () => {
       const created = tx.insert(taskTemplate).values({ name: template.name, description: template.description, manualMinutes }).returning().get();
       return { template: created, revision: this.insertRevision(tx, created.id, 1, input) };
+    });
+  }
+
+  /**
+   * Change how a saved task is described. Only the given fields and `updated_at` change; the original request
+   * in `description` never does, because later runs and repairs still use it.
+   */
+  updateDetails(id: number, details: TemplateDetails, at: Date): TemplateRow {
+    if (details.manualMinutes !== undefined && details.manualMinutes !== null) assertManualMinutes(details.manualMinutes);
+    return written('The saved task could not be changed.', () => {
+      const updated = this.connection.db.update(taskTemplate).set({ ...details, updatedAt: at }).where(eq(taskTemplate.id, id)).returning().get();
+      if (!updated) throw new TemplateNotFoundError(id);
+      return updated;
     });
   }
 
@@ -47,7 +69,7 @@ export class TemplateRepository {
 
   private insertRevision(tx: Tx, templateId: number, revisionNumber: number, input: RevisionInput): TemplateRevisionRow {
     const files = checkedFiles(input);
-    const revision = tx.insert(templateRevision).values({ templateId, revisionNumber, sourceExecutionId: input.sourceExecutionId, contentDigest: input.contentDigest, entrypoint: input.entrypoint, summary: input.summary, declaredInputs: canonicalStringify(input.declaredInputs), declaredOutputs: canonicalStringify(input.declaredOutputs), inputContract: canonicalStringify(input.inputContract), contractDigest: contractDigest(input.inputContract), runtimeFingerprint: input.runtimeFingerprint, runtimeDetail: canonicalStringify(input.runtimeDetail), readsWallClock: input.readsWallClock, note: input.note ?? null, assumptions: input.assumptions ? JSON.stringify(input.assumptions) : null }).returning().get();
+    const revision = tx.insert(templateRevision).values({ templateId, revisionNumber, sourceExecutionId: input.sourceExecutionId, restoredFromRevisionNumber: input.restoredFromRevisionNumber ?? null, contentDigest: input.contentDigest, entrypoint: input.entrypoint, summary: input.summary, declaredInputs: canonicalStringify(input.declaredInputs), declaredOutputs: canonicalStringify(input.declaredOutputs), inputContract: canonicalStringify(input.inputContract), contractDigest: contractDigest(input.inputContract), runtimeFingerprint: input.runtimeFingerprint, runtimeDetail: canonicalStringify(input.runtimeDetail), readsWallClock: input.readsWallClock, note: input.note ?? null, assumptions: input.assumptions ? JSON.stringify(input.assumptions) : null, declaredSettings: storedSettings(input.declaredSettings) }).returning().get();
     for (const file of files) tx.insert(templateRevisionFile).values({ revisionId: revision.id, ...file }).run();
     return revision;
   }

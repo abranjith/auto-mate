@@ -1,5 +1,6 @@
 import {
   countLines,
+  parseDeclaredSettings,
   type AttemptStatus,
   type CodeFile,
   type CodeFileRole,
@@ -44,6 +45,7 @@ export function presentCodeVersionDetail(version: CodeVersionRow, files: readonl
     files: files.map((file) => presentCodeFile(file, true)),
     declaredInputs: version.declaredInputs === null ? null : (JSON.parse(version.declaredInputs) as DeclaredInput[]),
     declaredOutputs: version.declaredOutputs === null ? null : (JSON.parse(version.declaredOutputs) as DeclaredOutput[]),
+    ...(version.declaredSettings === null ? {} : { declaredSettings: parseDeclaredSettings(version.declaredSettings) }),
   };
 }
 

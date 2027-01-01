@@ -1,3 +1,4 @@
+import { RunSettingSchema } from '../reuse/task-settings';
 import { Type, type Static, type TSchema } from '@sinclair/typebox';
 import { EXECUTION_STATUSES } from '../conversation/execution-state';
 import { ResultEvidenceSchema } from '../evidence/result-evidence';
@@ -84,6 +85,8 @@ export const RunRecordSchema = Type.Object({
   transcript: Type.Object({ lastSeq: Count }),
   reuse: Nullable(Type.Object({ kind: Type.Union([Type.Literal('run'), Type.Literal('replay'), Type.Literal('repair')]), templateId: Nullable(Id), templateName: Type.String(), revisionNumber: Id, revisionDigestShort: Type.String(), compatibility: Nullable(Type.Object({ status: Type.String(), advisoryCount: Count })), instructions: Nullable(Type.Array(Type.String())) })),
   asOf: AsOf,
+  /** The values the run used. Left out for code without settings. */
+  settings: Type.Optional(Type.Array(RunSettingSchema)),
 });
 
 export const TaskCountsSchema = Type.Object({

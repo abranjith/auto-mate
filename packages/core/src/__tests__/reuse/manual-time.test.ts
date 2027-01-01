@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MANUAL_MINUTES_MAX, describeManualTime, toManualMinutes } from '../../reuse/index';
+import { MANUAL_MINUTES_MAX, describeManualTime, manualTimeInput, toManualMinutes } from '../../reuse/index';
 
 describe('toManualMinutes', () => {
   it.each([
@@ -13,3 +13,8 @@ describe('toManualMinutes', () => {
 });
 
 it.each([[1, '1 minute'], [45, '45 minutes'], [60, '1 hour'], [61, '1 hour 1 minute'], [150, '2 hours 30 minutes'], [6_000, '100 hours'], [0, '0 minutes']])('describes %i minutes', (minutes, words) => expect(describeManualTime(minutes)).toBe(words));
+
+it.each([[null, '', 'minutes'], [1, '1', 'minutes'], [59, '59', 'minutes'], [60, '1', 'hours'], [75, '1.25', 'hours'], [100, '100', 'minutes'], [150, '2.5', 'hours'], [6_000, '100', 'hours']] as const)('turns %s stored minutes back into what a person would type', (minutes, text, unit) => {
+  expect(manualTimeInput(minutes)).toEqual({ text, unit });
+  expect(toManualMinutes(text, unit)).toEqual({ ok: true, minutes });
+});

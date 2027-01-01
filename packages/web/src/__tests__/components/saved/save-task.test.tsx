@@ -8,7 +8,7 @@ import { SaveTaskDialog } from '../../../components/saved/save-task-dialog';
 const mock = vi.hoisted(() => ({ preview: vi.fn(), save: vi.fn(), navigate: vi.fn() }));
 vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: { children: React.ReactNode }) => <a href="/saved/1">{children}</a>, useNavigate: () => mock.navigate }));
 vi.mock('../../../api/template-queries', () => ({ getSavePreview: mock.preview, saveExecution: mock.save }));
-const preview: SavePreviewResponse = { saveable: true, reason: null, alreadySaved: null, defaultName: 'Sales totals', promoteTarget: null, keeps: { inputs: [{ label: 'sales.xlsx', format: 'xlsx', sheets: ['Sheet1'], requiredColumns: ['Amount'] }], ruleCount: 1, noteCount: 0 }, readsWallClock: [{ path: 'main.py', line: 8 }] };
+const preview: SavePreviewResponse = { saveable: true, reason: null, alreadySaved: null, defaultName: 'Sales totals', promoteTarget: null, keeps: { inputs: [{ label: 'sales.xlsx', format: 'xlsx', sheets: ['Sheet1'], requiredColumns: ['Amount'] }], ruleCount: 1, noteCount: 0, settings: [] }, lostSettings: [], readsWallClock: [{ path: 'main.py', line: 8 }] };
 const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><SaveTaskDialog executionId={4} /></QueryClientProvider>);
 beforeEach(() => { mock.preview.mockReset().mockResolvedValue(preview); mock.save.mockReset().mockResolvedValue({ template: { id: 7 }, revision: { id: 8 } }); mock.navigate.mockReset().mockResolvedValue(undefined); });
 afterEach(cleanup);
@@ -25,6 +25,20 @@ describe('SaveTaskDialog', () => {
     await user.dblClick(screen.getByRole('button', { name: 'Save task' }));
     await waitFor(() => expect(mock.save).toHaveBeenCalledTimes(1));
     expect(mock.save).toHaveBeenCalledWith(4, { name: 'Sales totals' });
+  });
+
+  it('lists the settings it keeps as plain text, and names one the new version lost only beside that choice', async () => {
+    mock.preview.mockResolvedValue({ ...preview, keeps: { ...preview.keeps, settings: [{ name: 'months', label: '<b>Older than</b>', kind: 'number', default: 6, min: 1, max: 60, integer: true, unit: 'months' }] }, promoteTarget: { templateId: 3, name: 'Quarterly totals', nextRevisionNumber: 2 }, lostSettings: ['Region <i>', 'Add a total row'] });
+    const user = userEvent.setup(); mount();
+    await user.click(await screen.findByRole('button', { name: 'Save this task' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain('<b>Older than</b> — usually 6 months (1 to 60)');
+    expect(dialog.querySelector('i, b')).toBeNull();
+    expect(dialog.textContent).toContain('The new version no longer has these settings: Region <i>, Add a total row');
+    await user.dblClick(screen.getByRole('button', { name: "Save as revision 2 of 'Quarterly totals'" }));
+    await waitFor(() => expect(mock.save).toHaveBeenCalledTimes(1));
+    await user.click(screen.getByLabelText('Save as a new saved task'));
+    expect(dialog.textContent).not.toContain('no longer has');
   });
 
   it('offers promotion and a separate new saved task', async () => {

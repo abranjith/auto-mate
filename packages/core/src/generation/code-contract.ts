@@ -56,6 +56,9 @@ export const DECIMAL_COMMA_RULE = "When a column has the note decimal_comma_numb
 /** Asks the script for its own account (FEAT-117). Its counts must come from the real run, not from the test data. */
 export const SCRIPT_ACCOUNT_RULE = `Also write "notes" in ${MANIFEST_FILENAME}, beside "artifacts": a list of plain-English sentences saying what the script did to the data. Write one sentence for each kind of row it leaves out and each kind of value it changes, with a count the script works out while it runs, for example "Left out 3 rows with no amount." Never write a count you saw in the test data. Write an empty list when it leaves out and changes nothing.`;
 
+/** Settings a person can change on a later run without an AI (FEAT-121). The absent case matters: `run_tests` runs before anything is declared. */
+export const SETTINGS_RULE = 'A setting is a value the request states that the person may want to change the next time they run this, such as the 6 in "older than 6 months". Declare each one in declaredSettings when you call finalize_script, with the value they asked for as its default. Never make a setting of a column name, a file name, or a business rule, and declare none when the request states no such value. The script reads them from the environment variable AUTOMATE_SETTINGS, a JSON object such as {"months": 6}, and uses its own default for a setting when the variable or that key is absent. Test each setting with a value other than its default by setting AUTOMATE_SETTINGS inside the test.';
+
 /** What the application will not run (FEAT-118), built from the same instructions a blocked `run_tests` returns. */
 export const SAFEGUARD_CONTRACT_RULE = ['Auto-Mate reads the script, its helper files, and the tests before running any of them, and will not run code that breaks one of these rules. A blocked test run still uses one of your test runs:', ...SAFEGUARD_RULES.map((rule) => `   - ${safeguardInstruction(rule)}`)].join('\n');
 
@@ -108,5 +111,6 @@ export function renderCodeContract(context: CodeContractContext): string {
     `10. ${DECIMAL_COMMA_RULE}`,
     `11. ${SAFEGUARD_CONTRACT_RULE}`,
     `12. ${SCRIPT_ACCOUNT_RULE}`,
+    `13. ${SETTINGS_RULE}`,
   ].join('\n');
 }
