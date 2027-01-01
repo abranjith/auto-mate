@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — FEAT-125 Mini apps
+
+- **Ask for a small tool** in a task without a file, such as a calculator, checklist, tracker, quiz, or game. Try it, keep it, and open it again from **Apps**. See [Mini apps](docs/features/mini-apps.md).
+- **An app keeps what you enter** in Chrome and Edge 159 or newer. In other browsers it works without saving, and the page says so.
+- **Ask for a change** makes a new version. You try it on a copy of your data. The app's current file is sent to your AI service, which the page says first. What you saved is never sent.
+- Go back to an earlier version, export or clear the data, pin up to 12 apps to Home, or delete an app. An app stays when you delete the task that made it.
+- An app opens in the same frame as reports. It protects the browser page, not your computer.
+- A task without a file now has the same limits for attempts, time, and cost as code generation.
+- After you reject a result, the page shows the new run right away.
+- New routes under `/api/apps` and `/api/executions/:id/app`, and eight `MINI_APP_*` error codes. Two migrations add five tables.
+- `pnpm test:browser` tries hostile apps in Chrome and Edge. CI runs it.
+
 ## Unreleased — FEAT-124 Richer viewing
 
 - **Every result opens on a page of its own**, full size, from **Open** on a run or its title in Results. See [A file on its own page](docs/features/results-outputs-downloads.md#a-file-on-its-own-page).

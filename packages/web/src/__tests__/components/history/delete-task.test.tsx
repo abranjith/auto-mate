@@ -35,6 +35,12 @@ describe('delete task dialog', () => {
     expect(screen.queryByText(/This task was saved as/)).toBeNull();
   });
 
+  it('says the apps made by this task are kept, as text', async () => {
+    mount({ ...counts, apps: ['Tips', '<b>x</b>'] }); await userEvent.click(screen.getByRole('button', { name: 'Delete task' }));
+    const text = screen.getByRole('alertdialog').textContent;
+    for (const name of ['Tips', '<b>x</b>']) expect(text).toContain(`This task made the app '${name}'. The app and what you saved in it stay in Apps.`);
+  });
+
   it.each([
     ['one favorite', [{ id: 1, name: 'Totals', runNumber: 2 }], 'This also deletes your favorite:', ['Totals (Run 2)']],
     ['three favorites', [{ id: 1, name: 'Totals', runNumber: 1 }, { id: 2, name: '<img src=x onerror=alert(1)>', runNumber: 2 }, { id: 3, name: '=1+1', runNumber: 2 }], 'This also deletes your 3 favorites:', ['Totals (Run 1)', '<img src=x onerror=alert(1)> (Run 2)', '=1+1 (Run 2)']],

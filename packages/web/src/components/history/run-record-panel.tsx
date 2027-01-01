@@ -3,6 +3,7 @@ import { describeAsOf, describeCompatibilityStatus, describeRunState, formatDura
 import { useRunRecord } from '../../api/history-queries';
 import { ds } from '../../design-system/tokens';
 import { RunSettings } from '../run-settings';
+import { UntrustedText } from '../shared/untrusted-text';
 import { RecordSection } from './record-section';
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
@@ -41,6 +42,7 @@ export function RunRecordPanel({ executionId }: { executionId: number }) {
     {record.checks ? <RecordSection title="Checks" summary={[record.checks.summary, record.checks.runtime].filter(Boolean).join(' · ')} executionId={executionId} detail="checks" /> : null}
     {record.approval ? <RecordSection title="Approval" summary={`Approved ${new Date(record.approval.decidedAt).toLocaleString()}${record.approval.acknowledgedWarnings ? ' · you acknowledged the warnings' : ''}`} executionId={executionId} /> : null}
     {record.scriptRun ? <RecordSection title="Run" summary={[record.scriptRun.status, record.scriptRun.durationMs === null ? '' : formatDurationMs(record.scriptRun.durationMs), record.scriptRun.limitBreach ?? ''].filter(Boolean).join(' · ')} executionId={executionId} detail="run" /> : <RecordSection title="Run" summary={state.label} executionId={executionId} />}
+    {record.app ? <section className={ds.recordSection}><h3 className={ds.fieldLabel}>App</h3>{record.app.id === null ? <span><UntrustedText value={record.app.name} /></span> : <Link to="/apps/$appId" params={{ appId: String(record.app.id) }} className={ds.historyLink}><UntrustedText value={record.app.name} /> (version {record.app.versionNumber})</Link>}</section> : null}
     {record.outputs ? <RecordSection title="Outputs" summary={plural(record.outputs.count, 'output')} executionId={executionId} detail="outputs" /> : null}
     {record.chain.previous ? <Link className={ds.historyLink} to="/tasks/$taskId/runs/$executionId" params={{ taskId: String(taskId), executionId: String(record.chain.previous.id) }}>Came from run {record.chain.previous.runNumber}</Link> : null}
     {record.chain.next.map((next) => <Link key={next.id} className={ds.historyLink} to="/tasks/$taskId/runs/$executionId" params={{ taskId: String(taskId), executionId: String(next.id) }}>Led to run {next.runNumber}</Link>)}

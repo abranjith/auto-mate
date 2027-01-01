@@ -33,6 +33,7 @@ import { TemplateRepository } from './db/repositories/template-repository';
 import { ExecutionReuseRepository } from './db/repositories/execution-reuse-repository';
 import { SaveService, TemplateEditService, CompatibilityService, ReuseRunService, RepairService } from './reuse/index';
 import { SafeguardChecker, SafeguardedPythonRunner } from './safeguard/index';
+import { createMiniAppStack } from './mini-apps/index';
 import { createVerificationStack } from './verification/index';
 import {
   ProfileService,
@@ -128,6 +129,13 @@ async function start(): Promise<void> {
       pythonVersion: () => probed.pythonVersion,
       handOffToVerification: true,
     });
+    // FEAT-125: a run without files can also make an app; one with files goes to code generation.
+    const miniApps = createMiniAppStack({
+      connection, withFiles: generation.strategy, disclosure: inner, uploads: uploadRows, tasks, executions, logger,
+      publish: (executionId, event) => registryRef.current?.publish(executionId, event),
+      registry: () => registryRef.current!,
+      limits: { maxAttempts: generationConfig.maxAttempts, timeoutMs: generationConfig.timeoutMs, maxCostUsd: generationConfig.maxCostUsd },
+    });
     // FEAT-107: verification, the approval gate, the real run, and the review. No provider session is opened here.
     const verification = createVerificationStack({
       connection, paths, logger, config: verificationConfig, generationConfig, runner, safeguard, provisioner, executions,
@@ -135,11 +143,12 @@ async function start(): Promise<void> {
       workspace: generation.workspace, fixtureService: generation.fixtureService, generation: generation.service,
       registry: () => registryRef.current!,
       onAccepted: (executionId) => setup.onAccepted(executionId),
+      acceptApp: (executionId, name) => miniApps.service.accept(executionId, name),
       artifactConfig, evidenceConfig, maxInflatedBytes: ingestionLimits.maxInflatedBytes, maxSheets: ingestionLimits.maxSheets,
     });
     // FEAT-109: the read model behind the artifact routes. No provider session is opened here either.
     const artifactService = new ArtifactService({ paths, artifacts: verification.artifacts, scriptRuns: verification.scriptRuns, executions, tasks, config: artifactConfig, maxInflatedBytes: ingestionLimits.maxInflatedBytes });
-    const strategy = generation.strategy;
+    const strategy = miniApps.strategy;
     const registry = new TaskSessionRegistry({
       provider,
       executions,
@@ -150,7 +159,7 @@ async function start(): Promise<void> {
       maxConcurrentExecutions: config.maxConcurrentExecutions,
       clarifications: clarificationService,
       onInterrupted: (executionId) => { generation.attempts.abortRunning(executionId); verification.onInterrupted(executionId); },
-      onHandOff: (row) => verification.onHandOff(row.id),
+      onHandOff: (row) => { if (row.status === 'verifying') verification.onHandOff(row.id); },
       model: () => {
         const saved = configStore.require();
         return {
@@ -211,6 +220,7 @@ async function start(): Promise<void> {
       runtime: { provisioner },
       artifacts: { artifacts: artifactService, root: paths.root, config, maxTablePageRows: artifactConfig.maxTablePageRows },
       history: { history, tasks, deletion, config },
+      miniApps: { service: miniApps.service, changes: miniApps.changes },
       home: { history, home: new HomeRepository(connection) },
       templates: { templates, reuse, history, executions, save, edit, compatibility, runs, repairs },
     });

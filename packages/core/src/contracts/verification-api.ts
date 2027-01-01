@@ -19,6 +19,7 @@ import { AsOfSchema } from '../reuse/as-of';
 import { RunSettingSchema } from '../reuse/task-settings';
 import { REVIEW_VERDICTS } from '../verification/review';
 import { MAX_REVIEW_FEEDBACK_CHARS } from '../verification/limits';
+import { MAX_APP_NAME_CHARS } from '../mini-apps/limits';
 
 const Nullable = <T extends TSchema>(schema: T) => Type.Union([schema, Type.Null()]);
 const literals = <T extends string>(values: readonly T[]) => Type.Union(values.map((value) => Type.Literal(value)));
@@ -145,8 +146,8 @@ export const ScriptRunSchema = Type.Object({
 });
 
 /** `POST /api/executions/:id/review`. Feedback is required, and non-blank, for a rejection. */
-export const ReviewRequestSchema = Type.Object({ verdict: literals(REVIEW_VERDICTS), feedback: Type.Optional(Type.String({ maxLength: MAX_REVIEW_FEEDBACK_CHARS })) }, Closed);
-export const ReviewResponseSchema = Type.Object({ status: Type.String(), retryExecutionId: Nullable(Id), nextSteps: Type.Optional(Type.Array(Type.Union([Type.Literal('repair'), Type.Literal('replay'), Type.Literal('connect_provider')]))) });
+export const ReviewRequestSchema = Type.Object({ verdict: literals(REVIEW_VERDICTS), feedback: Type.Optional(Type.String({ maxLength: MAX_REVIEW_FEEDBACK_CHARS })), /** FEAT-125: the name to keep an app under. */ appName: Type.Optional(Type.String({ maxLength: MAX_APP_NAME_CHARS, pattern: '\\S' })) }, Closed);
+export const ReviewResponseSchema = Type.Object({ status: Type.String(), retryExecutionId: Nullable(Id), nextSteps: Type.Optional(Type.Array(Type.Union([Type.Literal('repair'), Type.Literal('replay'), Type.Literal('connect_provider')]))), /** FEAT-125: the app this answer created or changed. */ savedApp: Type.Optional(Type.Object({ appId: Id, versionNumber: Id })) });
 
 export type RuntimeDetailPayload = Static<typeof RuntimeDetailSchema>;
 export type VerificationFinding = Static<typeof VerificationFindingSchema>;

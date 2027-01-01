@@ -32,6 +32,7 @@ import { artifactRoute, type ArtifactRouteDependencies } from './routes/artifact
 import { historyRoute, type HistoryRouteDependencies } from './routes/history-route';
 import { homeRoute, type HomeRouteDependencies } from './routes/home-route';
 import { templateRoute, type TemplateRouteDependencies } from './routes/template-route';
+import { miniAppRoute, type MiniAppRouteDependencies } from './routes/mini-app-route';
 import { apiHeaders } from './middleware/api-headers';
 
 export interface AppDependencies {
@@ -65,6 +66,8 @@ export interface AppDependencies {
   /** The home page's one read (FEAT-119). */
   home?: Omit<HomeRouteDependencies, 'logger'>;
   templates?: Omit<TemplateRouteDependencies, 'config'>;
+  /** Mini apps (FEAT-125). */
+  miniApps?: Pick<MiniAppRouteDependencies, 'service' | 'changes'>;
   configureRoutes?: (app: Express) => void;
 }
 
@@ -121,6 +124,7 @@ export function createApp(deps: AppDependencies): Express {
     }
     if (deps.generation) app.use(generationRoute({ generation: deps.generation.service, config: deps.serverConfig, ...gate }));
     if (deps.verification) app.use(verificationRoute({ ...deps.verification, config: deps.serverConfig, ...(readiness ? { isConnected: async () => (await readiness.current()).status !== 'unconfigured' } : {}) }));
+    if (deps.miniApps) app.use(miniAppRoute({ ...deps.miniApps, config: deps.serverConfig, ...gate }));
     if (deps.templates) app.use(templateRoute({ ...deps.templates, config: deps.serverConfig, ...gate }));
   }
   if (deps.artifacts) app.use(artifactRoute({ ...deps.artifacts, logger: deps.logger }));

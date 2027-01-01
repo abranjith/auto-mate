@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { assemblePromptContext, CLARIFICATION_STYLE_RULES, filterDiagnostics, TEXT_ONLY_SYSTEM_PROMPT, utf8ByteLength, type AgentProvider, type AgentSession, type AgentSessionOptions, type UnnumberedConversationEvent } from '@automate/core';
+import { assemblePromptContext, CLARIFICATION_STYLE_RULES, filterDiagnostics, NO_FILE_SYSTEM_PROMPT, utf8ByteLength, type AgentProvider, type AgentSession, type AgentSessionOptions, type UnnumberedConversationEvent } from '@automate/core';
 
 const CLARIFICATION_SYSTEM_PROMPT = CLARIFICATION_STYLE_RULES;
 import type { ClarificationRepository } from '../db/repositories/clarification-repository';
@@ -40,6 +40,8 @@ export function runProviderSession(session: AgentSession, prompt: string) {
 export interface PromptExtras {
   readonly appText?: readonly string[];
   readonly guidance?: string | null;
+  /** FEAT-125: the current file of the app being changed. */
+  readonly appSource?: { readonly html: string };
 }
 
 /** The person's words for this run: the task, then any retry guidance they typed. */
@@ -53,7 +55,7 @@ export class DisclosureRunStrategy implements RunStrategy {
 
   buildRun(task: TaskRow, execution: ExecutionRow, extras: PromptExtras = {}) {
     const priorAgentAnswers = this.deps.clarifications.priorAgentAnswersForTask?.(task.id, execution.id) ?? [];
-    if (this.deps.uploads.listByTask(task.id).length === 0) return { prompt: assemblePromptContext({ userPrompt: userWords(task, extras), appText: priorAgentAnswers }).text, systemPrompt: TEXT_ONLY_SYSTEM_PROMPT, customTools: [this.deps.clarificationTool] };
+    if (this.deps.uploads.listByTask(task.id).length === 0) return { prompt: assemblePromptContext({ userPrompt: userWords(task, extras), appText: [...priorAgentAnswers, ...(extras.appText ?? [])], ...(extras.appSource ? { appSource: extras.appSource } : {}) }).text, systemPrompt: NO_FILE_SYSTEM_PROMPT, customTools: [this.deps.clarificationTool] };
     const consent = this.deps.disclosure.verifyForTransmission(task.id, 'context');
     const answers = this.deps.clarifications.listByExecution(execution.id).filter(({ source, status }) => source === 'preflight' && status === 'answered').flatMap(({ questions }) => questions.map((question) => `${question.promptText}: ${question.answer ?? question.proposedDefault}`));
     const context = assemblePromptContext({ userPrompt: userWords(task, extras), disclosure: { text: consent.payloadSnapshot, consentId: consent.id }, appText: [...answers, ...priorAgentAnswers, ...(extras.appText ?? [])] });

@@ -11,8 +11,8 @@
 //
 // Order matters: consent is verified BEFORE any fixture is written, so a
 // revoked or stale approval stops the run with nothing on disk and the
-// provider never opened. Text-only tasks, with nothing to generate against,
-// pass straight through to the inner strategy.
+// provider never opened. Tasks without files never come here: `MiniAppRunStrategy`
+// (FEAT-125) builds their runs.
 // ---------------------------------------------------------------------------
 
 import { buildDisclosurePayload, CLARIFICATION_STYLE_RULES, renderCodeContract, type ContractInputFile, type FileFormat } from '@automate/core';
@@ -72,7 +72,6 @@ export class CodeGenerationRunStrategy implements RunStrategy {
   async buildRun(task: TaskRow, execution: ExecutionRow): Promise<BuiltRun> {
     const uploads = this.deps.uploads.listByTask(task.id);
     const resolved = this.deps.inputs?.resolve(execution.id) ?? resolveGeneratedInputs(uploads);
-    if (uploads.length === 0) return this.deps.inner.buildRun(task, execution, { guidance: execution.guidance });
     // Verify before writing anything: a revoked or stale approval leaves no fixture behind.
     this.deps.disclosure.verifyForTransmission(task.id, 'context');
     const budget = new GenerationBudget({ executionId: execution.id, attempts: this.deps.attempts, executions: this.deps.executions, limits: this.deps.limits ?? DEFAULT_BUDGET_LIMITS });

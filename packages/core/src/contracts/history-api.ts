@@ -19,6 +19,9 @@ const RunNumber = Type.Integer({ minimum: 1 });
 const RunRef = Type.Object({ id: Id, runNumber: RunNumber });
 const AsOf = Nullable(Type.Object({ at: Type.Integer(), date: Type.String(), timeZone: Type.String(), source: Type.Union([Type.Literal('now'), Type.Literal('chosen'), Type.Literal('copied')]) }));
 
+/** The app a run made (FEAT-125). `id` is null until the person keeps it, and after the app is deleted. */
+const RunAppSchema = Nullable(Type.Object({ id: Nullable(Id), name: Type.String(), versionNumber: Nullable(Id) }));
+
 /** Query for the task-level History list. All filtering is server-side. */
 export const TaskHistoryQuerySchema = Type.Object({
   cursor: Type.Optional(CursorSchema),
@@ -52,6 +55,7 @@ export const RunTimelineItemSchema = Type.Object({
   errorCode: Nullable(Type.String()), outputCount: Count, reuse: Reuse,
   /** Files the task was given; 0 means its runs only answer in words. */
   inputCount: Count,
+  app: Type.Optional(RunAppSchema),
 });
 
 export const RunTimelinePageSchema = Type.Object({
@@ -85,6 +89,7 @@ export const RunRecordSchema = Type.Object({
   transcript: Type.Object({ lastSeq: Count }),
   reuse: Nullable(Type.Object({ kind: Type.Union([Type.Literal('run'), Type.Literal('replay'), Type.Literal('repair')]), templateId: Nullable(Id), templateName: Type.String(), revisionNumber: Id, revisionDigestShort: Type.String(), compatibility: Nullable(Type.Object({ status: Type.String(), advisoryCount: Count })), instructions: Nullable(Type.Array(Type.String())) })),
   asOf: AsOf,
+  app: Type.Optional(RunAppSchema),
   /** The values the run used. Left out for code without settings. */
   settings: Type.Optional(Type.Array(RunSettingSchema)),
 });
@@ -93,6 +98,8 @@ export const TaskCountsSchema = Type.Object({
   runs: Count, inputs: Count, outputs: Count, openRunId: Nullable(Id),
   /** FEAT-111: names of saved tasks with a revision saved from this task's runs; they survive its deletion. */
   savedAs: Type.Optional(Type.Array(Type.String())),
+  /** FEAT-125: names of apps with a version made by this task; they survive its deletion. */
+  apps: Type.Optional(Type.Array(Type.String())),
   /** FEAT-120: every output the person marked, oldest first; they go with the task. */
   favorites: Type.Optional(Type.Array(Type.Object({ id: Id, name: Type.String(), runNumber: RunNumber }))),
 });

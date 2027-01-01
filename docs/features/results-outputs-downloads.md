@@ -72,6 +72,7 @@ Generated HTML is code the AI wrote. Auto-Mate shows it rather than refusing to,
 
   Real browsers are tried on every change, with reports written to get out. Safari was tested as Playwright's WebKit build.
 - **Close preview** removes the frame entirely rather than hiding it.
+- [Mini apps](mini-apps.md) open in the same kind of frame, with the same headers. They also get a private channel to save data, in tested browsers only. A report has no such channel.
 
 A direct consequence: a report cannot load anything from the internet, including Plotly's JavaScript from a CDN. Scripts are therefore told to write self-contained files (see below). A Plotly chart written with `include_plotlyjs='cdn'` would show as an empty chart.
 

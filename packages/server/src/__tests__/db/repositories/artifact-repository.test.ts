@@ -210,13 +210,13 @@ describe('TaskRepository.deleteOwnedRows', () => {
 });
 
 describe('conversation_event_kind', () => {
-  it('holds exactly the nineteen kinds, and every one inserts', () => {
+  it('holds exactly the known kinds, and every one inserts', () => {
     const f = setup();
     const rows = f.store.connection.client.prepare('SELECT kind, owner, added_in AS addedIn FROM conversation_event_kind ORDER BY rowid').all();
     expect(rows).toEqual(CONVERSATION_EVENT_KINDS.map((row) => ({ ...row })));
-    expect(rows).toHaveLength(21);
+    expect(rows).toHaveLength(23);
     CONVERSATION_EVENT_KINDS.forEach((row, index) => insertEvent(f.store.connection, f.executionId, index + 1, row.kind));
-    expect(count(f.store.connection, 'conversation_event')).toBe(21);
+    expect(count(f.store.connection, 'conversation_event')).toBe(23);
   });
 
   it('rejects an unknown kind by the foreign key', () => {

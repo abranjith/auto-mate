@@ -64,6 +64,21 @@ jobs:
         env:
           AUTOMATE_LIVE_BROWSER: '1'
 
+  mini-app-browser:
+    name: Mini apps in Chrome and Edge
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24.15.0'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Uses the Chrome and Edge that the Windows image already has. They decide which browsers may keep an app's data.
+      - run: pnpm test:browser
+
   audit:
     name: Dependency audit
     runs-on: ubuntu-latest

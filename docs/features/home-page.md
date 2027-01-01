@@ -9,6 +9,7 @@ Home is the first page after setup. It shows what is waiting for you, which save
 - A line under the title says how many tasks are running now and opens them in History.
 - **Needs you** lists tasks that wait for you. The button says what is next: **Answer a question**, **Approve the run**, or **Review the result**. A failed run does not wait for anybody; find it in **History**.
 - **Run again** lists saved tasks, the last used first. **Run with another file** goes straight to choosing the file.
+- **Pinned apps** under **Run again** link to the [apps](mini-apps.md) you pinned. Home does not start them.
 - **Recent results** lists the newest result you accepted for each task, with its first input file and when you accepted it.
 - One sentence at the end gives your own numbers.
 

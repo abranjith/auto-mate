@@ -12,7 +12,7 @@ const roots: string[] = [];
 afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })));
 
 /** Every kind that existed before 0007, i.e. all six earlier features' kinds. */
-const PRE_0007_KINDS = CONVERSATION_EVENT_KINDS.filter((row) => row.addedIn !== 'FEAT-109' && row.addedIn !== 'FEAT-111').map((row) => row.kind);
+const PRE_0007_KINDS = CONVERSATION_EVENT_KINDS.filter((row) => !['FEAT-109', 'FEAT-111', 'FEAT-125'].includes(row.addedIn)).map((row) => row.kind);
 const TABLES = ['task', 'execution', 'conversation_event', 'code_version', 'verification_run', 'verification_check', 'verification_finding', 'execution_approval', 'script_run', 'runtime_environment'];
 
 function openAt0006(): DatabaseConnection {
@@ -68,7 +68,7 @@ describe('migration 0007', () => {
       expect(c.client.prepare('SELECT * FROM pragma_foreign_key_check').all()).toEqual([]);
       for (const name of indexesBefore) expect(indexes(c)).toContain(name);
       for (const name of ['conversation_event_execution_seq', 'artifact_execution', 'artifact_task', 'artifact_run_filename']) expect(indexes(c)).toContain(name);
-      expect(c.client.prepare('SELECT count(*) AS n FROM conversation_event_kind').get()).toMatchObject({ n: 21 });
+      expect(c.client.prepare('SELECT count(*) AS n FROM conversation_event_kind').get()).toMatchObject({ n: 23 });
     } finally { c.close(); }
   });
 
@@ -82,7 +82,7 @@ describe('migration 0007', () => {
       const once = snapshot(c);
       migrateDatabase(c);
       expect(snapshot(c)).toEqual(once);
-      expect(c.client.prepare('SELECT count(*) AS n FROM conversation_event_kind').get()).toMatchObject({ n: 21 });
+      expect(c.client.prepare('SELECT count(*) AS n FROM conversation_event_kind').get()).toMatchObject({ n: 23 });
     } finally { c.close(); }
   });
 });

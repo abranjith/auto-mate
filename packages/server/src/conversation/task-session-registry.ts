@@ -51,7 +51,7 @@ export interface TaskSessionRegistryDependencies {
   clarifications?: ClarificationService;
   /** Tidies application state a crash or shutdown left mid-flight — a test run, a verification pass, a script run — before the execution is marked interrupted. */
   onInterrupted?: (executionId: number) => void;
-  /** Called when a provider session settles in a non-terminal hand-off status (FEAT-107: `verifying`) so the next phase can start. */
+  /** Called when a provider session settles in a non-terminal hand-off status (`verifying` or `awaiting_review`). Only `verifying` has a next phase to start. */
   onHandOff?: (execution: ExecutionRow) => void;
 }
 

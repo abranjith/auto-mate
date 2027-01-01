@@ -135,10 +135,11 @@ export class ExecutionRepository {
     );
   }
   /**
-   * Hand a run to its next phase without settling it (FEAT-107: `generating → verifying`).
+   * Hand a run to its next phase without settling it: `generating → verifying` (FEAT-107), or
+   * `generating → awaiting_review` for an app (FEAT-125).
    * Usage is recorded now because the provider session is over.
    */
-  markHandedOff(id: number, status: Extract<ExecutionStatus, 'verifying'>, usage?: AgentUsage): ExecutionRow {
+  markHandedOff(id: number, status: Extract<ExecutionStatus, 'verifying' | 'awaiting_review'>, usage?: AgentUsage): ExecutionRow {
     return this.transition(id, status, {
       usageTurns: usage?.turns ?? null,
       usageInputTokens: usage?.inputTokens ?? null,

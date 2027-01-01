@@ -88,6 +88,9 @@ const variants: TSchema[] = [
   Type.Object({ seq: Type.Integer({ minimum: 1 }), type: Type.Literal('artifacts_registered'), scriptRunId: Type.Integer({ minimum: 1 }), artifactCount: Type.Integer({ minimum: 0 }), undeclaredCount: Type.Integer({ minimum: 0 }), unregisteredOutputCount: Type.Integer({ minimum: 0 }), totalBytes: Type.Integer({ minimum: 0 }), at: At }),
   Type.Object({ seq: Type.Integer({ minimum: 1 }), type: Type.Literal('task_saved'), templateId: Type.Integer({ minimum: 1 }), name: Type.String(), revisionNumber: Type.Integer({ minimum: 1 }), at: At }),
   Type.Object({ seq: Type.Integer({ minimum: 1 }), type: Type.Literal('reuse_started'), templateName: Type.String(), revisionNumber: Type.Integer({ minimum: 1 }), digestShort: Type.String(), asOfDate: Type.String(), timeZone: Type.String(), compatibilityStatus: Type.String(), advisoryHeadlines: Type.Array(Type.String()), runtimeChanged: Type.Boolean(), asOfNotRecorded: Type.Optional(Type.Boolean()), at: At }),
+  // FEAT-125: counts and numbers only. No name, summary, or HTML.
+  Type.Object({ seq: Type.Integer({ minimum: 1 }), type: Type.Literal('app_submitted'), attempt: Type.Integer({ minimum: 1 }), passed: Type.Boolean(), problemCount: Type.Integer({ minimum: 0 }), byteSize: Type.Integer({ minimum: 0 }), at: At }),
+  Type.Object({ seq: Type.Integer({ minimum: 1 }), type: Type.Literal('app_saved'), appId: Type.Integer({ minimum: 1 }), versionNumber: Type.Integer({ minimum: 1 }), at: At }),
 ];
 
 export const ConversationEventSchema = Type.Union(variants);
@@ -113,6 +116,8 @@ export type ConversationEvent = { readonly seq: number } & (
   | { readonly type: 'artifacts_registered'; readonly scriptRunId: number; readonly artifactCount: number; readonly undeclaredCount: number; readonly unregisteredOutputCount: number; readonly totalBytes: number; readonly at: string }
   | { readonly type: 'task_saved'; readonly templateId: number; readonly name: string; readonly revisionNumber: number; readonly at: string }
   | { readonly type: 'reuse_started'; readonly templateName: string; readonly revisionNumber: number; readonly digestShort: string; readonly asOfDate: string; readonly timeZone: string; readonly compatibilityStatus: string; readonly advisoryHeadlines: readonly string[]; readonly runtimeChanged: boolean; readonly asOfNotRecorded?: boolean; readonly at: string }
+  | { readonly type: 'app_submitted'; readonly attempt: number; readonly passed: boolean; readonly problemCount: number; readonly byteSize: number; readonly at: string }
+  | { readonly type: 'app_saved'; readonly appId: number; readonly versionNumber: number; readonly at: string }
   | { readonly type: 'disclosure_sent'; readonly transmissionId: number; readonly kind: 'context' | 'diagnostics'; readonly provider: string; readonly model: string; readonly byteSize: number; readonly summary: unknown; readonly at: string }
 );
 export type ConversationEventFromSchema = Static<
@@ -163,4 +168,6 @@ export const CONVERSATION_EVENT_KINDS: readonly ConversationEventKindRow[] = Obj
   { kind: 'artifacts_registered', owner: 'app', addedIn: 'FEAT-109' },
   { kind: 'reuse_started', owner: 'app', addedIn: 'FEAT-111' },
   { kind: 'task_saved', owner: 'app', addedIn: 'FEAT-111' },
+  { kind: 'app_submitted', owner: 'app', addedIn: 'FEAT-125' },
+  { kind: 'app_saved', owner: 'app', addedIn: 'FEAT-125' },
 ]);

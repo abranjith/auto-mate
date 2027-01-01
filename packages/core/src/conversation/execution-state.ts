@@ -62,7 +62,8 @@ export const TRANSITIONS: Readonly<
 > = {
   // FEAT-111: a saved task's run has no generation phase.
   pending: ['generating', 'verifying', 'failed', 'aborted'],
-  generating: ['waiting', 'verifying', 'completed', 'failed', 'aborted'],
+  // FEAT-125: an app has no Python to check, approve, or run, so it goes straight to the person.
+  generating: ['waiting', 'verifying', 'awaiting_review', 'completed', 'failed', 'aborted'],
   verifying: ['awaiting_approval', 'failed', 'aborted'],
   // The `verifying` edge is re-verification after the runtime changed.
   awaiting_approval: ['executing', 'verifying', 'aborted'],

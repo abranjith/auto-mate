@@ -6,6 +6,9 @@ import { getRunTimeline } from '../../api/history-queries';
 import { getRun, submitReview } from '../../api/verification-queries';
 import { getAttempts } from '../../api/generation-queries';
 import { ds } from '../../design-system/tokens';
+import { AppResult } from '../apps/app-result';
+import { AppReviewSection } from '../apps/app-review-section';
+import { SendingNotice } from '../apps/sending-notice';
 import { ArtifactList } from '../artifacts/artifact-list';
 import { needsOutcomePanel } from '../artifacts/no-outputs-panel';
 import { AssistantMessage } from '../conversation/assistant-message';
@@ -49,7 +52,9 @@ function useFailure({ execution, events, artifacts, record }: RunResultLeadProps
 function useRunAgain({ execution, record }: RunResultLeadProps): ReactNode {
   const latest = useQuery({ queryKey: ['run-timeline', execution.taskId, 'latest'], queryFn: () => getRunTimeline(execution.taskId), enabled: RESULT_STATUSES.has(execution.status) });
   if (!record) return null;
-  if (latest.data?.items[0]?.id === execution.id) return <RunAgainButton taskId={execution.taskId} executionId={execution.id} uploadIds={record.inputs.map((input) => input.id)} savedCode={isSavedCodeRun(record.reuse?.kind)} connectionExplained={providerProblemForCode(execution.error?.code ?? record.execution.errorCode ?? null) !== undefined} />;
+  const again = <RunAgainButton taskId={execution.taskId} executionId={execution.id} uploadIds={record.inputs.map((input) => input.id)} savedCode={isSavedCodeRun(record.reuse?.kind)} connectionExplained={providerProblemForCode(execution.error?.code ?? record.execution.errorCode ?? null) !== undefined} />;
+  // Another attempt at an app sends the app's file, so it says so first (UX-063).
+  if (latest.data?.items[0]?.id === execution.id) return record.app ? <div className={ds.stackTight}><SendingNotice />{again}</div> : again;
   return record.chain.next.length ? record.chain.next.map((next) => <Link key={next.id} className={ds.historyLink} to="/tasks/$taskId/runs/$executionId" params={{ taskId: String(execution.taskId), executionId: String(next.id) }}>Run {next.runNumber} came from this run</Link>) : null;
 }
 
@@ -69,6 +74,9 @@ function ReviewQuestion({ execution, events, onActed, onRetried }: RunResultLead
   return <div id="review" tabIndex={-1}><ReviewPanel onReview={review} savedCode={events.some((event) => event.type === 'reuse_started')} taskId={execution.taskId} executionId={execution.id} {...(onRetried ? { onRetried } : {})} /></div>;
 }
 
+/** Whether the run handed over an app. Such a run has no script, no files, and no evidence. */
+const madeApp = (events: readonly ConversationEvent[]): boolean => events.some((event) => event.type === 'app_submitted' && event.passed);
+
 /** Lead a settled run with what it made, what was counted, and the one thing to do next. */
 export function RunResultLead(props: RunResultLeadProps) {
   const { execution, events, artifacts } = props;
@@ -79,6 +87,10 @@ export function RunResultLead(props: RunResultLeadProps) {
   if (!RESULT_STATUSES.has(execution.status)) return null;
   const reviewing = execution.status === 'awaiting_review';
   const completed = execution.status === 'completed';
+  if (madeApp(events) && reviewing) return <AppReviewSection execution={execution} {...(props.onActed ? { onActed: props.onActed } : {})} {...(props.onRetried ? { onRetried: props.onRetried } : {})} />;
+  // A script's result has its run; without either event the transcript is still on its way, so the question waits.
+  if (reviewing && !ran) return <p role="status" className={ds.smallMuted}>Loading the result…</p>;
+  if (madeApp(events) && completed) return <AppResult app={props.record?.execution.status === 'completed' ? props.record.app : undefined} />;
   const offerExpected = completed && ran && !events.some((event) => event.type === 'reuse_started');
   const reply = !isGenerationRun(events) && completed ? joinAssistantText([...events].sort((a, b) => a.seq - b.seq)).filter((event) => event.type === 'assistant_text').at(-1) : undefined;
   const judged = ran && JUDGED_STATUSES.has(execution.status);

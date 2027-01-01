@@ -53,7 +53,7 @@ export async function createVerificationHarness(options: VerificationHarnessOpti
     pythonRuns: [{}, {}],
     ...options,
     steps: options.steps ?? ((upload) => finalizedSteps(upload?.storedFilename ?? 'none.csv', options.finalize, options.script)),
-    onHandOff: (row: ExecutionRow) => { ref.verification!.start(row.id); },
+    onHandOff: (row: ExecutionRow) => { if (row.status === 'verifying') ref.verification!.start(row.id); },
   });
   const c = h.store.connection;
   const logger = options.logLines ? pino({ level: 'info' }, { write: (line: string) => { options.logLines!.push(line); } }) : pino({ level: 'silent' });
@@ -75,7 +75,7 @@ export async function createVerificationHarness(options: VerificationHarnessOpti
   const scriptRun = new ScriptRunService({ executions: repos.executions, versions: repos.versions, uploads: repos.uploads, inputs, scriptRuns: repos.scriptRuns, runner: h.safeguarded, probe, project: (id) => h.workspace.project(id), paths: h.store.paths, state, publish, track: (id, job) => h.registry.track(id, job), logger, ...(options.provisioner ? { provisioner: options.provisioner } : {}), ...(options.scriptRunTimeoutMs ? { timeoutMs: options.scriptRunTimeoutMs } : {}), ...(options.maxRunOutputBytes ? { maxOutputBytes: options.maxRunOutputBytes } : {}), ...(registrar ? { registrar, artifacts: repos.artifacts } : {}), ...(evidence ? { evidence } : {}) });
   const hooks = { onApproved: (id: number) => { approved.push(id); if (options.onApproved) options.onApproved(id); else scriptRun.start(id); } };
   const approval = new ApprovalService({ executions: repos.executions, approvals: repos.approvals, intents, probe, state, publish, assertCapacity: () => h.registry.assertCapacity(), onApproved: (id) => hooks.onApproved(id), reverify: (id) => { verification.start(id); }, logger });
-  const review = new ReviewService({ executions: repos.executions, reuse: repos.reuse, state, publish, retry: (id, feedback) => h.service.retry(id, feedback, 'feedback'), logger, ...(options.onAccepted ? { onAccepted: options.onAccepted } : {}) });
+  const review = new ReviewService({ executions: repos.executions, reuse: repos.reuse, state, publish, retry: (id, feedback) => h.service.retry(id, feedback, 'feedback'), logger, acceptApp: (id, name) => h.miniApps.service.accept(id, name), ...(options.onAccepted ? { onAccepted: options.onAccepted } : {}) });
   /** Run generation and wait until the hand-off's verification has settled too. */
   async function runToGate(execution: ExecutionRow = h.execution): Promise<ExecutionRow> {
     await h.run(execution);

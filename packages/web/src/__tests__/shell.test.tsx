@@ -17,13 +17,13 @@ const navigation = async () => within(await screen.findByRole('navigation', { na
 const places = (nav: Awaited<ReturnType<typeof navigation>>) => nav.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')]);
 const current = (nav: Awaited<ReturnType<typeof navigation>>) => nav.getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page').map((link) => link.textContent);
 
-it('opens on Home, without the task box, and lists the six places in the top bar', async () => {
+it('opens on Home, without the task box, and lists the seven places in the top bar', async () => {
   screenWidth(true);
   renderApp('/', connectedState());
   expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeTruthy();
   expect(screen.queryByRole('textbox')).toBeNull();
   const nav = await navigation();
-  expect(places(nav)).toEqual([['Home', '/'], ['Results', '/results'], ['Saved tasks', '/saved'], ['History', '/history'], ['New task', '/new'], ['Settings', '/settings']]);
+  expect(places(nav)).toEqual([['Home', '/'], ['Results', '/results'], ['Saved tasks', '/saved'], ['Apps', '/apps'], ['History', '/history'], ['New task', '/new'], ['Settings', '/settings']]);
   expect(current(nav)).toEqual(['Home']);
 });
 
@@ -34,7 +34,7 @@ it('has New task at its own address, where only New task is the current place', 
   expect(current(await navigation())).toEqual(['New task']);
 });
 
-it('has five items on a phone, and More opens the other two', async () => {
+it('has five items on a phone, and More opens the other three', async () => {
   screenWidth(false);
   const { router } = renderApp('/new', connectedState());
   const nav = await navigation();
@@ -43,8 +43,8 @@ it('has five items on a phone, and More opens the other two', async () => {
   const more = nav.getByRole('button', { name: 'More' });
   await userEvent.click(more);
   const sheet = within(screen.getByRole('dialog', { name: 'More' }));
-  expect(places(sheet)).toEqual([['History', '/history'], ['Settings', '/settings']]);
-  expect(document.activeElement).toBe(sheet.getByRole('link', { name: 'History' }));
+  expect(places(sheet)).toEqual([['Apps', '/apps'], ['History', '/history'], ['Settings', '/settings']]);
+  expect(document.activeElement).toBe(sheet.getByRole('link', { name: 'Apps' }));
   await userEvent.keyboard('{Escape}');
   expect(screen.queryByRole('dialog')).toBeNull();
   await waitFor(() => expect(document.activeElement).toBe(more));

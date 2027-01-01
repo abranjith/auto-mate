@@ -29,10 +29,11 @@ On your first visit, **Before your first task** explains what Auto-Mate runs on 
 
 Connect an AI service in [setup](features/guided-first-run.md) or **Settings** first. Without one, **New task** says so and links to setup; what you typed and attached is kept. When you attach a file, **Ideas for this file** offers up to three requests made from its own columns. A description must contain 1-8,000 characters and cannot be whitespace-only. Ctrl/Cmd+Enter submits from the composer.
 
-A text-only task starts directly and runs as a plain conversation. It can answer in words but cannot make a file. An attachment task must pass the disclosure review described below and then runs as a code-generation run. Successful creation opens `/tasks/<taskId>` immediately. An execution can move through:
+A task without a file starts directly and runs as a plain conversation. It can answer in words or make a [mini app](features/mini-apps.md), but it cannot make a file. An attachment task must pass the disclosure review described below and then runs as a code-generation run. Successful creation opens `/tasks/<taskId>` immediately. An execution can move through:
 
 ```text
-pending -> generating -> completed | failed | aborted              (text-only task)
+pending -> generating -> completed | failed | aborted              (answered in words)
+           generating -> awaiting_review -> completed | rejected   (made a mini app)
                      -> waiting -> generating
            generating -> verifying -> awaiting_approval -> executing -> awaiting_review -> completed | rejected
                          (failed when a check blocks or the run fails; aborted when cancelled)
@@ -60,6 +61,8 @@ Open **More about this run → Conversation** to read the ordered, persisted seq
 | `approval_decided`               | Whether you selected **Run it** or **Cancel** at the gate.                                                                                                                  |
 | `run_finished`                   | The run's status, exit code, duration, output bytes and files, and any limit that stopped it.                                                                               |
 | `review_decided`                 | Whether you accepted the result or rejected it, and the new run started with your feedback.                                                                                 |
+| `app_submitted` | The app's check result: passed, or how many problems the AI must correct. |
+| `app_saved` | The version of the app you kept. |
 | `turn_finished`                  | With technical details on, a turn boundary and only the usage figures reported by the provider.                                                                             |
 | `failed`                         | With technical details on, a sanitized provider or application error; the result section shows the readable outcome.                                                        |
 
@@ -238,6 +241,14 @@ On a run of a saved task, **Run again exactly** repeats it with the same code, i
 
 The fit check compares shape and recorded choices, not meaning: a column still called _Amount_ could hold something different, so review the result. "Nothing is sent to the AI" is about the AI, not isolation — the saved code runs with this application's access, as a first run does. See [Save and rerun a task](features/save-and-rerun.md) for every fit-check message, promotion, replay, and deletion.
 
+## Make and use a small app
+
+Ask for a calculator, checklist, tracker, quiz, or simple game in a task without a file. Select **Try it**, then **Keep this app**. **Apps** lists what you kept, and **Pin** puts an app on Home.
+
+An app keeps what you enter in Chrome and Edge 159 or newer. Other browsers open it without saving. Use **Close** to leave an app: closing the tab can lose about the last half second of changes.
+
+**Ask for a change** sends the app's current file and your words to your AI service, never what you saved in the app. The app's page also has its earlier versions, **Export** and **Clear** for the data, and **Delete this app**. See [Mini apps](features/mini-apps.md).
+
 ## Retry a failed generation run
 
 After a code-generation run fails, including a run whose checks blocked or whose script run failed, read its single outcome in **Result**. A generation failure lists its attempts there. On the latest run, the retry control below the outcome has a **Your guidance (optional)** box of up to 2,000 characters.
@@ -312,6 +323,7 @@ The API listens at <http://127.0.0.1:4317/> by default. In development, Vite pro
 | `GET /api/artifacts/:id/rows`                                          | `offset` from 0, `limit` 1–500 (default 100), and optional `sheet`, `search` (1–200 characters), `sort` (column position from 0), and `direction` (`asc` or `desc`, with `sort`). | One page of a CSV or of one sheet of a workbook, cells as text. |
 | `GET /api/artifacts/:id/preview`                                       | Positive artifact id.                                                                                                                            | The first 5 MiB of a text, JSON, or Markdown output, with a truncation flag.                                                                                                                        |
 | `GET /api/executions/:id/artifacts/archive`                            | Positive execution id.                                                                                                                           | Every output of the run as a stored ZIP.                                                                                                                                                            |
+| `/api/apps` and `/api/executions/:id/app` | See [Mini apps](features/mini-apps.md#api). | Mini apps, their versions, and their data. |
 | `GET /api/home`                                                        | No query parameters.                                                                                                                             | `{ needsYou, runningCount, recentResults, savedTasks, numbers }`: at most three rows in each list, with `hasMore`. See [Home](features/home-page.md). |
 | `GET /api/runtime`                                                     | None.                                                                                                                                            | Pinned interpreter, readiness for the script and checker environments, package lists, short lock digests, and platform capability sentences.                                                        |
 | `POST /api/runtime/prepare`                                            | `{ "kind": "script" }` or `{ "kind": "verify" }`; subject to the browser Origin guard.                                                           | The selected environment's readiness after preparation; an error if preparation fails.                                                                                                              |
@@ -586,6 +598,7 @@ Question and answer text is persisted for replay but must not be written to appl
 
 ## Current limitations
 
+- An app's data is saved only in Chrome and Edge 159 or newer. The frame an app opens in protects the browser page, not the computer.
 - This feature sends the approved bounded file description, not raw file bytes, to the provider.
 - Filtered diagnostics are sent only after a failed generated test run, and only when that scope was approved.
 - Generated tests run on synthetic data built from the approved description. Passing them does not prove the script works on your real file.

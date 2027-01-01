@@ -32,6 +32,7 @@ function RunNodes({ item, taskId, current, first, currentRef }: { item: RunTimel
       <Link aria-current={current ? 'page' : undefined} className={ds.historyLink} to="/tasks/$taskId/runs/$executionId" params={{ taskId: String(taskId), executionId: String(item.id) }}>Run {item.runNumber}</Link>
       <span className={ds.statusMuted}>{state.label} · <RelativeTime at={item.createdAt} /></span>
       {item.savedAs.map((saved) => <Link key={`${saved.templateId}-${saved.revisionNumber}`} className={ds.lineageMarker} to="/saved/$templateId" params={{ templateId: String(saved.templateId) }}>Saved as {saved.name}{saved.revisionNumber > 1 ? ` (revision ${saved.revisionNumber})` : ''}</Link>)}
+      {item.app?.id ? <Link className={ds.lineageMarker} to="/apps/$appId" params={{ appId: String(item.app.id) }}>Kept as {item.app.name} (version {item.app.versionNumber})</Link> : item.app ? <span className={ds.statusMuted}>App: {item.app.name}</span> : null}
     </li>
   </>;
 }

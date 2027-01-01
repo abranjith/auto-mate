@@ -6,4 +6,4 @@ export * from './ambiguity';
 export * from './diagnostic-filter';
 export * from './disclosure-text';
 export * from './prompt-context';
-export * from './text-only-prompt';
+export * from './no-file-prompt';

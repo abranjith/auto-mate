@@ -36,6 +36,12 @@ describe('disclosure rendering and prompt context', () => {
     expect(result.text.indexOf('approved')).toBeLessThan(result.text.indexOf('filtered'));
   });
 
+  it('puts the file of the app being changed before the application text, and names it', () => {
+    const result = assemblePromptContext({ userPrompt: 'bigger', appSource: { html: '<!doctype html>' }, appText: ['rules'] });
+    expect(result).toEqual({ text: '[USER REQUEST]\nbigger\n\n[CURRENT APP FILE]\n<!doctype html>\n\n[APPLICATION CONTEXT]\nrules', sources: ['user_prompt', 'app_source', 'application_text'] });
+    expect(assemblePromptContext({ userPrompt: 'bigger', appText: ['rules'] })).toEqual({ text: '[USER REQUEST]\nbigger\n\n[APPLICATION CONTEXT]\nrules', sources: ['user_prompt', 'application_text'] });
+  });
+
   it('rejects an authorization-free disclosure source', () => {
     expect(() => assemblePromptContext({ userPrompt: 'x', disclosure: { text: 'secret', consentId: Number.NaN } })).toThrow(/consent id/i);
   });

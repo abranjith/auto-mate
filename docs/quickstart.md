@@ -71,12 +71,13 @@ Auto-Mate checks the connection with one very short message. [AI provider config
 
 The quickest first task is the sample in setup. For a task of your own, continue here.
 
-For a text-only task, which can answer in words but cannot make a file:
+For a task without a file, which can answer in words or make a [mini app](features/mini-apps.md), but cannot make a file:
 
 1. Select **New task** on Home, or open <http://127.0.0.1:5173/new>. On your first visit, read **Before your first task** and select **Got it**.
 2. Enter up to 8,000 characters describing the result you want.
 3. Select **Start task**, or press Ctrl/Cmd+Enter.
 4. Follow the persisted conversation on the task page.
+5. If you asked for a small tool, such as a checklist, select **Try it** when it is ready, and then **Keep this app**. You find it again under **Apps**.
 
 For a task with files:
 

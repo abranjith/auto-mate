@@ -110,12 +110,4 @@ describe('CodeGenerationRunStrategy', () => {
     await plain.run();
     expect(plain.provider.sessions[0]!.prompts[0]).not.toContain('guidance');
   });
-
-  it('passes a text-only task straight through, with no fixture and no generation tools', async () => {
-    const h = await harness({ files: [] });
-    await h.run();
-    expect(h.provider.sessions[0]!.prompts).toEqual([`[USER REQUEST]\n${h.task.description}`]);
-    expect(h.provider.opened[0]!.customTools!.map(({ name }) => name)).toEqual(['request_clarification']);
-    expect(existsSync(fixturesDir(h))).toBe(false);
-  });
 });

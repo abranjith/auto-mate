@@ -2,6 +2,7 @@ import { AutoMateError, type HomeSummary } from '@automate/core';
 import { Link } from '@tanstack/react-router';
 import { useHomeSummary } from '../../api/home-queries';
 import { ds } from '../../design-system/tokens';
+import { PinnedApps } from '../apps/pinned-apps';
 import { NeedsYouStrip } from '../history/needs-you-strip';
 import { HomeNumbers } from './home-numbers';
 import { RecentResults } from './recent-results';
@@ -40,7 +41,7 @@ function Sections({ summary }: { summary: HomeSummary }) {
   const { needsYou } = summary;
   return <>
     <NeedsYouStrip items={needsYou.items} seeAll={needsYou.hasMore ? <Link to="/history" search={{ status: 'needs_you' }} aria-label="See all tasks that need you" className={ds.linkButton}>See all</Link> : null} />
-    <SavedShortcuts {...summary.savedTasks} />
+    <div className={ds.stackTight}><SavedShortcuts {...summary.savedTasks} /><PinnedApps /></div>
     <RecentResults {...summary.recentResults} />
     <HomeNumbers numbers={summary.numbers} />
   </>;
@@ -55,6 +56,6 @@ export function HomePage() {
       <div><h1 className={ds.pageTitle}>Home</h1><RunningLine count={summary?.runningCount ?? 0} /></div>
       {firstUse ? null : <NewTaskLink />}
     </div>
-    {firstUse ? <Welcome /> : summary ? <Sections summary={summary} /> : error ? <LoadProblem error={error} onRetry={() => void refetch()} /> : <p role="status" className={ds.smallMuted}>Loading…</p>}
+    {firstUse ? <><Welcome /><PinnedApps /></> : summary ? <Sections summary={summary} /> : error ? <LoadProblem error={error} onRetry={() => void refetch()} /> : <p role="status" className={ds.smallMuted}>Loading…</p>}
   </div>;
 }

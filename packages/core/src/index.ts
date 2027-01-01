@@ -380,3 +380,27 @@ export * from './contracts/home-api';
 // FEAT-120: the results library.
 export { ResultItemSchema, ResultsPageSchema, ResultsQuerySchema } from './contracts/results-api';
 export type { ResultItem, ResultsPage, ResultsQuery } from './contracts/results-api';
+// FEAT-125: mini apps.
+export {
+  APP_BLOCKED_DIRECTIVES, APP_CLOSE_WAIT_MS, APP_DATA_BROWSERS, APP_DOCTYPE, APP_ERROR_NAMES, APP_HELLO, APP_MAX_MESSAGES_PER_SECOND,
+  APP_MAX_REQUESTS_PER_SECOND, APP_OPEN_SETTLE_MS, APP_OPEN_TIMEOUT_MS, APP_PROBLEM_KINDS, APP_REPLY_TIMEOUT_MS, APP_RULES, APP_SAVE_COMBINE_MS,
+  APP_SAVE_REFUSALS, AppMessageSchema, AppProblemSchema, MAX_APP_CHANGE_CHARS, MAX_APP_DATA_BYTES, MAX_APP_HTML_BYTES, MAX_APP_NAME_CHARS,
+  MAX_APP_SUMMARY_CHARS, MAX_PINNED_APPS, boundAppProblem, canKeepAppData, checkAppHtml, describeAppProblem, renderAppContract,
+} from './mini-apps/index';
+export type { AppCheckProblem, AppCheckResult, AppContractContext, AppMessage, AppProblem, AppProblemKind, AppReply, AppRule, AppSaveRefusal, AppSaveResult, BrowserBrand } from './mini-apps/index';
+export {
+  APP_FIX_REQUEST, APP_OPEN_ELSEWHERE, APP_SAVING_OFF, APP_STORAGE_FULL, APP_TRIAL_NOTICE, appNameProblem, describeAppSending, describeOpenProblem,
+} from './mini-apps/index';
+export {
+  AppCandidateSchema, AppDataSchema, AppDetailSchema, AppListPageSchema, AppPageQuerySchema, AppVersionPageSchema, ChangeAppRequestSchema, ChangeAppResponseSchema,
+  ClearAppDataRequestSchema, DeleteAppResponseSchema, OpenCheckRequestSchema, PinAppRequestSchema, PinnedAppsSchema, RestoreAppVersionRequestSchema,
+  SaveAppDataRequestSchema, SaveAppDataResponseSchema,
+} from './contracts/mini-app-api';
+export type {
+  AppCandidate, AppData, AppDetail, AppListItem, AppListPage, AppVersionItem, AppVersionPage, ChangeAppRequest, ChangeAppResponse, DeleteAppResponse,
+  OpenCheckRequest, PinnedApps, SaveAppDataRequest, SaveAppDataResponse,
+} from './contracts/mini-app-api';
+export {
+  MiniAppChangedError, MiniAppDataConflictError, MiniAppDataTooLargeError, MiniAppHasOpenChangeError, MiniAppNotCheckedError, MiniAppNotFoundError,
+  MiniAppNotReadyError, MiniAppVersionNotFoundError,
+} from './errors/mini-app-errors';

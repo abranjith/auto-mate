@@ -13,11 +13,12 @@ export interface RunEnding {
 
 /**
  * The state a lifecycle decides, and the events that explain it. `verifying`
- * is a HAND-OFF, not a settlement (FEAT-107): the provider session is over,
- * but the run continues in the registry's next phase.
+ * and `awaiting_review` are HAND-OFFS, not settlements: the provider session is
+ * over, but the run continues with its checks (FEAT-107) or waits for the
+ * person's answer about an app (FEAT-125).
  */
 export interface RunSettlement {
-  readonly status: 'completed' | 'failed' | 'aborted' | 'verifying';
+  readonly status: 'completed' | 'failed' | 'aborted' | 'verifying' | 'awaiting_review';
   readonly error?: { readonly code: string; readonly message: string };
   readonly events: readonly UnnumberedConversationEvent[];
 }

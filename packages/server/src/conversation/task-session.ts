@@ -204,7 +204,7 @@ export class TaskSession {
     for (const event of settlement.events) this.record(event);
     if (settlement.error && failure === null) this.record({ type: 'failed', error: settlement.error, at: this.now() });
     const current = this.currentStatus();
-    const row = settlement.status === 'verifying'
+    const row = settlement.status === 'verifying' || settlement.status === 'awaiting_review'
       ? this.deps.executions.markHandedOff(this.executionId, settlement.status, result.usage)
       : this.deps.executions.markSettled(this.executionId, { status: settlement.status, usage: result.usage, ...(this.abortReason === 'shutdown' && settlement.status === 'aborted' ? { errorCode: 'EXECUTION_STOPPED_ON_SHUTDOWN', errorMessage: 'This run was stopped because the app was closed. Run it again to retry.' } : settlement.error ? { errorCode: settlement.error.code, errorMessage: settlement.error.message } : {}) });
     this.state(current, settlement.status);

@@ -36,7 +36,7 @@ When no header row was found, or one was found above columns that are all text, 
 
 Select **Back** to return without approving. If the file description, provider, or model changed while the review was open, the server rejects the stale approval with a plain-language message. Select **Refresh preview**, review the newly derived text and recipient, and approve again. Auto-Mate does not blindly retry a stale approval.
 
-A task without attachments starts directly because only the task description is sent; it has no file-disclosure review or context receipt.
+A task without attachments starts directly because only the task description is sent; it has no file-disclosure review or context receipt. When you change or fix a [mini app](mini-apps.md), the app's current file is also sent. The page says so, and to which service, before you send it. What you saved in the app is never sent.
 
 ### Answer a clarification
 

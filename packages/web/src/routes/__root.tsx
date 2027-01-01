@@ -11,16 +11,19 @@ import { ds } from '../design-system/tokens';
 function RootLayout() {
   const inSetup = useLocation({ select: ({ pathname }) => pathname === '/setup' });
   const viewing = useLocation({ select: ({ pathname }) => pathname.startsWith('/view/') });
+  // An open app fills the window, and its own bar has the way out (UX-005, UX-064).
+  const appOpen = useLocation({ select: ({ pathname }) => /^\/apps\/[^/]+\/open\/?$/.test(pathname) });
   const wide = useMediaQuery('(min-width: 768px)', true);
   useLayoutEffect(() => applyTheme(savedTheme()), []);
+  const places = !inSetup && !appOpen;
   return <div className={ds.page}>
-    <header className={ds.surface}><div className={ds.header}>
+    {appOpen ? null : <header className={ds.surface}><div className={ds.header}>
       {inSetup ? <span className={ds.brand}>Auto-Mate</span> : <Link to="/" activeOptions={{ exact: true }} className={ds.brand}>Auto-Mate</Link>}
-      {!inSetup && wide ? <TopNav /> : null}
-    </div></header>
+      {places && wide ? <TopNav /> : null}
+    </div></header>}
     <ServerStatus />
-    <main className={inSetup || wide ? (viewing ? ds.layoutWide : ds.layout) : ds.layoutAboveTabs}><TaskDraftProvider><Outlet /></TaskDraftProvider></main>
-    {!inSetup && !wide ? <BottomNav /> : null}
+    <main className={appOpen ? ds.layoutApp : inSetup || wide ? (viewing ? ds.layoutWide : ds.layout) : ds.layoutAboveTabs}><TaskDraftProvider><Outlet /></TaskDraftProvider></main>
+    {places && !wide ? <BottomNav /> : null}
   </div>;
 }
 

@@ -136,7 +136,7 @@ describe('HistoryRepository', () => {
     const created = f.tasks.createWithExecution('Text only');
     const record = f.history.getRunRecord(created.execution.id);
     expect(record).toMatchObject({ inputs: [], inputsReadByRun: null, disclosure: null, questions: null, code: null, checks: null, approval: null, scriptRun: null, outputs: null, chain: { previous: null, next: [] }, transcript: { lastSeq: 0 } });
-    expect(f.history.taskCounts(created.task.id)).toEqual({ runs: 1, inputs: 0, outputs: 0, openRunId: created.execution.id, savedAs: [], favorites: [] });
+    expect(f.history.taskCounts(created.task.id)).toEqual({ runs: 1, inputs: 0, outputs: 0, openRunId: created.execution.id, savedAs: [], apps: [], favorites: [] });
     expect(f.history.getRunRecord(999)).toBeUndefined();
   });
 

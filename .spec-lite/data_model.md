@@ -4,9 +4,9 @@
 
 ## 1. Overview
 
-Everything Auto-Mate stores in its local database: tasks and their runs, attached files, consent, generated code, checks and approvals, results, saved tasks, and mini apps. It covers the **29 tables already built** and the changes planned in [plan_next.md](plan_next.md), which add **5 tables**.
+Everything Auto-Mate stores in its local database: tasks and their runs, attached files, consent, generated code, checks and approvals, results, saved tasks, and mini apps. It covers the **34 tables already built** and the changes planned in [plan_next.md](plan_next.md).
 
-Anything marked *(planned: FEAT-###)* is not in the code yet; that feature adds it. Everything else matches `packages/server/src/db/schema.ts` as of 2026-12-31.
+Anything marked *(planned: FEAT-###)* is not in the code yet; that feature adds it. Everything else matches `packages/server/src/db/schema.ts` as of 2027-01-01.
 
 **Target RDBMS**: SQLite, through Node's built-in `node:sqlite`
 **ORM**: Drizzle ORM v1, with migrations from `pnpm db:generate`
@@ -753,7 +753,7 @@ Checks:
 
 ### Mini apps
 
-#### mini_app *(planned: FEAT-125)*
+#### mini_app
 
 A small tool the person accepted. It outlives the task that made it.
 
@@ -769,7 +769,7 @@ Checks:
 
 - `mini_app_name_check`: `length(trim(name)) between 1 and 80`
 
-#### mini_app_version *(planned: FEAT-125)*
+#### mini_app_version
 
 One accepted copy of the app's file. Append-only; the highest number is current.
 
@@ -792,7 +792,7 @@ Checks:
 - `mini_app_version_digest_check`: `length(sha256) = 64`
 - `mini_app_version_size_check`: `byte_size >= 0`
 
-#### mini_app_data *(planned: FEAT-125)*
+#### mini_app_data
 
 What the app saved for the person. Kept apart so a new version never erases it.
 
@@ -809,7 +809,7 @@ Checks:
 - `mini_app_data_size_check`: `byte_size >= 0`
 - `mini_app_data_revision_check`: `revision >= 1`
 
-#### mini_app_candidate *(planned: FEAT-125)*
+#### mini_app_candidate
 
 One submission by the AI. The attempt limit is a count over this table.
 
@@ -839,7 +839,7 @@ Checks:
 - `mini_app_candidate_open_status_check`: `status = 'passed' or open_check = 'pending'`
 - `mini_app_candidate_checked_check`: `(open_check = 'pending') = (checked_at is null)`
 
-#### mini_app_task *(planned: FEAT-125)*
+#### mini_app_task
 
 Sends a task's accepted results to an app.
 
@@ -896,12 +896,12 @@ Sends a task's accepted results to an app.
 | `execution_reuse.execution_id` | `execution` | 1:1 | CASCADE | — |
 | `execution_reuse.template_id` | `task_template` | N:1, optional | SET NULL | — |
 | `execution_reuse.template_revision_id` | `template_revision` | N:1, optional | SET NULL | — |
-| `mini_app_version.app_id` | `mini_app` | N:1 | CASCADE | FEAT-125 |
-| `mini_app_version.source_execution_id` | `execution` | 1:1, optional | SET NULL | FEAT-125 |
-| `mini_app_data.app_id` | `mini_app` | 1:1 | CASCADE | FEAT-125 |
-| `mini_app_candidate.execution_id` | `execution` | N:1 | CASCADE | FEAT-125 |
-| `mini_app_task.task_id` | `task` | 1:1 | CASCADE | FEAT-125 |
-| `mini_app_task.app_id` | `mini_app` | N:1, optional | SET NULL | FEAT-125 |
+| `mini_app_version.app_id` | `mini_app` | N:1 | CASCADE | — |
+| `mini_app_version.source_execution_id` | `execution` | 1:1, optional | SET NULL | — |
+| `mini_app_data.app_id` | `mini_app` | 1:1 | CASCADE | — |
+| `mini_app_candidate.execution_id` | `execution` | N:1 | CASCADE | — |
+| `mini_app_task.task_id` | `task` | 1:1 | CASCADE | — |
+| `mini_app_task.app_id` | `mini_app` | N:1, optional | SET NULL | — |
 
 ### What each delete removes
 
@@ -969,12 +969,12 @@ SQLite indexes primary keys itself, but not foreign keys. A foreign key without 
 | `template_revision_file` | `template_revision_file_path` | `revision_id, path` | Unique | — | One file per path |
 | `execution_reuse` | `execution_reuse_execution` | `execution_id` | Unique | — | One origin per run |
 | `execution_reuse` | `execution_reuse_template` | `template_id` | Index | `template_id is not null` | Runs of a saved task |
-| `mini_app` | `mini_app_pinned` *(planned: FEAT-125)* | `pinned_at` | Index | `pinned_at is not null` | Pinned apps on the home page |
-| `mini_app_version` | `mini_app_version_number` *(planned: FEAT-125)* | `app_id, version_number` | Unique | — | Versions in order; the newest is current |
-| `mini_app_version` | `mini_app_version_source` *(planned: FEAT-125)* | `source_execution_id` | Unique | `source_execution_id is not null` | A run adds at most one version |
-| `mini_app_candidate` | `mini_app_candidate_attempt` *(planned: FEAT-125)* | `execution_id, attempt` | Unique | — | Count attempts; no repeated number |
-| `mini_app_candidate` | `mini_app_candidate_passed` *(planned: FEAT-125)* | `execution_id` | Unique | `status = 'passed'` | One accepted-for-trial file per run |
-| `mini_app_task` | `mini_app_task_app` *(planned: FEAT-125)* | `app_id` | Index | — | Tasks linked to an app, and SET NULL on delete |
+| `mini_app` | `mini_app_pinned` | `pinned_at` | Index | `pinned_at is not null` | Pinned apps on the home page |
+| `mini_app_version` | `mini_app_version_number` | `app_id, version_number` | Unique | — | Versions in order; the newest is current |
+| `mini_app_version` | `mini_app_version_source` | `source_execution_id` | Unique | `source_execution_id is not null` | A run adds at most one version |
+| `mini_app_candidate` | `mini_app_candidate_attempt` | `execution_id, attempt` | Unique | — | Count attempts; no repeated number |
+| `mini_app_candidate` | `mini_app_candidate_passed` | `execution_id` | Unique | `status = 'passed'` | One accepted-for-trial file per run |
+| `mini_app_task` | `mini_app_task_app` | `app_id` | Index | — | Tasks linked to an app, and SET NULL on delete |
 
 A query meant to use an index with an "Only where" condition must write the status list as literals, through `statusLiterals()`. With bound values SQLite scans the whole table.
 
@@ -1011,7 +1011,7 @@ Allowed values are the CHECK constraints listed under each table in §2. The one
 
 ### conversation_event_kind (lookup table)
 
-Holds the 21 kinds in `CONVERSATION_EVENT_KINDS`. FEAT-125 inserts `app_submitted` and `app_saved`, both with owner `app`.
+Holds the 23 kinds in `CONVERSATION_EVENT_KINDS`.
 
 ## 6. Design Decisions
 
@@ -1057,7 +1057,7 @@ The application is not public, so **existing data does not have to be preserved*
 | FEAT-119 (built) | `manual_minutes` | `20261231195714_manual_time` adds only |
 | FEAT-120 (built) | `favorite` | `20261231225530_artifact_favorite` adds only |
 | FEAT-121 (built) | Five columns on four tables | Adds only, plus trigger `template_revision_settings_immutable` |
-| FEAT-125 | Five tables, two event kinds | Adds only, plus two triggers on `mini_app_version` |
+| FEAT-125 (built) | Five tables, two event kinds | `20270101045807_mini_apps` adds only, plus two triggers on `mini_app_version` |
 | FEAT-123 | `runner` twice, `image_id` | Adds only |
 
 - **Any order works.** The features do not depend on each other's columns. The one overlap: restoring a saved task (FEAT-121) must also copy `assumptions` (FEAT-117) if that column exists.
@@ -1075,5 +1075,5 @@ The application is not public, so **existing data does not have to be preserved*
 | `template_revision_file_immutable` | `template_revision_file` | Any change | — |
 | `template_revision_assumptions_immutable` | `template_revision` | Changing `assumptions` | FEAT-117 |
 | `template_revision_settings_immutable` | `template_revision` | Changing `declared_settings` or `restored_from_revision_number` | FEAT-121 |
-| `mini_app_version_immutable` | `mini_app_version` | Changing anything except `source_execution_id` | FEAT-125 |
-| `mini_app_version_source_only_nulls` | `mini_app_version` | Changing `source_execution_id` to anything but NULL | FEAT-125 |
+| `mini_app_version_immutable` | `mini_app_version` | Changing anything except `source_execution_id` | — |
+| `mini_app_version_source_only_nulls` | `mini_app_version` | Changing `source_execution_id` to anything but NULL | — |

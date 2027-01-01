@@ -59,7 +59,7 @@ export function RunView({ taskId, executionId }: { taskId: string; executionId: 
     {execution ? <>
       {working ? <WorkingPanel title={describeRunState({ status: execution.status, inputCount }).label} execution={execution}><GenerationSection execution={execution} events={events} /></WorkingPanel> : null}
       {execution.status === 'waiting' ? <WaitingPanel execution={execution} events={events} /> : null}
-      <RunResultLead execution={execution} events={events} artifacts={artifacts} record={record} recordFailed={recordFailed} onActed={onActed} onRetried={() => void client.invalidateQueries({ queryKey: ['task', taskId] })} />
+      <RunResultLead execution={execution} events={events} artifacts={artifacts} record={record} recordFailed={recordFailed} onActed={onActed} onRetried={() => { for (const key of [['task', taskId], ['run-timeline', Number(taskId)]]) void client.invalidateQueries({ queryKey: key }); }} />
       <GateSection execution={execution} events={events} onActed={onActed} />
       <MoreAboutRun taskId={Number(taskId)} execution={execution} events={events} runNumber={runNumber} inputCount={inputCount} openClarificationId={openClarificationId(execution, events)} technical={technical} onTechnicalChange={onTechnicalChange} />
     </> : null}

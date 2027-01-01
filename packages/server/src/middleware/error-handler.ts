@@ -80,6 +80,14 @@ const INGESTION_STATUS: Readonly<Record<string, number>> = {
   [ERROR_CODES.REPLAY_NOT_AVAILABLE]: 409,
   [ERROR_CODES.RETRY_USES_SAVED_CODE]: 409,
   [ERROR_CODES.REVISION_INTEGRITY]: 409,
+  // Mini apps (FEAT-125).
+  [ERROR_CODES.MINI_APP_NOT_FOUND]: 404,
+  [ERROR_CODES.MINI_APP_VERSION_NOT_FOUND]: 404,
+  [ERROR_CODES.MINI_APP_NOT_CHECKED]: 409,
+  [ERROR_CODES.MINI_APP_CHANGED]: 409,
+  [ERROR_CODES.MINI_APP_HAS_OPEN_CHANGE]: 409,
+  [ERROR_CODES.MINI_APP_DATA_CONFLICT]: 409,
+  [ERROR_CODES.MINI_APP_DATA_TOO_LARGE]: 413,
 };
 
 /** Format safe error envelopes. @param logger Fallback logger. @returns Express error middleware that sends a correlation ID. */

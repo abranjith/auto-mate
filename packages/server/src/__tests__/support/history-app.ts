@@ -1,6 +1,6 @@
 // Shared FEAT-110 test support: the whole route surface — conversation,
 // ingestion, disclosure, generation, verification, runtime, artifacts,
-// history, home, and saved tasks — over a verification harness on a loopback port. Not a test file.
+// history, home, saved tasks, and mini apps — over a verification harness on a loopback port. Not a test file.
 import type { Server } from 'node:http';
 import type { Express } from 'express';
 import pino, { type Logger } from 'pino';
@@ -78,6 +78,7 @@ export async function startFullApp(options: FullAppOptions = {}) {
     runtime: { provisioner, platform: 'linux' },
     artifacts: { artifacts, root: h.store.root, config, maxTablePageRows: artifactConfig.maxTablePageRows },
     history: { history, tasks: h.repos.tasks, deletion, config },
+    miniApps: { service: h.miniApps.service, changes: h.miniApps.changes },
     home: { history, home: new HomeRepository(h.store.connection) },
     templates: { templates, reuse: h.repos.reuse, history, executions: h.repos.executions, save, edit, compatibility, runs, repairs },
     ...(options.configureRoutes ? { configureRoutes: options.configureRoutes } : {}),

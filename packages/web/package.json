@@ -9,7 +9,8 @@
     "typecheck": "tsr generate && tsc -p tsconfig.json --noEmit",
     "generate:routes": "tsr generate",
     "test": "tsr generate && vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:browser": "playwright test --config playwright.browser.config.ts"
   },
   "dependencies": {
     "@automate/core": "workspace:*",

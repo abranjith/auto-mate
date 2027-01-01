@@ -302,6 +302,18 @@ export const ds = {
   // A saved task (FEAT-121): its lines, and the revisions under a fold.
   savedPage: 'mx-auto flex w-full max-w-[47rem] flex-col gap-8 leading-normal [overflow-wrap:anywhere]',
   revisionRow: 'flex flex-wrap items-center gap-x-4 gap-y-2 py-3 [&>:first-child]:min-w-0 [&>:first-child]:flex-[1_1_16rem]',
+  // Mini apps (FEAT-125). The side space beside a trial lets a phone scroll the page by touch (UX-058).
+  layoutApp: 'h-dvh',
+  appTrial: 'px-4 sm:px-8',
+  appTrialFrame: 'h-[min(60dvh,30rem)] w-full rounded-lg border border-[var(--outline)] bg-white',
+  pinnedApps: 'flex flex-wrap items-center gap-x-5 gap-y-1 [overflow-wrap:anywhere]',
+  openApp: 'flex h-full min-h-0 flex-col',
+  appBar: 'flex shrink-0 flex-col gap-1 border-b border-[var(--border)] bg-[var(--surface-raised)] px-3 py-1.5',
+  appBarRow: 'flex items-center gap-3',
+  appBarName: 'min-w-0 flex-1 truncate font-semibold',
+  appBarReason: 'flex flex-wrap items-center gap-x-3 gap-y-1 text-sm',
+  openAppFrame: 'min-h-0 w-full flex-1 border-0 bg-white',
+  openAppProblem: 'flex flex-col items-start gap-3 p-4',
   exampleList: 'm-0 flex list-none flex-col gap-2 p-0',
   btnExample: 'flex min-h-11 w-full items-center rounded-lg border border-[var(--outline)] bg-[var(--surface-raised)] px-4 py-2 text-left [overflow-wrap:anywhere] hover:border-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]',
 } as const;

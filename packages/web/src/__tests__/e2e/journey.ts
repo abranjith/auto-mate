@@ -16,7 +16,9 @@ export interface Journey { readonly base: string; readonly log: () => string; st
 
 /** One file the scripted run makes, and what the script says about it. */
 export interface ScriptedResult { readonly filename: string; readonly title: string; readonly content: string; readonly reads: string; readonly notes?: readonly string[] }
-interface JourneyOptions { readonly personal?: readonly string[]; readonly result?: ScriptedResult; readonly setting?: boolean }
+/** Apps that are already kept, and the files that each later AI session hands over (FEAT-125). */
+export interface AppScenario { readonly kept?: readonly { readonly name: string; readonly html: string; readonly data?: unknown }[]; readonly sessions?: readonly (readonly string[])[] }
+interface JourneyOptions { readonly personal?: readonly string[]; readonly result?: ScriptedResult; readonly setting?: boolean; readonly apps?: AppScenario }
 
 /** Start the app and wait until it says where it listens. */
 export async function startJourney(options: JourneyOptions = {}): Promise<Journey> {

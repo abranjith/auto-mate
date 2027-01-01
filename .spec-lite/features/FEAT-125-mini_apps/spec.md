@@ -208,7 +208,7 @@ The design record settles layout, order, emphasis, and wording. Its page rules (
 
 ### TASK-001: Prove the frame is closed and the private channel works (time-boxed to one day)
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Write the helper in `app-helper.ts` as a single-line `<script>`, so error line numbers do not shift. In order, it:
     1. creates a `MessageChannel`;
     2. posts the fixed hello text to `parent` with one port;
@@ -218,11 +218,11 @@ The design record settles layout, order, emphasis, and wording. Its page rules (
   - Export `APP_CONTENT_HEADERS`: the existing `PROTECTIVE_HEADERS` plus `Connection-Allowlist: ()`. Leave `ARTIFACT_CSP` and `SANDBOX_ATTRIBUTE` unchanged.
   - Add a Playwright project with a `pnpm test:browser` script that runs installed Chrome and Edge. It serves a hostile page and a helpful page through `buildAppDocument` from a local server, with local listeners standing in for the outside world. Add it to CI on Windows.
   - Set `APP_DATA_BROWSERS` from the results: one entry per browser that passes, with the tested version as its minimum.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - `buildAppDocument`: helper placed right after the doctype; mixed-case doctype and leading whitespace; the rest is byte-identical; line count unchanged; a missing doctype throws.
   - `canKeepAppData`: true for a listed brand at and above its minimum; false for one version below, for generic `Chromium` alone, for an unlisted brand, for undefined brand data, and for a non-numeric version.
   - `APP_CONTENT_HEADERS` contains every `PROTECTIVE_HEADERS` entry unchanged.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the architecture and results/preview areas.
+- [x] **Documentation Update**: Invoke **Document** update mode for the architecture and results/preview areas.
 - **Verify**: `pnpm test:browser` passes in Chrome and Edge. All of these must hold:
   1. From the hostile page, the listeners record zero TCP connections, HTTP requests, and UDP packets for: `location` change, link click, form submission, `fetch`, WebSocket, image, `window.open`, WebRTC, `preconnect`, `dns-prefetch`, `prefetch`, and a nested frame. For `dns-prefetch`, inspect the browser's network log for the host name.
   2. Run without the new header, the same page **does** reach the listeners by navigation, WebRTC, and `preconnect`. This proves the test can see a leak.
@@ -233,7 +233,7 @@ The design record settles layout, order, emphasis, and wording. Its page rules (
 
 ### TASK-002: Check that a submitted file is self-contained
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Add `checkAppHtml(html): { ok: boolean; problems: { rule: AppRule; count: number }[] }` to core. It is a pure text scan with linear-time patterns, over at most `MAX_APP_HTML_BYTES`. `describeAppProblem(rule)` returns the fix, worded for the agent.
 
     | Rule | Refuses |
@@ -249,19 +249,19 @@ The design record settles layout, order, emphasis, and wording. Its page rules (
     | `form_or_dialog` | `<form>`, and `alert(`, `confirm(`, or `prompt(` as a global or `window.` call |
 
   - Write `renderAppContract({ attemptLimit, existing })` in core. It covers: one HTML file with everything inline; no network; buttons with click handlers instead of forms, because form submission does nothing in the frame; messages on the page instead of pop-ups; `automate.load()` and `automate.save()` with their failure reasons and the size limit; saved data may come from an earlier version and must be read tolerantly; the app must stay usable when saving is unavailable; keyboard access, labels, and phone width; light and dark via `prefers-color-scheme`; and no loop that runs without end.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Passing: a calculator, a checklist using `automate.save`, an inline SVG with the `http://www.w3.org/2000/svg` namespace, and a canvas game using `requestAnimationFrame`.
   - One failing example per row, plus uppercase tags, single and missing quotes, and line breaks inside a tag.
   - Must **not** match: `prefetch(`, `showPrompt(`, `const location = 'Paris'`, `href="#top"`, and `url(#gradient)`.
   - Exactly at and one byte over the size limit, using multi-byte characters. Problems are counted, and rules appear in a fixed order.
   - A 256 KiB string of repeated `<script ` finishes inside a fixed time budget.
   - The contract names every rule's subject, so the check and the instructions cannot drift apart.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the mini apps feature (new feature document).
+- [x] **Documentation Update**: Invoke **Document** update mode for the mini apps feature (new feature document).
 - **Verify**: `pnpm exec vitest run packages/core/src/__tests__/mini-apps` passes, and removing any one rule makes a named test fail.
 
 ### TASK-003: A request without a file produces an app that waits for the person
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Add the tables, triggers, event kinds, and the two repositories. The candidate repository offers `countUsed(executionId)`.
   - `submit_app({ name, summary, html })` lists `html` in `redactArgsInEvents`, so the transcript holds only its size. It runs `checkAppHtml`, stores a candidate, publishes `app_submitted` (`attempt`, `passed`, `problemCount`, `byteSize`), and returns either success or the worded problems with the attempts left. Once a candidate has passed, or the attempt limit is reached, further calls are refused.
   - `MiniAppRunStrategy` wraps `generation.strategy` in `index.ts`. A task with uploads goes to the inner strategy unchanged. Otherwise it calls `DisclosureRunStrategy.buildRun` with the app contract as `appText`, adds `submit_app`, and supplies the system prompt and lifecycle. `cancelBuild` is forwarded.
@@ -270,7 +270,7 @@ The design record settles layout, order, emphasis, and wording. Its page rules (
   - `MiniAppLifecycle` reuses `GenerationBudget`, whose `attempts` dependency narrows to `Pick<…, 'countUsed'>`. It settles in this order: stopped by a limit → `failed`; cancelled → `aborted`; provider failure → `failed`; passed candidate → `awaiting_review`; submissions but none passed → `failed` with `MINI_APP_NOT_READY`; no submission → `completed`.
   - Allow `generating → awaiting_review` in `TRANSITIONS`, `RunSettlement`, `TaskSession.finish`, and `markHandedOff`. In `index.ts`, `onHandOff` starts verification only when the status is `verifying`; today it always would.
   - Render both new event kinds in `ConversationView` and classify them in `isTechnicalEvent`, which is exhaustive.
-- [ ] **Unit Tests** (`mini-app-harness.ts` uses `FakeAgentProvider` steps, an injected clock, and a temporary data root):
+- [x] **Unit Tests** (`mini-app-harness.ts` uses `FakeAgentProvider` steps, an injected clock, and a temporary data root):
   - Passing file: the run reaches `awaiting_review`, holds no slot, and starts no verification.
   - First file refused, second passes: two rows, and the agent sees the worded problem.
   - Every attempt refused: `failed` with `MINI_APP_NOT_READY`. A submission after the limit adds no row. The count comes from the database.
@@ -280,13 +280,13 @@ The design record settles layout, order, emphasis, and wording. Its page rules (
   - The HTML appears in no `conversation_event` row and no captured log line.
   - Restart: `awaiting_review` and its candidate survive.
   - Migration: earlier rows survive; versions refuse updates except clearing the source; kinds match `CONVERSATION_EVENT_KINDS`. Update the `FEAT-111` filter in `migration-0007.test.ts`, the applied-migration count in `migrate.test.ts`, and the `generating` row in `execution-state.test.ts`.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the mini apps and task conversation areas.
+- [x] **Documentation Update**: Invoke **Document** update mode for the mini apps and task conversation areas.
 - **Verify**: over HTTP in the harness, `POST /api/tasks` with "Make me a tip calculator" and a scripted agent ends at `awaiting_review`, with one passed candidate and no `code_version`, `verification_run`, or `script_run` row.
 - **Depends on**: TASK-002
 
 ### TASK-004: Open the candidate on the run page and check that it works
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - `GET /api/executions/:id/app`: name, summary, attempt, size, open-check state, and which app it changes, if any. It never includes the HTML.
   - `GET /api/executions/:id/app/content`: `buildAppDocument(html)` with `APP_CONTENT_HEADERS`, set before anything can throw, as `text/html; charset=utf-8`.
   - `POST /api/executions/:id/app/open-check` with `{ sha256, result, problem? }`, behind the origin guard. `problem` is `{ kind: 'error' | 'rejection' | 'blocked' | 'timeout' | 'left', errorName?, line?, directive? }`. `errorName` and `directive` must be on fixed lists, otherwise they are dropped. **The error's message is never sent or stored**, because it could contain what the person typed. A digest that is not the current candidate's is refused.
@@ -302,18 +302,18 @@ The design record settles layout, order, emphasis, and wording. Its page rules (
     - **ready**: "You're trying it out. Nothing you enter now is kept.";
     - **did not open properly**: a plain reason, **Check again**, and **Ask the AI to fix it**;
     - **could not load**: retry.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Bridge: one hello accepted; wrong source, wrong origin, wrong text, zero or two ports, and a second hello ignored; malformed messages dropped; second `load` closes the port; listeners removed on close; works under `reactStrictMode: true`.
   - Check with fake timers: passes 1 second after `load`; an error at 0.9 seconds fails it; an error after passing shows a notice and changes nothing; the 10-second timeout; **Check again** can turn a failure into a pass.
   - Routes: exact headers on 200, 404, and validation errors; helper present; HTML absent from the JSON view; stale digest refused; unlisted `errorName` dropped; foreign origin refused.
   - Panel: nothing mounts before **Try it**; the name and summary render as text when they contain markup; the frame carries exactly `allow-scripts`.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the mini apps feature.
+- [x] **Documentation Update**: Invoke **Document** update mode for the mini apps feature.
 - **Verify**: with `pnpm dev` and a scripted or real provider, ask for a tip calculator, choose **Try it**, and use it. Then submit one that throws while opening, and confirm the page says it did not open properly and offers a fix.
 - **Depends on**: TASK-001, TASK-003
 
 ### TASK-005: Accept or reject the app, then find it again
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - `ReviewRequest` gains optional `appName` (1 to 80 characters). `ReviewService` asks `MiniAppService.accept` to handle a run that has a passed candidate; other runs are unchanged.
   - Accepting requires `open_check = 'passed'`, otherwise `MINI_APP_NOT_CHECKED`. In **one** transaction it creates the app and its `mini_app_task` row (or finds the linked app), appends the version, and marks the run reviewed. `ExecutionRepository.markReviewed` opens no transaction of its own, so it can run inside. Events are published after the commit: `review_decided`, `app_saved` (`appId`, `versionNumber`), then the state change.
   - If the task is linked to an app, its current version must equal the candidate's `base_version_number`, otherwise `MINI_APP_CHANGED`. The message says to reject so the AI can apply the change to the current version.
@@ -323,7 +323,7 @@ The design record settles layout, order, emphasis, and wording. Its page rules (
   - `RunResultLead`: a completed app run shows the app's name with **Open app** instead of `SaveTaskDialog` and **Run it again**. The run record and lineage name the app.
   - The delete-task dialog names apps that will be kept, beside its existing saved-task note.
   - States for the list: loading; empty, explaining how to ask for an app; error with retry; more to load. For one app: not found or deleted; could not open.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Accept: first version; the person's name wins over the agent's; blank and 81-character names refused; unchecked and failed candidates refused; wrong state refused; a failure partway leaves no app and leaves the run waiting.
   - A double click on **Keep this app** sends one request and creates one app.
   - Reject: a linked retry, with the open problem in its prompt as application text and the person's words in the user section.
@@ -331,13 +331,13 @@ The design record settles layout, order, emphasis, and wording. Its page rules (
   - Paging: 20 by default, 51 refused, cursor stable when an app is added.
   - Pages: every state above; the list mounts no frame; hovering a link, which preloads the route, mounts no frame.
   - `api-hygiene.test.ts` covers the new routes once `support/history-app.ts` mounts them.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the mini apps, execution history, and usage areas.
+- [x] **Documentation Update**: Invoke **Document** update mode for the mini apps, execution history, and usage areas.
 - **Verify**: in the browser, ask for an app, try it, keep it under a new name, delete its task from History, then open the app from **Apps**.
 - **Depends on**: TASK-004
 
 ### TASK-006: The app keeps its data
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - `GET /api/apps/:id/data` returns `{ value, revision, updatedAt }`, with revision 0 and `null` when nothing is stored. `PUT /api/apps/:id/data` takes `{ value, expectedRevision }` behind the origin guard. The server measures the UTF-8 size of the serialized value itself: over the limit is `MINI_APP_DATA_TOO_LARGE`, and a different revision is `MINI_APP_DATA_CONFLICT`. Compare and write in one statement or transaction.
   - On the open page the bridge uses these routes when `canKeepAppData()` is true. The app ID always comes from the page's address, **never from a message**.
   - The bridge measures the value before sending it. One save is in flight at a time, and the newest waiting value replaces older ones. It answers at most 10 requests per second and refuses the rest as `too_many`. Above 100 messages in one second it closes the port and says saving has stopped.
@@ -346,7 +346,7 @@ The design record settles layout, order, emphasis, and wording. Its page rules (
   - **Close** waits for a save in flight. Closing the browser tab can lose up to the last half second of typing; the documentation says so.
   - Where saving is off, follow [Saved data in browsers not proven safe](#saved-data-in-browsers-not-proven-safe).
   - Visible states: saved, saving, could not save (with the reason), too much data, open elsewhere, and saving is off in this browser.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Routes: round trip of nested values, `null`, and non-English text; exactly at and one byte over the limit; stale revision; unknown app; foreign origin.
   - Two saves with the same expected revision: one succeeds and one conflicts.
   - Bridge with a fake clock: combining, one in flight, rate limit, flood closes the port, a value that cannot be serialized returns `failed`.
@@ -354,13 +354,13 @@ The design record settles layout, order, emphasis, and wording. Its page rules (
   - In an unlisted browser, no data request is made at all.
   - Data survives reopening the database and adding a version.
   - A known value never appears in any log line at `debug` level.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the mini apps and architecture areas.
+- [x] **Documentation Update**: Invoke **Document** update mode for the mini apps and architecture areas.
 - **Verify**: in Chrome, add items to a checklist app, reload the page, restart the server, and confirm they remain. Open the app in two tabs, save in both, and confirm the second is told to reload.
 - **Depends on**: TASK-005
 
 ### TASK-007: Ask for a change
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - The user confirmed V1 on 2026-12-30. The sentence in the change form is a condition of that answer, not optional wording.
   - `assemblePromptContext` gains `appSource?: { html: string }`, rendered as `[CURRENT APP FILE]` with provenance `app_source`. Update the module's header. Only `MiniAppRunStrategy` passes it, and only from a candidate or version row.
   - `POST /api/apps/:id/changes` takes `{ request, timeZone }`, with 1 to 8,000 characters. It checks capacity and refuses with `MINI_APP_HAS_OPEN_CHANGE` if a linked task has an unfinished run. It creates the task, run, and `mini_app_task` row in one transaction through `createWithExecution`, then starts the run. A failed start settles the run as `task-route.ts` does.
@@ -371,7 +371,7 @@ The design record settles layout, order, emphasis, and wording. Its page rules (
     For a new app's retry, use the rejected run's candidate if there is one. A linked task whose app was deleted fails with `MINI_APP_NOT_FOUND`.
   - The trial starts from a copy of the saved data, where saving is allowed.
   - The change form states: "The app's current file and what you write here are sent to {provider}. What you saved in the app is not sent." The name comes from the existing agent settings.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - The prompt contains the current file and the request, in order, with `app_source` in `sources`. Saved data never appears in it: seed a known value and search the prompt, events, and logs.
   - `assemblePromptContext` without `appSource` returns exactly what it does today.
   - Source choice: rejected candidate; rejected candidate with an outdated base; failed run; rerun of an accepted run; deleted app.
@@ -379,56 +379,56 @@ The design record settles layout, order, emphasis, and wording. Its page rules (
   - A second change while one is open is refused; a version added meanwhile makes acceptance fail with `MINI_APP_CHANGED`.
   - A trial loads the copy, and saving in it leaves the stored row untouched.
   - Form: blank request, double click, provider name shown, server error shown. The same sentence, with the provider's name, is visible beside **Ask the AI to fix it** and in the **Something's wrong** form.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the mini apps and disclosure areas.
+- [x] **Documentation Update**: Invoke **Document** update mode for the mini apps and disclosure areas.
 - **Verify**: in the browser, add data to an app, ask for a visible change, try it, and accept it. The change is there, the old data is there, and what was entered during the trial is not.
 - **Depends on**: TASK-006
 
 ### TASK-008: Go back to an earlier version
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - `GET /api/apps/:id/versions` returns number, summary, date, and `restoredFrom`, newest first and paged like the app list, without HTML.
   - `POST /api/apps/:id/restore` takes `{ versionNumber, expectedCurrent }`. It appends a copy with the same HTML and digest, `restored_from_version_number` set, and no source run. A stale `expectedCurrent` is `MINI_APP_CHANGED`. Restoring the current version is refused.
   - The confirmation says that saved data stays as it is, and that the older version may not understand data saved by a newer one.
-- [ ] **Unit Tests**: restoring version 1 of 3 creates version 4 with an identical digest and leaves 1 to 3 unchanged; data untouched; unknown version is `MINI_APP_VERSION_NOT_FOUND`; stale and current versions refused; double click makes one copy; an open change can no longer be accepted; list paging and labels.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the mini apps feature.
+- [x] **Unit Tests**: restoring version 1 of 3 creates version 4 with an identical digest and leaves 1 to 3 unchanged; data untouched; unknown version is `MINI_APP_VERSION_NOT_FOUND`; stale and current versions refused; double click makes one copy; an open change can no longer be accepted; list paging and labels.
+- [x] **Documentation Update**: Invoke **Document** update mode for the mini apps feature.
 - **Verify**: in the browser, restore version 1 of an app that has two versions, open it, and see the original behavior with the data still stored.
 - **Depends on**: TASK-007
 
 ### TASK-009: Export or clear the data, and delete the app
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - `GET /api/apps/:id/data/export` returns the stored value as indented JSON, as an attachment. The file name comes from `buildContentDisposition`, with `nosniff`. With nothing stored, the control is not offered.
   - `DELETE /api/apps/:id/data` takes `{ expectedRevision }`, sets the value to null, and increases the revision, so an open tab cannot write the old data back.
   - `DELETE /api/apps/:id` removes the app, its versions, and its data in one transaction. It refuses with `MINI_APP_HAS_OPEN_CHANGE` while a linked run is unfinished, and the page links to that run.
   - Both confirmations name the app and say what is lost. The delete dialog offers export first when there is data, and says that conversations about the app stay in History.
   - None of these actions loads the app, so all of them work for a broken app and in every browser.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Export: exact value, hostile and non-English names, nothing stored, unknown app.
   - Clear: revision increases, a stale open tab gets a conflict on its next save, stale `expectedRevision` refused, clearing twice.
   - Delete: rows gone, tasks kept with a null link, a rerun of a linked task fails with a clear message, open change refused, double click sends one request.
   - The page shows and completes delete for an app whose content route fails, without mounting a frame.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the mini apps feature.
+- [x] **Documentation Update**: Invoke **Document** update mode for the mini apps feature.
 - **Verify**: in the browser, export an app's data and read the file, clear the data and reopen the app empty, then delete an app that loops forever without opening it.
 - **Depends on**: TASK-006
 
 ### TASK-010: Pin an app to the home page
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - `PUT /api/apps/:id/pin` takes `{ pinned }`. At most 12 apps can be pinned, and the limit is checked in the same transaction. `GET /api/apps/pinned` returns them all, most recently pinned first; the cap makes paging unnecessary. Register it before `/api/apps/:id`.
   - `PinnedApps` renders links to `/apps/$appId/open` on `/`. It shows names only, as one line under **Run again**, and **never mounts a frame**. It appears even when there are no saved tasks. With no pins it renders nothing. If it cannot load, the rest of the page is unaffected.
-- [ ] **Unit Tests**: pin and unpin; repeating either changes nothing; the 13th is refused with a message that names the limit; order; a deleted app disappears; the home page contains no `iframe` with pinned apps present, including after hovering; empty and error states.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the mini apps and usage areas.
+- [x] **Unit Tests**: pin and unpin; repeating either changes nothing; the 13th is refused with a message that names the limit; order; a deleted app disappears; the home page contains no `iframe` with pinned apps present, including after hovering; empty and error states.
+- [x] **Documentation Update**: Invoke **Document** update mode for the mini apps and usage areas.
 - **Verify**: in the browser, pin an app, open `/`, confirm it does not start, and open it from there.
 - **Depends on**: TASK-005
 
 ### TASK-011: Prove the whole feature against a hostile app
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Extend the browser tests from TASK-001 to the real pages and server, with a scripted agent and a temporary data root. Seed two accepted apps directly: one hostile, one holding a known value.
   - Fix what it finds; add no new behavior.
   - Tick the backlog item named in section 4, and update `feature-summary.md`.
-- [ ] **Unit Tests**: a server suite, `mini-app-e2e.test.ts`, runs request → refused file → passing file → open check → accept → save → change → accept → restore → clear → delete over HTTP, with a restart in the middle. It asserts that no Python process starts, that no provider session opens for anything except the first request and the change, and that the app's HTML, name, and data appear in no log.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the mini apps feature, README, usage, and architecture. State the limits plainly: which browsers keep data, what a change sends to the AI, and that the frame protects the browser page only. Follow the isolation wording rule that `pnpm lint` enforces.
+- [x] **Unit Tests**: a server suite, `mini-app-e2e.test.ts`, runs request → refused file → passing file → open check → accept → save → change → accept → restore → clear → delete over HTTP, with a restart in the middle. It asserts that no Python process starts, that no provider session opens for anything except the first request and the change, and that the app's HTML, name, and data appear in no log.
+- [x] **Documentation Update**: Invoke **Document** update mode for the mini apps feature, README, usage, and architecture. State the limits plainly: which browsers keep data, what a change sends to the AI, and that the frame protects the browser page only. Follow the isolation wording rule that `pnpm lint` enforces.
 - **Verify**: `pnpm test:browser` passes in Chrome and Edge. From the hostile app, every attempt fails: reaching a local listener, moving the frame, reading the host page, reading or writing the other app's data, sending an oversized or malformed message, and flooding the channel. Then `pnpm lint`, `pnpm typecheck`, and `pnpm test` pass, and the journey "ask → try → keep → add data → change → go back → delete" works by hand, including at phone width.
 - **Depends on**: TASK-007, TASK-008, TASK-009, TASK-010
 
@@ -462,16 +462,16 @@ The design record settles layout, order, emphasis, and wording. Its page rules (
 
 ## 8. State Tracking
 
-- [ ] TASK-001: Prove the frame is closed and the private channel works
-- [ ] TASK-002: Check that a submitted file is self-contained
-- [ ] TASK-003: A request without a file produces an app that waits for the person
-- [ ] TASK-004: Open the candidate on the run page and check that it works
-- [ ] TASK-005: Accept or reject the app, then find it again
-- [ ] TASK-006: The app keeps its data
-- [ ] TASK-007: Ask for a change
-- [ ] TASK-008: Go back to an earlier version
-- [ ] TASK-009: Export or clear the data, and delete the app
-- [ ] TASK-010: Pin an app to the home page
-- [ ] TASK-011: Prove the whole feature against a hostile app
+- [x] TASK-001: Prove the frame is closed and the private channel works
+- [x] TASK-002: Check that a submitted file is self-contained
+- [x] TASK-003: A request without a file produces an app that waits for the person
+- [x] TASK-004: Open the candidate on the run page and check that it works
+- [x] TASK-005: Accept or reject the app, then find it again
+- [x] TASK-006: The app keeps its data
+- [x] TASK-007: Ask for a change
+- [x] TASK-008: Go back to an earlier version
+- [x] TASK-009: Export or clear the data, and delete the app
+- [x] TASK-010: Pin an app to the home page
+- [x] TASK-011: Prove the whole feature against a hostile app
 
 Legend: [ ] Not started | [/] In progress | [x] Completed

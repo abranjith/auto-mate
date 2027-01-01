@@ -11,6 +11,7 @@ export function TopNav() {
     <Link to="/" activeOptions={HOME_ONLY} className={ds.navLink}>Home</Link>
     <Link to="/results" className={ds.navLink}>Results</Link>
     <Link to="/saved" className={ds.navLink}>Saved tasks</Link>
+    <Link to="/apps" className={ds.navLink}>Apps</Link>
     <Link to="/history" className={ds.navLink}>History</Link>
     <Link to="/new" className={ds.navNew}>New task</Link>
     <Link to="/settings" className={ds.navLink}>Settings</Link>
@@ -35,7 +36,8 @@ function MoreSheet({ onClose }: { readonly onClose: () => void }) {
     <div role="dialog" aria-modal="true" aria-labelledby="more-title" className={ds.sheet}>
       <h2 id="more-title" className={ds.panelTitle}>More</h2>
       <ul className={ds.rowList}>
-        <li><Link ref={first} to="/history" className={ds.sheetLink} onClick={onClose}>History</Link></li>
+        <li><Link ref={first} to="/apps" className={ds.sheetLink} onClick={onClose}>Apps</Link></li>
+        <li><Link to="/history" className={ds.sheetLink} onClick={onClose}>History</Link></li>
         <li><Link to="/settings" className={ds.sheetLink} onClick={onClose}>Settings</Link></li>
       </ul>
       <button type="button" className={ds.btnPlain} onClick={onClose}>Close</button>
@@ -47,7 +49,7 @@ function MoreSheet({ onClose }: { readonly onClose: () => void }) {
 export function BottomNav() {
   const [open, setOpen] = useState(false);
   const more = useRef<HTMLButtonElement>(null);
-  const inMore = useLocation({ select: ({ pathname }) => pathname.startsWith('/history') || pathname.startsWith('/settings') });
+  const inMore = useLocation({ select: ({ pathname }) => pathname.startsWith('/apps') || pathname.startsWith('/history') || pathname.startsWith('/settings') });
   const close = (): void => { setOpen(false); queueMicrotask(() => more.current?.focus()); };
   return <nav aria-label="Main navigation" className={ds.tabBar}>
     <Link to="/" activeOptions={HOME_ONLY} className={ds.tabLink}><TabIcon path="M4 11l8-7 8 7v9h-5v-6H9v6H4z" />Home</Link>

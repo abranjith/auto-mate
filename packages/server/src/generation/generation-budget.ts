@@ -37,7 +37,8 @@ export type AttemptClaim =
 
 export interface GenerationBudgetDependencies {
   readonly executionId: number;
-  readonly attempts: GenerationAttemptRepository;
+  /** What counts against the attempt limit: test runs, or app submissions (FEAT-125). */
+  readonly attempts: Pick<GenerationAttemptRepository, 'countUsed'>;
   readonly executions: ExecutionRepository;
   readonly limits: BudgetLimits;
   /** Milliseconds since the epoch. */

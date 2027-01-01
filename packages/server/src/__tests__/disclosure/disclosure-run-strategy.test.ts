@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Type } from '@sinclair/typebox';
-import { assemblePromptContext, CLARIFICATION_STYLE_RULES, TEXT_ONLY_SYSTEM_PROMPT } from '@automate/core';
+import { assemblePromptContext, CLARIFICATION_STYLE_RULES, NO_FILE_SYSTEM_PROMPT } from '@automate/core';
 import { DisclosureRunStrategy } from '../../disclosure/disclosure-run-strategy';
 
 const task = { id: 4, name: 'Task', description: 'Summarize', createdAt: new Date(), updatedAt: new Date() };
@@ -25,7 +25,7 @@ describe('DisclosureRunStrategy', () => {
     const strategy = new DisclosureRunStrategy({ disclosure: { verifyForTransmission: verify } as never, transmissions: { record } as never, uploads: { listByTask: () => [] } as never, clarifications: { listByExecution: () => [] } as never, executions: { getById: () => execution } as never, clarificationTool: tool });
     const built = strategy.buildRun(task, execution);
     expect(built.prompt).toBe('[USER REQUEST]\nSummarize');
-    expect(built.systemPrompt).toBe(TEXT_ONLY_SYSTEM_PROMPT);
+    expect(built.systemPrompt).toBe(NO_FILE_SYSTEM_PROMPT);
     expect(built.customTools).toEqual([tool]);
     expect(built.events).toBeUndefined();
     expect(verify).not.toHaveBeenCalled(); expect(record).not.toHaveBeenCalled();

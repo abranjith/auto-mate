@@ -861,3 +861,91 @@ export const artifact = sqliteTable(
     uniqueIndex('artifact_run_filename').on(table.scriptRunId, table.filename),
   ],
 );
+
+/** A small tool the person accepted (FEAT-125). It outlives the task that made it. */
+export const miniApp = sqliteTable('mini_app', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  /** NULL means not pinned. */
+  pinnedAt: integer('pinned_at', { mode: 'timestamp' }),
+  createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
+  updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
+}, (table) => [
+  check('mini_app_name_check', sql`length(trim(${table.name})) between 1 and 80`),
+  index('mini_app_pinned').on(table.pinnedAt).where(sql`${table.pinnedAt} is not null`),
+]);
+
+/** One accepted copy of an app's file. Append-only, and the highest number is the current one. Triggers refuse every change except clearing the source run. */
+export const miniAppVersion = sqliteTable('mini_app_version', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  appId: integer('app_id').notNull().references(() => miniApp.id, { onDelete: 'cascade' }),
+  versionNumber: integer('version_number').notNull(),
+  /** Exactly what the AI submitted, without the helper. */
+  html: text('html').notNull(),
+  sha256: text('sha256').notNull(),
+  byteSize: integer('byte_size').notNull(),
+  /** The AI's description: untrusted text. */
+  summary: text('summary').notNull(),
+  sourceExecutionId: integer('source_execution_id').references(() => execution.id, { onDelete: 'set null' }),
+  /** Set only on a restored copy. */
+  restoredFromVersionNumber: integer('restored_from_version_number'),
+  createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
+}, (table) => [
+  check('mini_app_version_number_check', sql`${table.versionNumber} >= 1`),
+  check('mini_app_version_digest_check', sql`length(${table.sha256}) = 64`),
+  check('mini_app_version_size_check', sql`${table.byteSize} >= 0`),
+  uniqueIndex('mini_app_version_number').on(table.appId, table.versionNumber),
+  uniqueIndex('mini_app_version_source').on(table.sourceExecutionId).where(sql`${table.sourceExecutionId} is not null`),
+]);
+
+/** What an app saved for the person. Kept apart from its versions, so a new version does not erase it. */
+export const miniAppData = sqliteTable('mini_app_data', {
+  appId: integer('app_id').primaryKey().references(() => miniApp.id, { onDelete: 'cascade' }),
+  /** JSON text. NULL after clearing. */
+  value: text('value'),
+  byteSize: integer('byte_size').notNull(),
+  /** Goes up on every save and every clear, so an old tab can never match by chance. */
+  revision: integer('revision').notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
+}, (table) => [
+  check('mini_app_data_size_check', sql`${table.byteSize} >= 0`),
+  check('mini_app_data_revision_check', sql`${table.revision} >= 1`),
+]);
+
+/** One file the AI submitted during a run. The rows are also the run's attempt count. */
+export const miniAppCandidate = sqliteTable('mini_app_candidate', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  executionId: integer('execution_id').notNull().references(() => execution.id, { onDelete: 'cascade' }),
+  attempt: integer('attempt').notNull(),
+  status: text('status').notNull(),
+  name: text('name').notNull(),
+  summary: text('summary').notNull(),
+  /** Empty for a file over the size limit, whose real size is in `byte_size`. */
+  html: text('html').notNull(),
+  sha256: text('sha256').notNull(),
+  byteSize: integer('byte_size').notNull(),
+  /** JSON array of rule names. */
+  problems: text('problems').notNull(),
+  /** The app's current version when the run was built. NULL for a new app. */
+  baseVersionNumber: integer('base_version_number'),
+  openCheck: text('open_check').notNull().default('pending'),
+  /** JSON: kind, error type, line, and blocked rule. Never the error's message. */
+  openProblem: text('open_problem'),
+  checkedAt: integer('checked_at', { mode: 'timestamp' }),
+  createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
+}, (table) => [
+  check('mini_app_candidate_status_check', sql`${table.status} in ('refused','passed')`),
+  check('mini_app_candidate_attempt_check', sql`${table.attempt} >= 1`),
+  check('mini_app_candidate_open_check', sql`${table.openCheck} in ('pending','passed','failed')`),
+  check('mini_app_candidate_open_status_check', sql`${table.status} = 'passed' or ${table.openCheck} = 'pending'`),
+  check('mini_app_candidate_checked_check', sql`(${table.openCheck} = 'pending') = (${table.checkedAt} is null)`),
+  uniqueIndex('mini_app_candidate_attempt').on(table.executionId, table.attempt),
+  uniqueIndex('mini_app_candidate_passed').on(table.executionId).where(sql`${table.status} = 'passed'`),
+]);
+
+/** Accepted results of this task go to this app. NULL once the app is deleted. */
+export const miniAppTask = sqliteTable('mini_app_task', {
+  taskId: integer('task_id').primaryKey().references(() => task.id, { onDelete: 'cascade' }),
+  appId: integer('app_id').references(() => miniApp.id, { onDelete: 'set null' }),
+  createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
+}, (table) => [index('mini_app_task_app').on(table.appId)]);

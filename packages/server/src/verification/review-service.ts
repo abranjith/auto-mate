@@ -34,6 +34,8 @@ export interface ReviewServiceDependencies {
   readonly maxFeedbackChars?: number;
   /** Told about every accepted result (FEAT-116). Its failure never affects the review. */
   readonly onAccepted?: (executionId: number) => void;
+  /** FEAT-125: keeps the app this run made and marks the run accepted. Null when the run made no app. */
+  readonly acceptApp?: (executionId: number, name?: string) => { readonly appId: number; readonly versionNumber: number } | null;
 }
 
 /** What the caller knows about the outside when a verdict arrives. */
@@ -55,20 +57,22 @@ export class ReviewService {
     const execution = this.deps.executions.getById(executionId);
     if (!execution) throw new ExecutionNotFoundError(executionId);
     if (execution.status !== 'awaiting_review') throw new ReviewNotPendingError(executionId, execution.status);
-    if (request.verdict === 'accepted') return this.accept(executionId);
+    if (request.verdict === 'accepted') return this.accept(executionId, request.appName);
     const problem = feedbackProblem(request.feedback, this.deps.maxFeedbackChars ?? MAX_REVIEW_FEEDBACK_CHARS);
     if (problem) throw new ValidationError(problem);
     return this.reject(executionId, request.feedback!, context);
   }
 
-  private accept(executionId: number): ReviewResponse {
-    this.deps.executions.markReviewed(executionId, 'accepted', null);
+  private accept(executionId: number, appName?: string): ReviewResponse {
+    const savedApp = this.deps.acceptApp?.(executionId, appName) ?? null;
+    if (!savedApp) this.deps.executions.markReviewed(executionId, 'accepted', null);
     this.deps.publish(executionId, { type: 'review_decided', verdict: 'accepted', retryExecutionId: null, at: new Date().toISOString() });
+    if (savedApp) this.deps.publish(executionId, { type: 'app_saved', ...savedApp, at: new Date().toISOString() });
     this.deps.state.announce(executionId, 'awaiting_review', 'completed');
     this.deps.logger.info({ executionId, verdict: 'accepted' }, 'review decided');
     try { this.deps.onAccepted?.(executionId); }
     catch { this.deps.logger.warn({ executionId }, 'the accepted result could not be recorded for setup'); }
-    return { status: 'completed', retryExecutionId: null };
+    return { status: 'completed', retryExecutionId: null, ...(savedApp ? { savedApp } : {}) };
   }
 
   /** Record a rejection that starts no new attempt, and name what the person can do instead. */

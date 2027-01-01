@@ -72,7 +72,7 @@ function Files({ draft, disabled }: { readonly draft: TaskDraft; readonly disabl
   return <div className={ds.fieldGroup}>
     <FileDropZone existingCount={attachments.items.length} onAccept={attachments.add} disabled={disabled} />
     <UploadList items={attachments.items} onRemove={attachments.remove} onRetry={attachments.retry} />
-    {attachments.items.length === 0 ? <p className={ds.small}><span id={NO_FILE_NOTE_ID}>Without a file, Auto-Mate can answer in words but can&apos;t make a file. Attach a CSV or Excel file to get a table, chart, or report.</span> <Link className={ds.linkButton} to="/setup" search={{ step: 'sample' }}>No file handy? Try a sample</Link></p> : null}
+    {attachments.items.length === 0 ? <p className={ds.small}><span id={NO_FILE_NOTE_ID}>Without a file, Auto-Mate can answer in words or make a small app, but can&apos;t make a file. Attach a CSV or Excel file to get a table, chart, or report.</span> <Link className={ds.linkButton} to="/setup" search={{ step: 'sample' }}>No file handy? Try a sample</Link></p> : null}
   </div>;
 }
 

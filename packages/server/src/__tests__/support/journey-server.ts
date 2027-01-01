@@ -12,13 +12,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type Express } from 'express';
 import pino from 'pino';
-import type { AgentConfig, DeclaredSetting } from '@automate/core';
+import { sha256Hex, type AgentConfig, type DeclaredSetting } from '@automate/core';
 import type { FakeAgentScript } from '../../agent/testing/fake-agent-provider';
 import { ScriptedConnection } from '../../agent/testing/scripted-connection';
 import type { FakePythonRun } from '../../execution/testing/fake-python-runner';
 import { attachExecutionSocket } from '../../ws/index';
 import { finalizeStep, writeSteps } from './generation-harness';
 import { startFullApp, type FullApp } from './history-app';
+import { session, submitStep } from './mini-app-harness';
 import { RUN_TESTS } from './verification-fixtures';
 
 /** The key the scripted AI service refuses. Every other key works. */
@@ -32,7 +33,11 @@ interface JourneyOptions {
   readonly result?: ScriptedResult;
   /** A script with the setting "Older than" that really filters the attached file. It starts with an AI service already connected. */
   readonly setting?: boolean;
+  /** Mini apps (FEAT-125). It starts with an AI service already connected. */
+  readonly apps?: AppScenario;
 }
+/** Apps that are already kept, and the files that each later AI session hands over. */
+interface AppScenario { readonly kept?: readonly { readonly name: string; readonly html: string; readonly data?: unknown }[]; readonly sessions?: readonly (readonly string[])[] }
 interface ScriptedResult { readonly filename: string; readonly title: string; readonly content: string; /** A column of the attached file that the script reads. */ readonly reads: string; readonly notes?: readonly string[] }
 
 const WAITING_ROWS = Array.from({ length: 9 }, (_, index) => `R-${100 + index},Elm Road,${400 - index * 10}`);
@@ -104,6 +109,19 @@ function scriptFor(app: { current?: FullApp }, { script, summary, reads, outputs
   };
 }
 
+/** Keep apps the way an accepted run does, without a run. */
+function keepApps(app: FullApp, kept: NonNullable<AppScenario['kept']>): void {
+  const { apps } = app.h.miniApps;
+  for (const { name, html, data } of kept) {
+    const appId = apps.transaction((tx) => {
+      const { id } = apps.create(tx, name);
+      apps.appendVersion(tx, id, { html, sha256: sha256Hex(html), byteSize: Buffer.byteLength(html), summary: `The app ${name}.`, sourceExecutionId: null });
+      return id;
+    });
+    if (data !== undefined) { const text = JSON.stringify(data); apps.writeData(appId, { text, byteSize: Buffer.byteLength(text) }, 0); }
+  }
+}
+
 /** Serve the built web app, with its start page for every address that is not a file, and the number of AI sessions so far. */
 function serveWeb(app: Express, sessions: () => number): void {
   app.get('/journey/ai-sessions', (_request, response) => { response.json(sessions()); });
@@ -120,13 +138,15 @@ async function start(options: JourneyOptions): Promise<FullApp> {
   const app = await startFullApp({
     // The harness leaves this empty so that a test can start the run itself. The app starts it.
     onApproved: (id) => { ref.current!.h.scriptRun.start(id); },
-    logger: pino({ level: 'debug' }, process.stdout), connection, connected: options.result !== undefined || options.setting === true, pythonReady: true, files: [],
+    logger: pino({ level: 'debug' }, process.stdout), connection, connected: options.result !== undefined || options.setting === true || options.apps !== undefined, pythonReady: true, files: [],
     scripts: () => [scriptFor(ref, scenario)], pythonRuns: Array.from({ length: 12 }, () => run), selection: (): AgentConfig => ref.current!.agent.configStore.require(), configureRoutes: (web) => serveWeb(web, () => ref.current!.h.provider.sessions.length),
   });
   ref.current = app;
   // The harness starts with a task of its own, which a new installation does not have.
   app.h.store.connection.client.exec("update execution set status = 'failed'");
   await app.deletion.delete(app.h.task.id);
+  keepApps(app, options.apps?.kept ?? []);
+  for (const files of options.apps?.sessions ?? []) app.h.provider.enqueue([session(...files.map((html) => submitStep(html, { name: 'Shopping list', summary: 'Keeps what to buy.' })))]);
   const detach = attachExecutionSocket(app.server, { executions: app.h.repos.executions, events: app.h.repos.events, registry: app.h.registry, config: app.config, logger: app.h.logger });
   process.stdin.resume();
   process.stdin.once('end', () => { detach(); void app.close().finally(() => process.exit(0)); });

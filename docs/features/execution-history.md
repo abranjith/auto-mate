@@ -57,6 +57,8 @@ On a run page, open **More about this run** and select **Delete task** to see th
 
 All data owned by a task lives until that task is deleted; it is not purged by age. Deletion covers uploads and outputs under `uploads/{taskId}/` and `artifacts/{taskId}/`, plus each run's `runs/{executionId}/`, `scripts/{executionId}/`, and `agent-sessions/{executionId}/` directories. The run directory can contain a copy of the input, and the agent session directory can contain a provider log. If an owned directory cannot be removed because a file is open in another program, the result reports **files pending removal** and the app retries orphan cleanup when it starts again.
 
+An [app](mini-apps.md) you kept is not deleted with the task that made it. Delete it from **Apps**.
+
 Deletion removes **Auto-Mate's copies**. It cannot remove a download, an emailed report, or any other copy made outside the data root. Generated Python ran unisolated with the app's access and could have written outside that root; task deletion cannot reach those files either.
 
 ## Recovery Outcomes

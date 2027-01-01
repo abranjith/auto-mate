@@ -12,6 +12,19 @@ const iso = (epoch: unknown): string | null => epoch === null || epoch === undef
 const number = (value: unknown): number => Number(value ?? 0);
 const text = (value: unknown): string => String(value ?? '');
 
+/**
+ * The app a run made, read for a query over `execution e`. The version's row is gone when the app was deleted, or when
+ * the run was not accepted; then only the submitted name is known.
+ */
+const RUN_APP_SQL = `(select v.app_id from mini_app_version v where v.source_execution_id = e.id) appId,
+  (select a.name from mini_app_version v join mini_app a on a.id = v.app_id where v.source_execution_id = e.id) appName,
+  (select v.version_number from mini_app_version v where v.source_execution_id = e.id) appVersionNumber,
+  (select c.name from mini_app_candidate c where c.execution_id = e.id and c.status = 'passed') submittedAppName`;
+function runApp(row: SqlRow): RunTimelineItem['app'] {
+  if (row.appId != null) return { id: number(row.appId), name: text(row.appName), versionNumber: number(row.appVersionNumber) };
+  return row.submittedAppName == null ? null : { id: null, name: text(row.submittedAppName), versionNumber: null };
+}
+
 /** Read-only projection of task history. No protected payload column is selected here. */
 export class HistoryRepository {
   constructor(private readonly connection: DatabaseConnection) {}
@@ -58,7 +71,7 @@ export class HistoryRepository {
   /** Page one task's runs in newest-first id order. */
   listRuns(taskId: number, options: PageOptions): RunTimelinePage {
     return this.read(() => {
-      const rows = this.all(`select e.id, e.task_id taskId, e.status, e.trigger, e.retry_of_execution_id retryOfExecutionId, e.guidance, e.review_feedback reviewFeedback, e.created_at createdAt, e.completed_at completedAt, e.duration_ms durationMs, e.error_code errorCode, er.kind reuseKind, er.template_id templateId, er.template_name templateName, er.revision_number revisionNumber, (select count(*) from artifact a where a.execution_id = e.id) outputCount, (select count(*) from upload u where u.task_id = e.task_id) inputCount, ${RUN_NUMBER_SQL} runNumber from execution e left join execution_reuse er on er.execution_id = e.id where e.task_id = ? ${options.cursor === undefined ? '' : 'and e.id < ?'} order by e.id desc limit ?`, [taskId, ...(options.cursor === undefined ? [] : [options.cursor]), options.limit + 1]);
+      const rows = this.all(`select e.id, e.task_id taskId, e.status, e.trigger, e.retry_of_execution_id retryOfExecutionId, e.guidance, e.review_feedback reviewFeedback, e.created_at createdAt, e.completed_at completedAt, e.duration_ms durationMs, e.error_code errorCode, er.kind reuseKind, er.template_id templateId, er.template_name templateName, er.revision_number revisionNumber, (select count(*) from artifact a where a.execution_id = e.id) outputCount, (select count(*) from upload u where u.task_id = e.task_id) inputCount, ${RUN_APP_SQL}, ${RUN_NUMBER_SQL} runNumber from execution e left join execution_reuse er on er.execution_id = e.id where e.task_id = ? ${options.cursor === undefined ? '' : 'and e.id < ?'} order by e.id desc limit ?`, [taskId, ...(options.cursor === undefined ? [] : [options.cursor]), options.limit + 1]);
       const page = rows.slice(0, options.limit);
       const ids = page.map((row) => number(row.id));
       const saved = this.all(`select tr.source_execution_id executionId, tt.id templateId, tt.name name, tr.revision_number revisionNumber from template_revision tr join task_template tt on tt.id = tr.template_id where tr.source_execution_id in (${ids.map(() => '?').join(',') || 'null'}) order by tr.id`, ids);
@@ -72,7 +85,7 @@ export class HistoryRepository {
         id: number(row.id), taskId: number(row.taskId), runNumber: number(row.runNumber), status: text(row.status) as RunTimelineItem['status'], trigger: text(row.trigger) as RunTimelineItem['trigger'],
         retryOfExecutionId: row.retryOfExecutionId === null ? null : number(row.retryOfExecutionId), hasGuidance: row.guidance !== null, hasReviewFeedback: row.reviewFeedback !== null,
         reason: excerptReason(row.guidance === null ? null : text(row.guidance)), savedAs: savedByRun.get(number(row.id)) ?? [],
-        createdAt: iso(row.createdAt)!, completedAt: iso(row.completedAt), durationMs: row.durationMs === null ? null : number(row.durationMs), errorCode: row.errorCode === null ? null : text(row.errorCode), outputCount: number(row.outputCount), inputCount: number(row.inputCount), reuse: reuseSummary(row),
+        createdAt: iso(row.createdAt)!, completedAt: iso(row.completedAt), durationMs: row.durationMs === null ? null : number(row.durationMs), errorCode: row.errorCode === null ? null : text(row.errorCode), outputCount: number(row.outputCount), inputCount: number(row.inputCount), reuse: reuseSummary(row), app: runApp(row),
       }));
       return { items, nextCursor: rows.length > options.limit ? String(items.at(-1)?.id) : null, hasMore: rows.length > options.limit };
     });
@@ -83,15 +96,16 @@ export class HistoryRepository {
     return this.read(() => {
       const row = this.one(`select (select count(*) from execution where task_id = ?) runs, (select count(*) from upload where task_id = ?) inputs, (select count(*) from artifact where task_id = ?) outputs, (select id from execution where task_id = ? and status not in (${statusLiterals(TERMINAL_STATUSES)}) order by id desc limit 1) openRunId`, [taskId, taskId, taskId, taskId]);
       const saved = this.all('select distinct tt.name name from template_revision tr join task_template tt on tt.id = tr.template_id join execution e on e.id = tr.source_execution_id where e.task_id = ? order by tt.id', [taskId]);
+      const apps = this.all('select distinct a.id, a.name from mini_app_version v join mini_app a on a.id = v.app_id join execution e on e.id = v.source_execution_id where e.task_id = ? order by a.id', [taskId]);
       const favorites = this.all(`select a.id, a.title, a.filename, ${RUN_NUMBER_SQL} runNumber from artifact a join execution e on e.id = a.execution_id where a.task_id = ? and a.favorite = 1 order by a.id`, [taskId]);
-      return { runs: number(row?.runs), inputs: number(row?.inputs), outputs: number(row?.outputs), openRunId: row?.openRunId == null ? null : number(row.openRunId), savedAs: saved.map((item) => text(item.name)), favorites: favorites.map((item) => ({ id: number(item.id), name: artifactName({ title: item.title === null ? null : text(item.title), filename: text(item.filename) }), runNumber: number(item.runNumber) })) };
+      return { runs: number(row?.runs), inputs: number(row?.inputs), outputs: number(row?.outputs), openRunId: row?.openRunId == null ? null : number(row.openRunId), savedAs: saved.map((item) => text(item.name)), apps: apps.map((item) => text(item.name)), favorites: favorites.map((item) => ({ id: number(item.id), name: artifactName({ title: item.title === null ? null : text(item.title), filename: text(item.filename) }), runNumber: number(item.runNumber) })) };
     });
   }
 
   /** Build a summary record; owning feature routes retain the full detail. */
   getRunRecord(executionId: number): RunRecord | undefined {
     return this.read(() => {
-      const e = this.one(`select id, task_id taskId, status, trigger, retry_of_execution_id retryOfExecutionId, guidance, review_feedback reviewFeedback, provider, model, error_code errorCode, error_message errorMessage, created_at createdAt, started_at startedAt, completed_at completedAt, duration_ms durationMs, as_of_at asOfAt, as_of_date asOfDate, as_of_timezone asOfTimezone, as_of_source asOfSource, setting_values settingValues, ${RUN_NUMBER_SQL} runNumber from execution e where id = ?`, [executionId]);
+      const e = this.one(`select id, task_id taskId, status, trigger, retry_of_execution_id retryOfExecutionId, guidance, review_feedback reviewFeedback, provider, model, error_code errorCode, error_message errorMessage, created_at createdAt, started_at startedAt, completed_at completedAt, duration_ms durationMs, as_of_at asOfAt, as_of_date asOfDate, as_of_timezone asOfTimezone, as_of_source asOfSource, setting_values settingValues, ${RUN_APP_SQL}, ${RUN_NUMBER_SQL} runNumber from execution e where id = ?`, [executionId]);
       if (!e) return undefined;
       return this.recordSections(e);
     });
@@ -176,6 +190,7 @@ function presentRecord(e: SqlRow, s: Sections): RunRecord {
     transcript: { lastSeq: number(s.seq?.n) },
     reuse: s.reuse ? { ...reuseSummary(s.reuse)!, revisionDigestShort: text(s.reuse.revisionDigest).slice(0, 12), compatibility: typeof s.reuse.compatibilityReport === 'string' ? compatibilitySummary(s.reuse.compatibilityReport) : null, instructions: s.reuse.reuseKind === 'repair' && e.guidance ? text(e.guidance).split('\n') : null } : null,
     asOf: e.asOfAt && e.asOfDate && e.asOfTimezone && e.asOfSource ? { at: number(e.asOfAt), date: text(e.asOfDate), timeZone: text(e.asOfTimezone), source: text(e.asOfSource) as 'now' | 'chosen' | 'copied' } : null,
+    app: runApp(e),
     ...runSettings(v?.declaredSettings, e.settingValues),
   };
 }

@@ -39,6 +39,7 @@ export function DeleteTaskDialog({ task, counts, onClose }: { task: Task; counts
       <p id="delete-description">This removes {counts.runs} runs, {counts.inputs} input files, and {counts.outputs} outputs from this computer, including everything that was sent to the AI and every version of the code. This can&apos;t be undone.</p>
       {favorites.length > 0 ? <LostFavorites favorites={favorites} /> : null}
       {counts.savedAs?.map((name) => <p key={name} className={ds.keepsNote}>This task was saved as &apos;{name}&apos;. The saved task keeps its own copy of the code and column names and is not deleted.</p>)}
+      {counts.apps?.map((name, index) => <p key={index} className={ds.keepsNote}>This task made the app &apos;<UntrustedText value={name} />&apos;. The app and what you saved in it stay in Apps.</p>)}
       {counts.openRunId ? <p className={ds.hint}>Run {counts.openRunId} is still open. Cancel or finish it before deleting the task.</p> : null}
       {deletion.isError && !(deletion.error instanceof AutoMateError && deletion.error.code === ERROR_CODES.TASK_NOT_FOUND) ? <p role="alert" className={ds.statusDanger}>{deletion.error.message}</p> : null}
       {abort.isError ? <p role="alert" className={ds.statusDanger}>{abort.error.message}</p> : null}

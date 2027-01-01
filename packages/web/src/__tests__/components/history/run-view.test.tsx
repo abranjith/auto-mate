@@ -118,6 +118,12 @@ describe('RunView extraction', () => {
     show(); show();
     expect(records()).toEqual([[{ queryKey: ['run-record', 9] }]]);
   });
+  it('looks for the newest run again once a rejection started one', () => {
+    mount('awaiting_review', [verified, ran]);
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    vi.mocked(ReviewPanel).mock.lastCall![0].onRetried!(10);
+    expect(invalidate.mock.calls).toEqual([[{ queryKey: ['task', '3'] }], [{ queryKey: ['run-timeline', 3] }]]);
+  });
   it('mounts FEAT-107\'s intent gate for a run at awaiting_approval', async () => {
     mount('awaiting_approval', [verified]);
     await waitFor(() => expect(RunIntentPanel).toHaveBeenCalled());

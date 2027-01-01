@@ -30,6 +30,7 @@ import { CodeWorkspace } from '../../generation/code-workspace';
 import { FixtureService } from '../../generation/fixture-service';
 import { DEFAULT_BUDGET_LIMITS, type BudgetLimits } from '../../generation/generation-budget';
 import { GenerationRuns } from '../../generation/generation-run';
+import { createMiniAppStack } from '../../mini-apps/index';
 import { GenerationTools } from '../../generation/generation-tools';
 import { createTempStore, type TempStore } from './ingestion-fixtures';
 import { ExecutionReuseRepository } from '../../db/repositories/execution-reuse-repository';
@@ -70,6 +71,8 @@ export interface HarnessOptions {
   readonly prompt?: string;
   /** FEAT-107: finalized runs end in `verifying` and are handed to this callback instead of completing. */
   readonly onHandOff?: (execution: ExecutionRow) => void;
+  /** FEAT-125: the clock a run without files measures its time limit with. */
+  readonly clock?: () => number;
   /** FEAT-116: read the selection from here, so a whole-app journey shows the AI service that was chosen. */
   readonly selection?: () => AgentConfig;
 }
@@ -107,16 +110,17 @@ export async function createGenerationHarness(options: HarnessOptions = {}) {
   const tools = new GenerationTools({ workspace, versions: repos.versions, attempts: repos.attempts, executions: repos.executions, runs, runner: safeguarded, consent: disclosure, diagnostics: inner, transmissions: repos.transmissions, fixturesDir: (id) => fixtureService.fixturesDir(id), publish, logger, uploads: repos.uploads, profiles: repos.profiles });
   const limits = { ...DEFAULT_BUDGET_LIMITS, ...options.limits };
   const strategy = new CodeGenerationRunStrategy({ inner, disclosure, uploads: repos.uploads, profiles: repos.profiles, executions: repos.executions, versions: repos.versions, attempts: repos.attempts, fixtures: fixtureService, runs, tools, logger, limits, platform: 'linux', pythonVersion: () => '3.12.4', ...(options.onHandOff ? { handOffToVerification: true } : {}) });
+  const miniApps = createMiniAppStack({ connection: c, withFiles: strategy, disclosure: inner, uploads: repos.uploads, tasks: repos.tasks, executions: repos.executions, publish, registry: () => registryRef.current!, logger, limits, ...(options.clock ? { clock: options.clock } : {}) });
   const upload = uploads[0] ?? null;
   const scripts = options.scripts?.(upload) ?? [{ events: [], steps: options.steps?.(upload) ?? [], result: COMPLETED }];
   const provider = new FakeAgentProvider(scripts);
-  const registry = new TaskSessionRegistry({ provider, executions: repos.executions, events: repos.events, strategy, paths: store.paths, model: () => ({ provider: selected().provider, id: selected().model }), auth: () => ({ mode: 'managed' }), logger, maxConcurrentExecutions: 5, clarifications: clarificationService, onInterrupted: (id) => repos.attempts.abortRunning(id), ...(options.onHandOff ? { onHandOff: (row: ExecutionRow) => options.onHandOff!(row) } : {}) });
+  const registry = new TaskSessionRegistry({ provider, executions: repos.executions, events: repos.events, strategy: miniApps.strategy, paths: store.paths, model: () => ({ provider: selected().provider, id: selected().model }), auth: () => ({ mode: 'managed' }), logger, maxConcurrentExecutions: 5, clarifications: clarificationService, onInterrupted: (id) => repos.attempts.abortRunning(id), ...(options.onHandOff ? { onHandOff: (row: ExecutionRow) => options.onHandOff!(row) } : {}) });
   registryRef.current = registry;
   const preflight = new PreflightService(repos.profiles, repos.clarifications);
   const service = new GenerationService({ tasks: repos.tasks, executions: repos.executions, versions: repos.versions, attempts: repos.attempts, fixtures: repos.fixtures, fixtureService, transmissions: repos.transmissions, uploads: repos.uploads, disclosure, preflight, reuse: new ExecutionReuseRepository(store.connection), registry, logger, limits });
   const servers: Server[] = [];
   return {
-    service, preflight,
+    service, preflight, miniApps,
     /** Serve the real app over HTTP on a random loopback port. */
     async serve(): Promise<{ base: string; config: ServerConfig }> {
       const config: ServerConfig = { host: '127.0.0.1', port: 0, logLevel: 'silent', maxConcurrentExecutions: 5, allowedOrigins: [], nodeEnv: 'test' };

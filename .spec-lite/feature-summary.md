@@ -4,6 +4,17 @@
 
 > Current implemented behavior only. Change history lives in source control.
 
+## Mini apps
+
+**FEAT-125 — Mini Apps** _(updated: 2027-01-01 by implement)_
+Source spec: [spec.md](features/FEAT-125-mini_apps/spec.md)
+
+A run without files gets `submit_app`: the AI sends one self-contained HTML file (at most 256 KB, attempts shared with generation), and one that passes the nine-rule text check moves the run `generating → awaiting_review`. The person selects **Try it**; the page checks that it opens, then offers a name and **Keep this app**, or **Something's wrong**, which starts a linked run. An app that failed to open is only fixed or checked again. Kept apps live at `/apps`, `/apps/:id`, and `/apps/:id/open` and outlive their task. **Ask for a change** starts a new task from the current file (one open change for each app, tried on a copy of the data, with a notice of what is sent and to whom), and an accepted change adds a version. An earlier version can be copied forward, up to 12 apps pinned to Home, data exported or cleared, and the app deleted, all without starting it.
+
+An app saves one JSON value (at most 512 KB) with `automate.load()` and `automate.save()` over a private channel, only in Chrome and Edge 159 or newer (`APP_DATA_BROWSERS`); elsewhere it runs without data and the page says so. A save from an older tab is refused. Saved data never enters a prompt, event, or log. `pnpm test:browser` tries hostile apps in both browsers and runs in CI. The server never runs an app's code, and the frame protects the browser page only.
+
+---
+
 ## Viewing files
 
 **FEAT-124 — Richer Viewing** _(updated: 2026-12-31 by implement)_
@@ -31,11 +42,11 @@ Source spec: [spec.md](features/FEAT-120-results_library/spec.md)
 **FEAT-119 — Home Page** _(updated: 2026-12-31 by implement)_
 Source spec: [spec.md](features/FEAT-119-home_page/spec.md)
 
-`/` is Home (setup on a new installation) and `/new` is New task. Home shows, from one read (`GET /api/home`, closed `HomeSummarySchema`, no query parameters): a line for running tasks, **Needs you** (the `needs_you` group), **Run again** (saved tasks by last use), **Recent results** (each task's newest `completed` run by acceptance time, with its first input file), and one sentence of numbers. Each section has at most `HOME_SECTION_LIMIT` (3) rows, **See all** only when there are more, and is absent when empty. With nothing at all, one welcome panel holds the only **New task**. **New task** never waits for the summary. The page polls only while a task runs, and deleting a task or saved task drops its cached copy.
+`/` is Home (setup on a new installation) and `/new` is New task. Home shows, from one read (`GET /api/home`, closed `HomeSummarySchema`, no query parameters): a line for running tasks, **Needs you** (the `needs_you` group), **Run again** (saved tasks by last use), **Pinned apps** as links (`GET /api/apps/pinned`, FEAT-125), **Recent results** (each task's newest `completed` run by acceptance time, with its first input file), and one sentence of numbers. Each section has at most `HOME_SECTION_LIMIT` (3) rows, **See all** only when there are more, and is absent when empty. With nothing at all, one welcome panel holds the only **New task**. **New task** never waits for the summary. The page polls only while a task runs, and deleting a task or saved task drops its cached copy.
 
 Numbers are counted on every read from rows that still exist, once per task: completed tasks, those that ran a saved task (also a deleted one), and files of `completed` runs. Time saved is the sum of `task_template.manual_minutes`, the person's own optional answer in the save dialog (1 to 6,000 minutes, new saved tasks only), over completed reruns; without an estimate nothing is said about time.
 
-From 768 px a top bar links to Home, Results, Saved tasks, History, New task, and Settings; below it a bottom bar has Home, Results, New task, Saved, and **More** (History, Settings). Setup shows neither. The theme (**Match this computer**, **Light**, **Dark**) is in Settings → Appearance. Server health shows only when there is a problem; the database version is under Settings → **Show technical details**.
+From 768 px a top bar links to Home, Results, Saved tasks, Apps, History, New task, and Settings; below it a bottom bar has Home, Results, New task, Saved, and **More** (Apps, History, Settings). Setup and an open app show neither. The theme (**Match this computer**, **Light**, **Dark**) is in Settings → Appearance. Server health shows only when there is a problem; the database version is under Settings → **Show technical details**.
 
 ---
 
@@ -194,7 +205,7 @@ An abort during fixture preparation cancels that work and settles the execution 
 **FEAT-117 — Results a Person Can Judge** _(updated: 2026-12-31 by implement)_
 Source spec: [spec.md](features/FEAT-117-results_a_person_can_judge/spec.md)
 
-A request without a file can only be answered in words. New task says so under the file area, and the AI is told Auto-Mate's scope, to name the CSV or Excel file a new task needs, and not to paste programs to save. Its prompt is built by `assemblePromptContext`, like every other.
+A request without a file is answered in words or becomes a mini app (FEAT-125); it cannot make a file. New task says so under the file area, and the AI is told Auto-Mate's scope, to name the CSV or Excel file a new task needs, and not to paste programs to save. Its prompt is built by `assemblePromptContext`, like every other.
 
 **FEAT-104 — Composer File Attachment** _(updated: 2026-09-24 by implement)_
 Source spec: [spec.md](features/FEAT-104-csv_xlsx_ingestion_profiling/spec.md)

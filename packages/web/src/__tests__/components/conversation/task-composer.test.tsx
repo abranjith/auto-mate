@@ -203,7 +203,7 @@ describe('TaskComposer', () => {
     const user = userEvent.setup();
     render(<TaskComposer />);
     const described = () => { const id = screen.getByRole('textbox').getAttribute('aria-describedby'); return id && document.getElementById(id)?.textContent; };
-    const note = "Without a file, Auto-Mate can answer in words but can't make a file. Attach a CSV or Excel file to get a table, chart, or report.";
+    const note = "Without a file, Auto-Mate can answer in words or make a small app, but can't make a file. Attach a CSV or Excel file to get a table, chart, or report.";
     expect(described()).toBe(note);
     drop(fileOf('a.csv'));
     await settle(0, 21);
