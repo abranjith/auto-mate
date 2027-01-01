@@ -28,7 +28,7 @@ describe('disclosure wire contracts and errors', () => {
     const cases: readonly [object, unknown][] = [
       [DisclosureAckSchema, { consentId: 1, payloadDigest: digest }],
       [PreflightDecisionSchema, { findingKey: '0:date:kind', choice: 'DD/MM' }],
-      [DisclosurePreviewResponseSchema, { uploadIds: [1], text: 'shown', digest, byteSize: 5, provider: 'fake', model: 'model', truncations: [], required: [], defaults: [], notices: [] }],
+      [DisclosurePreviewResponseSchema, { uploadIds: [1], text: 'shown', digest, byteSize: 5, provider: 'fake', model: 'model', truncations: [], required: [], defaults: [], notices: [], hasCoordinates: false }],
       [ConsentResponseSchema, { id: 1, payloadDigest: digest, provider: 'fake', model: 'model', byteSize: 5, scopeContext: true, scopeDiagnostics: false, grantedAt: '2026-01-01T00:00:00.000Z' }],
       [TransmissionReceiptSchema, { id: 1, executionId: 1, consentId: 1, kind: 'context', payloadDigest: digest, payloadSnapshot: null, byteSize: 5, summary: {}, provider: 'fake', model: 'model', at: '2026-01-01T00:00:00.000Z' }],
       [ClarificationSchema, { id: 1, executionId: 1, source: 'agent', callId: 'call-1', status: 'pending', declineReason: null, askedAt: '2026-01-01T00:00:00.000Z', settledAt: null, questions: [] }],

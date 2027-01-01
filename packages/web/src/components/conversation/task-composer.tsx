@@ -91,7 +91,7 @@ export function TaskComposer({ notice }: { readonly notice?: ReactNode }) {
   const { attachments, prompt } = draft;
   const withFile = attachments.items.length > 0;
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); if (!missing) task.submit(); } };
-  if (task.preview) return <DisclosureReviewPanel preview={task.preview} pending={task.starting || task.submitting.current} error={task.error} onApprove={(value) => void task.approve(value)} onRefresh={() => void task.loadPreview()} onCancel={task.close} />;
+  if (task.preview) return <DisclosureReviewPanel preview={task.preview} request={prompt} pending={task.starting || task.submitting.current} error={task.error} onApprove={(value) => void task.approve(value)} onRefresh={() => void task.loadPreview()} onCancel={task.close} />;
   const label = task.starting ? 'Starting…' : task.previewPending ? 'Preparing review…' : withFile ? 'Continue' : 'Start task';
   return <>
     <ProviderNotice primary>{"New tasks can't start until one is. What you type here is kept while you set it up."}</ProviderNotice>

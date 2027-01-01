@@ -25,7 +25,7 @@ function setup(behavior: (command: string, args: readonly string[]) => FakeBehav
   const fake = fakeSpawn(behavior);
   const launcher = deployLauncher(envDir);
   const provisioner = { ensureRuntime: vi.fn(async () => ({ row: {} as never, prepared: false })), getReadiness: vi.fn(() => ({ ready: true, environment: { kind: 'script' as const, status: 'ready' as const, pythonVersion: PINNED_PYTHON_VERSION, uvVersion: 'uv 0.11.32', fingerprint: 'f', lockDigest: 'a', packageCount: 0, packages: [], preparedAt: null, failureReason: null }, reason: null })), probeUv: vi.fn(async () => 'uv 0.11.32'), getLauncherDigest: () => launcher.digest };
-  const runner = new UvPythonRunner({ envDir, provisioner, platform, processes: new ProcessRunner({ spawn: fake.spawn, platform, killGroup: fake.kill }), baseEnv: { FORCE_COLOR: '1', PATH: 'C:/bin', AUTOMATE_HOME: 'C:/secret', OPENAI_API_KEY: 'secret' } });
+  const runner = new UvPythonRunner({ envDir, provisioner, platform, processes: new ProcessRunner({ spawn: fake.spawn, platform, killGroup: fake.kill }), baseEnv: { FORCE_COLOR: '1', PythonPath: 'C:/theirs', PYTHONPATH: 'C:/theirs', PATH: 'C:/bin', AUTOMATE_HOME: 'C:/secret', OPENAI_API_KEY: 'secret' } });
   return { fake, runner, provisioner, launcher };
 }
 
@@ -50,6 +50,16 @@ describe('UvPythonRunner', () => {
     expect(call.options.env).not.toHaveProperty('FORCE_COLOR');
     expect(call.options.env).not.toHaveProperty('AUTOMATE_HOME');
     expect(call.options.env).not.toHaveProperty('OPENAI_API_KEY');
+  });
+
+  it('puts only the map helper on the import path, for scripts and for tests', async () => {
+    const { runner, fake } = setup();
+    await runner.run(request());
+    await runner.run(request(['-m', 'pytest', '-q']));
+    for (const { options } of fake.calls) {
+      const paths = Object.entries(options.env ?? {}).filter(([name]) => name.toUpperCase() === 'PYTHONPATH');
+      expect(paths).toEqual([['PYTHONPATH', path.resolve(envDir, 'support')]]);
+    }
   });
 
   it('keeps pytest locked and rejects a shell entrypoint before spawning', async () => {

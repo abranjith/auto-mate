@@ -92,6 +92,16 @@ const sha = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 const onDisk = (h: VerificationHarness, filePath: string) => path.join(h.store.root, ...filePath.split('/'));
 
 describe('artifacts end to end', () => {
+  it('registers a map from the helper as an ordinary chart, served under the unchanged policy', async () => {
+    const { h, base, list } = await runThrough(writes({ 'map.html': fixture('map-outline.html') }, [{ filename: 'map.html', type: 'plotly-html' }]));
+    expect(h.repos.executions.getById(h.execution.id)?.status).toBe('awaiting_review');
+    expect(list.artifacts).toHaveLength(1);
+    expect(list.artifacts[0]).toMatchObject({ filename: 'map.html', type: 'plotly-html', renderMode: 'sandboxed_html', declared: true });
+    const response = await fetch(`${base}/api/artifacts/${list.artifacts[0]!.id}/content`);
+    expect(response.headers.get('content-security-policy')).toBe(ARTIFACT_CSP);
+    expect(sha(Buffer.from(await response.arrayBuffer()))).toBe(sha(fixture('map-outline.html')));
+  });
+
   it('the happy path: four files written, three declared, four registered, moved, served, paged, and archived', async () => {
     const files = { 'totals.csv': 'region,total\nNorth,10\nSouth,20\n', 'chart.png': PNG, 'chart.html': fixture('plotly-inline.html'), 'book.xlsx': XLSX };
     const { h, base, list, sessionsBefore } = await runThrough(writes(files, [{ filename: 'totals.csv', type: 'csv' }, { filename: 'chart.html', type: 'plotly-html' }, { filename: 'book.xlsx', type: 'xlsx' }]));

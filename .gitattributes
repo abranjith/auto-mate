@@ -1,3 +1,5 @@
 # Every text file is LF in the repository and in every checkout, on every platform.
 # Several files are compared or digested byte for byte (runtime locks, snapshots, docs).
 * text=auto eol=lf
+# The outline map is compressed data; its bytes must never be rewritten.
+*.gz binary

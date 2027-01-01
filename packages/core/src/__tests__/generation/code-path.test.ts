@@ -53,6 +53,9 @@ describe('validateCodePath', () => {
     ['con.py', 'reserved by Windows'],
     ['NUL/x.py', 'reserved by Windows'],
     ['lpt1.py', 'reserved by Windows'],
+    ['automate_map.py', 'map helper'],
+    ['Automate_Map.py', 'map helper'],
+    ['automate_map/x.py', 'map helper'],
     ['output/x.py', 'where the script writes its results'],
     ['Output/x.py', 'where the script writes its results'],
   ])('rejects %j (%s)', (path, reason) => {

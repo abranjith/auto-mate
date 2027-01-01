@@ -76,6 +76,13 @@ Source spec: [spec.md](features/FEAT-117-results_a_person_can_judge/spec.md)
 
 Before a successful run waits for review, Auto-Mate counts the rows and columns of its CSV and Excel outputs and stores them once per script run. **Result** shows them beside the input's rows (only when exactly one input table holds rows), with added and missing columns, and points out empty tables. The script's own notes (at most 10 of 300 characters) appear apart as **What the script says it did**, marked unchecked. Counting stops at `AUTOMATE_MAX_EVIDENCE_ROWS` (1,000,000) or `AUTOMATE_EVIDENCE_TIMEOUT_MS` (30,000), is stored as `measured`, `partial`, or `unavailable`, never changes the run's outcome, and never blocks the answer. `GET /api/executions/:id/record` returns `evidence` and `scriptAccount`; neither enters a prompt or a log. Output files are rows with **Open** and **Download**.
 
+**FEAT-122 — Offline Maps** _(updated: 2026-12-31 by implement)_
+Source spec: [spec.md](features/FEAT-122-offline_maps/spec.md)
+
+A request for a map turns latitude and longitude columns into points over a bundled Natural Earth 5.1.2 outline (coastlines, lakes, borders, larger towns; no streets). Generated code calls the application-owned `automate_map.write_point_map`; contract rule 14 requires it, and forbids Plotly's own map types and looked-up or invented coordinates. The output is an ordinary self-contained `plotly-html` file: preview policy, viewer, and database are unchanged. At most 8,000 points are drawn, evenly through the rows; the caption counts undrawn and unusable rows. Colors are at most 8 groups, or a scale for numbers with more than 12 values.
+
+The helper and outline are deployed to `env/support/`, which is the only `PYTHONPATH` entry, compared with the committed files at readiness, and repaired offline. `MAP_SUPPORT.version` is part of the runtime fingerprint. When the request asks for a map, **Things to know** in the disclosure review says it shows outlines only, or that there will be none because the file has no coordinate columns (`hasCoordinates`). The pothole sample asks for a map colored by severity.
+
 **FEAT-109 — Results, Outputs & Downloads** _(updated: 2026-09-25 by implement)_
 Source spec: [spec.md](features/FEAT-109-results_outputs_downloads/spec.md)
 

@@ -55,6 +55,14 @@ Shared TypeBox contracts cover previews, consents, receipts, clarification batch
 
 `contracts/generation-api.ts` holds the REST shapes and the four tools' parameter schemas. `errors/generation-errors.ts` holds the eleven typed generation errors. `conversation-event.ts` adds `code_version_sealed`, `test_run_finished`, and `generation_settled`, none of which carries code or diagnostic text. `AgentToolDefinition.redactArgsInEvents` names tool arguments the transcript replaces with their size. See [Code Generation and Repair](../../docs/features/code-generation-repair.md).
 
+## Maps
+
+`packages/core/src/maps/` decides what to say about a map before a run starts. It is pure and sends nothing anywhere.
+
+- `hasCoordinateColumns(tables)` is true when one table has a latitude and a longitude column, judged by column name and number range. The disclosure preview returns it as `hasCoordinates`.
+- `asksForMap(request)` tells "show them on a map" from "map the old codes to new names" or "a heatmap".
+- `describeMapLimit({ request, hasCoordinates })` returns the sentences to show, or `null` when no map was asked for.
+
 ## Verification
 
 `packages/core/src/verification/` is the browser-safe half of FEAT-107.

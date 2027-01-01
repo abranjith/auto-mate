@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MANIFEST_FILENAME, SETTINGS_RULE, SYNTHETIC_DATA_WARNING, renderCodeContract, type CodeContractContext } from '../../generation/code-contract';
+import { MANIFEST_FILENAME, MAP_RULE, OUTPUT_CONTRACT_RULES, SETTINGS_RULE, SYNTHETIC_DATA_WARNING, renderCodeContract, type CodeContractContext } from '../../generation/code-contract';
 import { SAFEGUARD_RULES, safeguardInstruction } from '../../verification/safeguard';
 import { ARTIFACT_TYPES } from '../../contracts/generation-api';
 
@@ -60,6 +60,15 @@ describe('renderCodeContract', () => {
     const rule = renderCodeContract(context).split('\n').find((line) => line.startsWith('13. '));
     expect(rule).toBe(`13. ${SETTINGS_RULE}`);
     for (const part of ['declaredSettings', 'AUTOMATE_SETTINGS', 'uses its own default', 'Never make a setting of a column name, a file name, or a business rule', 'a value other than its default']) expect(rule).toContain(part);
+  });
+
+  it('sends maps to the helper, rules out the ones that need the internet, and forbids invented coordinates', () => {
+    const text = renderCodeContract(context);
+    expect(text.split('\n').filter((line) => line === `14. ${MAP_RULE}`)).toHaveLength(1);
+    expect(text.split(MAP_RULE)).toHaveLength(2);
+    for (const part of ['from automate_map import write_point_map', 'Declare the file as plotly-html', 'scatter_map', 'scatter_mapbox', 'scatter_geo', 'density_map', 'choropleth', 'Never look up, guess, or write in coordinates', 'leave the map out']) expect(MAP_RULE).toContain(part);
+    expect(OUTPUT_CONTRACT_RULES).toHaveLength(5);
+    expect(text.match(/cdn/gi)).toHaveLength(1);
   });
 
   it('states the attempt budget and what to do when it is spent', () => {

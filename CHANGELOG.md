@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — FEAT-122 Offline maps
+
+- **Maps.** Ask for a map, and a file with latitude and longitude columns becomes points over an outline of coastlines, borders, and larger towns, colored by the column you name. It needs no internet connection, in the app or after download. See [Maps](docs/features/results-outputs-downloads.md#maps).
+- A map draws up to 8,000 points. It says how many rows it shows when there are more, and how many were left out because they have no usable location.
+- Before you approve a file, **Things to know** says what the map will show, or that there will be no map because the file has no coordinates. Auto-Mate does not look up addresses or place names.
+- The pothole sample now asks for a map colored by severity. Its invented points were moved 0.1° east, because some were in the sea.
+- The Python environment gains a map helper and its outline data. An existing environment is repaired on next use, without a download. The change gives the environment a new fingerprint, so code verified earlier is checked again before it runs.
+- `GET /api/disclosure/preview` also returns `hasCoordinates`.
+- `pnpm basemap:build` rebuilds the outline from Natural Earth 5.1.2, which is public domain.
+
 ## Unreleased — FEAT-121 Easier saved tasks
 
 - **Edit** on a saved task's page changes its name, its description, and the time by hand. What you originally asked is kept, and it is still what a repair sends. See [Rename, describe, and go back](docs/features/save-and-rerun.md#rename-describe-and-go-back).

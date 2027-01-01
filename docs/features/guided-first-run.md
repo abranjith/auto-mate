@@ -28,7 +28,7 @@ Each check sends one very short message, and the sample is a real task, so your 
 
 | File | Contents | Request |
 | --- | --- | --- |
-| `potholes.csv` | 40 invented reports of potholes, with duplicates and missing road names | Clean the list, and list the reports that waited more than six months |
+| `potholes.csv` | 40 invented reports of potholes, with duplicates and missing road names | Clean the list, list the reports that waited more than six months, and show them on a map colored by severity |
 | `shop-sales.csv` | 60 invented sales from a small shop | Show total sales for each month as a chart, with a table by category |
 
 Both files are invented and contain no personal data. They are part of the app and are not sent anywhere until you approve them for a task.

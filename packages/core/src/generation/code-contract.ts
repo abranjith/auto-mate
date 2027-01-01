@@ -59,6 +59,9 @@ export const SCRIPT_ACCOUNT_RULE = `Also write "notes" in ${MANIFEST_FILENAME}, 
 /** Settings a person can change on a later run without an AI (FEAT-121). The absent case matters: `run_tests` runs before anything is declared. */
 export const SETTINGS_RULE = 'A setting is a value the request states that the person may want to change the next time they run this, such as the 6 in "older than 6 months". Declare each one in declaredSettings when you call finalize_script, with the value they asked for as its default. Never make a setting of a column name, a file name, or a business rule, and declare none when the request states no such value. The script reads them from the environment variable AUTOMATE_SETTINGS, a JSON object such as {"months": 6}, and uses its own default for a setting when the variable or that key is absent. Test each setting with a value other than its default by setting AUTOMATE_SETTINGS inside the test.';
 
+/** How to draw a map (FEAT-122). Plotly's own maps load their background from the internet, so they come out empty here. */
+export const MAP_RULE = "To show places on a map, use the app's map helper: `from automate_map import write_point_map`, then `write_point_map(frame, lat=..., lon=..., path=..., color=..., label=..., title=...)`, where `path` is an .html file in AUTOMATE_OUTPUT_DIR and the others name columns. Declare the file as plotly-html. Color by the column the person named; if they named none, choose the one that best fits the request and say which in your summary. Never use Plotly's own maps (scatter_map, scatter_mapbox, scatter_geo, density_map, choropleth, or their graph_objects forms): they load their background from the internet and show empty here. A map needs latitude and longitude in the file. Never look up, guess, or write in coordinates for an address, city, or other place name. When the file has none, leave the map out, do the rest of the request, and say so in your summary.";
+
 /** What the application will not run (FEAT-118), built from the same instructions a blocked `run_tests` returns. */
 export const SAFEGUARD_CONTRACT_RULE = ['Auto-Mate reads the script, its helper files, and the tests before running any of them, and will not run code that breaks one of these rules. A blocked test run still uses one of your test runs:', ...SAFEGUARD_RULES.map((rule) => `   - ${safeguardInstruction(rule)}`)].join('\n');
 
@@ -112,5 +115,6 @@ export function renderCodeContract(context: CodeContractContext): string {
     `11. ${SAFEGUARD_CONTRACT_RULE}`,
     `12. ${SCRIPT_ACCOUNT_RULE}`,
     `13. ${SETTINGS_RULE}`,
+    `14. ${MAP_RULE}`,
   ].join('\n');
 }

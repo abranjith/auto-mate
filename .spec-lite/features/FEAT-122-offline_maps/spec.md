@@ -71,7 +71,22 @@ The plan starts this feature with a proof that a useful basemap fits the limits 
 ### Deviations and open items
 
 - **DEVIATION (small, no confirmation needed):** the plan does not mention it, but the disclosure review ignores the `notices` it already receives. TASK-006 shows them, because the map notice needs the same place on the screen.
-- **OPEN, for the implementer:** memory says to take the latest stable release. If Natural Earth has a newer one, use it, repeat the size check in TASK-001, and record the version here.
+- **DEVIATION (TASK-002, TASK-007):** `MAX_POINTS` is 8,000, not 10,000. At 10,000 points a drag in Firefox with a color scale took 1.0 to 1.19 s. The helper stays at 1.0.0 because no version was released. Points have no outline above 3,000, which almost halves the time of a drag.
+- **DEVIATION (TASK-002):** the title and caption are page text, not Plotly text, and the opening view is tighter than the drawn outline.
+- **DEVIATION (TASK-005):** the contract rule is number 14, because FEAT-118 and FEAT-121 added rules first.
+- **DEVIATION (TASK-006):** FEAT-116 already shows the notices, under **Things to know**. The map sentence joins them, and that heading stays.
+- **DEVIATION (TASK-007):** every longitude in `potholes.csv` moved 0.1° east, because 6 of its 40 invented points were in the Severn estuary.
+- **MEASURED (TASK-007), 8,000 of 12,000 points, sealed-frame policy, Windows 11.** No blocked request or policy error in any browser.
+
+  | Browser | Ready | Drag, groups | Drag, color scale |
+  | --- | --- | --- | --- |
+  | Chrome 159 | 3.2–3.4 s | 0.33–0.43 s | 0.44–0.52 s |
+  | Edge 159 | 2.1–2.5 s | 0.34–0.49 s | 0.43–0.53 s |
+  | Firefox 162 | 2.1–2.7 s | 0.79–0.89 s | 0.89–0.96 s |
+  | WebKit 27.2 (Playwright's Windows build, not Safari) | 1.3–1.7 s | 0.44–0.61 s | 0.56–0.75 s |
+
+- **NOT TESTED:** Safari on a Mac; and TASK-005's check with a real AI provider, which would charge the user's account. The app journey ran in Chrome with a scripted AI and scripted Python run that used the real helper's output.
+- **CHECKED:** Natural Earth 5.1.2 was still the newest release on 2026-12-31. The size check in TASK-001 passes.
 - **Outside this feature:** two existing faults found while checking were added to `.spec-lite/TODO.md`: ordinary `px.scatter` charts over 1,000 rows show a WebGL error in the preview, and saved-task checks always report a changed runtime.
 
 ## 2. Data Model (Granular)
@@ -143,7 +158,7 @@ The helper affects what a script produces, so it joins the runtime fingerprint a
 
 ### TASK-001: Build and commit the outline map from public-domain data
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Write `packages/server/scripts/build-basemap.mjs` using Node built-ins only. It downloads the nine files below from `https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/`, checks each SHA-256, and stops without writing if one differs:
 
     | File (`.geojson`) | SHA-256 |
@@ -162,18 +177,18 @@ The helper affects what a script produces, so it joins the runtime fingerprint a
   - Export the simplify and encode steps as pure functions, and run the download only when the file is executed directly.
   - Write the format in section 2, and `NATURAL-EARTH.md` with the version, source address, and licence statement.
   - Add `"basemap:build"` to the root `package.json`. The application never runs it, and neither do tests or CI.
-- [ ] **Unit Tests** (`src/__tests__/execution/basemap.test.ts`, reading the committed file with `node:zlib`):
+- [x] **Unit Tests** (`src/__tests__/execution/basemap.test.ts`, reading the committed file with `node:zlib`):
   - Happy: `format` is 1; both tiers have all four layers; `places` has more than 7,000 rows; decoding a hand-written three-point shape returns the original degrees.
   - Edge: every decoded coordinate is within ±180 and ±90, allowing one rounding step; a straight line simplifies to its two ends; a closed ring keeps its first and last points; repeated points collapse.
   - Limits: the file is at most 3 MB compressed and 8 MB uncompressed.
   - Known places: Chicago is in `places` within 0.1° of 41.85, −87.65; a point in Kansas is inside a `region` land shape and a mid-Atlantic point is not.
   - Error: the script's checksum function rejects one changed byte and names the file.
-- [ ] **Documentation Update**: Invoke **Document** update mode for `docs/runtime-maintenance.md`: how a maintainer rebuilds the outline, and where the data comes from.
+- [x] **Documentation Update**: Invoke **Document** update mode for `docs/runtime-maintenance.md`: how a maintainer rebuilds the outline, and where the data comes from.
 - **Verify**: `pnpm basemap:build` twice in a row leaves `git status` clean the second time. The file is under 3 MB, and `pnpm --filter @automate/server test basemap` passes.
 
 ### TASK-002: Draw locations over the outline with one helper call
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Write `packages/server/runtime/support/automate_map.py`. It imports only the standard library, pandas, and Plotly, and reads only the outline file beside it:
 
     ```python
@@ -189,7 +204,7 @@ The helper affects what a script produces, so it joins the runtime fingerprint a
   - **Text from the file.** Pass every title, category, and label through `html.escape`, because Plotly turns `<a>` and `<b>` in its text into markup.
   - **Caption under the map**, in this order when it applies: "Outline map: coastlines, borders, and larger towns only. Map data: Natural Earth." · "12 rows had no usable location and are not shown." · "Showing 10,000 of 43,211 locations, spread evenly through the file."
   - Keep functions under 40 lines, with a docstring on each.
-- [ ] **Unit Tests**: a pytest suite, `fixtures/runtime/test_automate_map.py`, run through the real `UvPythonRunner` by `live-runtime-map.test.ts` when `AUTOMATE_LIVE_PYTHON=1`. That name matches the existing `test live-runtime` CI filter. Until TASK-004 the test passes `PYTHONPATH` itself.
+- [x] **Unit Tests**: a pytest suite, `fixtures/runtime/test_automate_map.py`, run through the real `UvPythonRunner` by `live-runtime-map.test.ts` when `AUTOMATE_LIVE_PYTHON=1`. That name matches the existing `test live-runtime` CI filter. Until TASK-004 the test passes `PYTHONPATH` itself.
   - Happy: five city points give five drawn, a land shape, and a file with `Plotly.newPlot`; a country-wide frame uses the `region` tier.
   - Edge: one point; points on both sides of 0° longitude; numbers stored as text; an empty frame; exactly 10,000 and 10,001 rows (the second draws 10,000 and states both numbers); the same input written twice gives the same figure data, ignoring Plotly's random element id.
   - Skipping: blank, text, latitude 91, and `0, 0` rows are each counted, and `rows == usable + skipped`.
@@ -197,36 +212,36 @@ The helper affects what a script produces, so it joins the runtime fingerprint a
   - Hostile text: a title and labels holding `</script>`, `<a href="https://example.com">`, and `<img onerror>` leave exactly the expected number of `<script>` elements and no unescaped tag in the figure data.
   - Clipping: a square half outside the box is cut at its edge; one fully outside disappears; one fully surrounding the box becomes the box.
   - In the default suite, with no Python: the committed `map-outline.html` has no `src="http`, no `Scattergl`, no `scattergeo`, and contains the caption.
-- [ ] **Documentation Update**: Invoke **Document** update mode for `packages/server/README.md`: the helper's purpose, arguments, and limits.
+- [x] **Documentation Update**: Invoke **Document** update mode for `packages/server/README.md`: the helper's purpose, arguments, and limits.
 - **Verify**: `AUTOMATE_LIVE_PYTHON=1 pnpm --filter @automate/server test live-runtime-map` passes. A map of 5,000 sample points opens in a browser with the network off and shows the coast, borders, and points.
 - **Depends on**: TASK-001
 
 ### TASK-003: Color the points by a chosen column
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Extend `automate_map.py` so `color` names any column. Numbers with more than 12 different values use a continuous scale with a labelled bar. Everything else, including `True`/`False` and small whole-number scales such as severity 1 to 5, is treated as groups.
   - Groups: at most eight entries, the seven most common plus "Other", in the color-blind-safe Okabe–Ito palette. Order entries by count, then name; for number-like groups such as severity, order by value. The legend shows each count, for example "Open (312)".
   - Blank values form a gray "No value" group, which does not count toward the eight. With no `color`, use one color and no legend.
   - Work out groups and counts from all usable rows, before the 10,000 cut, so the legend is true for the whole file.
-- [ ] **Unit Tests** (same pytest suite):
+- [x] **Unit Tests** (same pytest suite):
   - Happy: two categories give two legend entries with correct counts; a price column gives one color bar.
   - Edge: 12 and 13 different numbers fall on either side of the rule; 8 categories show with no "Other" while 9 give 7 plus "Other"; severity 1 to 5 appears in order; an all-blank column gives only "No value"; the same data in a different row order gives the same colors.
   - Error: a `color` column that does not exist raises `ValueError` naming it.
   - Counts: with 12,000 rows, legend counts add up to 12,000 while 10,000 points are drawn.
-- [ ] **Documentation Update**: Invoke **Document** update mode for `packages/server/README.md`: the coloring rules.
+- [x] **Documentation Update**: Invoke **Document** update mode for `packages/server/README.md`: the coloring rules.
 - **Verify**: the live map suite passes. A pothole-style map colored by severity shows five ordered entries whose counts match the file.
 - **Depends on**: TASK-002
 
 ### TASK-004: Ship the helper with the Python environment
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - `support-deploy.ts`: `deploySupport(envDir)` copies `automate_map.py` and `basemap.json.gz` into `env/support/` when missing or different. `verifySupport(envDir)` compares them with the committed files by SHA-256. Hash the committed files once per process.
   - `RuntimeProvisioner`: deploy the files beside `deployLauncher`, and have `getReadiness('script')` check them. **This also closes an existing gap:** readiness compares the installed launcher only with its stored digest, so an app update that changes the launcher but not `uv.lock` never installs it. Compare the launcher with the committed file too.
   - A mismatch uses the existing repair path. That needs no network when the packages are already in place: `uv sync --locked --offline --dry-run` on a prepared environment reported "Would make no changes".
   - `UvPythonRunner.childEnv`: set `PYTHONPATH` to the absolute `env/support/` path, so both the tests and the final script can import the helper. Today a `PYTHONPATH` from the person's own shell reaches generated code; this replaces it. `PYTHONSAFEPATH=1` does not block it (checked through both the launcher and `python -m pytest`).
   - `dependency-policy.ts`: `MAP_SUPPORT = { name: 'automate-map', version: '1.0.0' }`. Add it to the package list in **both** `RuntimeProvisioner.inspect` and `UvRuntimeProbe.probe`; adding it to one would make every saved task report a change.
   - `validateCodePath`: refuse a generated file or folder named `automate_map`, which would replace the helper: "that name belongs to the app's map helper; choose another."
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - `support-deploy.test.ts`: copies both files; copies nothing the second time; restores a changed or missing file.
   - `runtime-provisioner.test.ts`: a ready environment without the helper, as on every existing install, reports not ready, then repairs in place and keeps the same row id; a changed helper and an out-of-date launcher do the same; the stored package list includes `automate-map`.
   - `uv-python-runner.test.ts`: `PYTHONPATH` is set for script and pytest runs, and a value from the parent shell is replaced.
@@ -234,32 +249,32 @@ The helper affects what a script produces, so it joins the runtime fingerprint a
   - `code-path.test.ts`: refuses `automate_map.py` and `automate_map/x.py`; accepts `my_map.py`.
   - Version guard: a test holds the expected SHA-256 of the helper (line endings normalized to LF) and of the uncompressed outline beside the version, and fails with "raise MAP_SUPPORT.version" when either changes.
   - `live-runtime-map.test.ts`: remove the temporary `PYTHONPATH`; a script and its test both import the helper after a normal prepare.
-- [ ] **Documentation Update**: Invoke **Document** update mode for `docs/runtime-maintenance.md`, `docs/features/python-runtime-execution.md`, and the runtime file tree in `docs/architecture.md`.
+- [x] **Documentation Update**: Invoke **Document** update mode for `docs/runtime-maintenance.md`, `docs/features/python-runtime-execution.md`, and the runtime file tree in `docs/architecture.md`.
 - **Verify**: start the app on a data folder prepared by the previous version. Settings shows the environment ready, `~/.automate/env/support/` holds both files, and a saved task runs again after naming `automate-map 1.0.0 was added`.
 - **Depends on**: TASK-002
 
 ### TASK-005: The agent makes maps with the helper and never invents coordinates
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Add an exported `MAP_RULE` to `code-contract.ts`, rendered as rule 10. Keep it out of `OUTPUT_CONTRACT_RULES`, whose five entries are pinned to the docs by a test. Text:
 
     > To show places on a map, use the app's map helper: `from automate_map import write_point_map`, then `write_point_map(frame, lat=..., lon=..., path=..., color=..., label=..., title=...)`, where `path` is an .html file in AUTOMATE_OUTPUT_DIR and the others name columns. Declare the file as plotly-html. Color by the column the person named; if they named none, choose the one that best fits the request and say which in your summary. Never use Plotly's own maps (scatter_map, scatter_mapbox, scatter_geo, density_map, choropleth, or their graph_objects forms): they load their background from the internet and show empty here. A map needs latitude and longitude in the file. Never look up, guess, or write in coordinates for an address, city, or other place name. When the file has none, leave the map out, do the rest of the request, and say so in your summary.
 
   - Color is a cosmetic choice, so the agent decides and discloses it rather than asking (memory, D06).
   - No change to the tools, checks, or limits. Synthetic test data already works: coordinate columns are numeric, so invented values stay between the real minimum and maximum.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - `code-contract.test.ts`: the rule appears once and word for word; it names the helper and every banned map type; the contract still has no absolute path, and "cdn" still appears in one sentence only.
   - Update the prompt snapshot in `code-generation-run-strategy.test.ts`, and review the difference by eye.
   - `artifact-e2e.test.ts`: a scripted run that writes `map-outline.html` and declares it `plotly-html` is registered with render mode `sandboxed_html` and served with the unchanged `ARTIFACT_CSP`.
   - Integration, with a scripted agent: a script that imports `automate_map` passes `write_script`, sealing, and `finalize_script`.
   - Saved tasks: a revision whose code imports the helper runs again with no provider session, using the existing reuse harness.
-- [ ] **Documentation Update**: Invoke **Document** update mode for `docs/features/code-generation-repair.md`.
+- [x] **Documentation Update**: Invoke **Document** update mode for `docs/features/code-generation-repair.md`.
 - **Verify**: with a real provider, attach a file with coordinates and ask "show these on a map colored by severity". The code calls `write_point_map`, the tests pass, and the preview shows the map. Then use a file with only addresses: the result has no map, the code contains no coordinates, and the summary says why.
 - **Depends on**: TASK-003, TASK-004
 
 ### TASK-006: Say what the map cannot do before the run starts
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - `packages/core/src/maps/map-request.ts`, pure and browser-safe, with three functions:
     - `hasCoordinateColumns(tables)`: true when one table has both a latitude and a longitude column. Split names on anything but letters and digits, ignoring case. A latitude name contains the word `lat` or `latitude`; a longitude name contains `lon`, `lng`, `long`, or `longitude`. Both columns must be numeric with a minimum and maximum inside ±90 or ±180.
     - `asksForMap(request)`: true for wording such as "on a map", "map of", "make a map", "map the potholes", and "plot the locations". False for "map the old codes to new names", "heatmap", "treemap", and "roadmap".
@@ -270,26 +285,26 @@ The helper affects what a script produces, so it joins the runtime fingerprint a
   - `DisclosureReviewPanel` takes an optional `request`, and shows the map sentence and every entry in `preview.notices` in one list labelled "Good to know", above the approval button. `TaskComposer` passes the prompt. Run again and saved-task repair do not, because the person saw the sentence when the task was created.
   - The notice informs and never blocks: a wrong guess costs one sentence, not the task.
   - A task with no file never reaches this screen and cannot produce a file today, so it is not covered.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - `map-request.test.ts`: a table of at least eight map requests and eight that are not. Coordinate pairs: `lat`/`lon`, `Latitude`/`Longitude`, `start_lat`/`start_lng`, `GPS Lat`/`GPS Long`. Rejected: only one of the pair, the pair split across two tables, a text column named "long description", latitude reaching 200, and an empty column.
   - Wording: null when no map was asked for; exact sentences otherwise.
   - Server: `hasCoordinates` is true, false, and true when only the second of two files has the pair; the consent digest is identical to the one before this change for the same input.
   - `disclosure-review-panel.test.tsx`: shows the map sentence, shows existing notices such as the profiled-portion one, shows no empty list, and leaves **Approve and start** enabled.
   - `task-composer.test.tsx`: the typed request reaches the panel, and the preview request contains only `uploadIds`.
   - Add the field to the fixtures in `run-again.test.tsx` and `contracts-errors.test.ts`.
-- [ ] **Documentation Update**: Invoke **Document** update mode for `docs/features/disclosure-review-clarification.md`: the new field and the "Good to know" list.
+- [x] **Documentation Update**: Invoke **Document** update mode for `docs/features/disclosure-review-clarification.md`: the new field and the "Good to know" list.
 - **Verify**: `pnpm test` passes for core, server, and web. In the browser, attach an address-only file, type "show them on a map", and choose **Start task**: the sentence is visible before **Approve and start**, and nothing has been sent.
 - **Depends on**: None (can be built at any point)
 
 ### TASK-007: Prove it in the real app and finish the pothole example
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Complete the browser part of the proof in the real app frame. **Pass:** in current Chrome, Edge, and Firefox on Windows, a 10,000-point map shows its outline and points within 5 seconds, a pan step takes under 1 second, and the console shows no blocked request or policy error. Check Safari when a Mac is available, and record it as untested until then.
   - If 10,000 points fail, lower `MAX_POINTS` to the largest round number that passes, raise the helper version, and record the numbers here. Do not change the preview's policy.
   - If FEAT-116 is implemented, make sure its pothole sample file has latitude, longitude, and severity columns with invented data only, and add the map to the sample request. Otherwise leave a note in the plan's FEAT-116 section that the map is available.
   - If FEAT-118 is implemented, add a script using `automate_map` to its list of code that must be allowed.
-- [ ] **Unit Tests**: no new unit tests beyond the FEAT-116 and FEAT-118 additions above, each in that feature's existing test file. No E2E browser test: this feature completes none of the plan's Key Journeys. The backlog item for an automated in-browser frame check stays open.
-- [ ] **Documentation Update**: Invoke **Document** update mode for FEAT-122: a "Maps" section in `docs/features/results-outputs-downloads.md` and `docs/usage.md` covering what is needed, what is shown, the 10,000-point limit, skipped rows, no streets, no address lookup, and that borders follow Natural Earth's choices and may differ from an official view. Add a `CHANGELOG.md` entry. Any sentence about the preview frame must keep the denial wording that `pnpm lint` checks.
+- [x] **Unit Tests**: no new unit tests beyond the FEAT-116 and FEAT-118 additions above, each in that feature's existing test file. No E2E browser test: this feature completes none of the plan's Key Journeys. The backlog item for an automated in-browser frame check stays open.
+- [x] **Documentation Update**: Invoke **Document** update mode for FEAT-122: a "Maps" section in `docs/features/results-outputs-downloads.md` and `docs/usage.md` covering what is needed, what is shown, the 10,000-point limit, skipped rows, no streets, no address lookup, and that borders follow Natural Earth's choices and may differ from an official view. Add a `CHANGELOG.md` entry. Any sentence about the preview frame must keep the denial wording that `pnpm lint` checks.
 - **Verify**: with the computer offline after approval, click through this journey in the browser: attach the pothole file → ask for a map colored by severity → read the notice → approve → **Run it** → **Show preview** → pan, zoom, and hover → **Accept** → **Download** → open the downloaded file with the network off. Repeat the preview at phone width.
 - **Depends on**: TASK-001 to TASK-006
 
@@ -316,12 +331,12 @@ Captured by hooks, not maintained by hand. See `.spec-lite/features/FEAT-122-off
 
 ## 8. State Tracking
 
-- [ ] TASK-001: Build and commit the outline map from public-domain data
-- [ ] TASK-002: Draw locations over the outline with one helper call
-- [ ] TASK-003: Color the points by a chosen column
-- [ ] TASK-004: Ship the helper with the Python environment
-- [ ] TASK-005: The agent makes maps with the helper and never invents coordinates
-- [ ] TASK-006: Say what the map cannot do before the run starts
-- [ ] TASK-007: Prove it in the real app and finish the pothole example
+- [x] TASK-001: Build and commit the outline map from public-domain data
+- [x] TASK-002: Draw locations over the outline with one helper call
+- [x] TASK-003: Color the points by a chosen column
+- [x] TASK-004: Ship the helper with the Python environment
+- [x] TASK-005: The agent makes maps with the helper and never invents coordinates
+- [x] TASK-006: Say what the map cannot do before the run starts
+- [x] TASK-007: Prove it in the real app and finish the pothole example
 
 Legend: [ ] Not started | [/] In progress | [x] Completed

@@ -70,7 +70,7 @@ beforeEach(() => {
   mocks.uploadAsync.mockReset();
   mocks.getPreview.mockReset();
   mocks.grantConsent.mockReset();
-  mocks.getPreview.mockImplementation((uploadIds: number[]) => Promise.resolve({ uploadIds, text: 'approved text', digest: 'a'.repeat(64), byteSize: 13, provider: 'test', model: 'fake', truncations: [], required: [], defaults: [], notices: [] }));
+  mocks.getPreview.mockImplementation((uploadIds: number[]) => Promise.resolve({ uploadIds, text: 'approved text', digest: 'a'.repeat(64), byteSize: 13, provider: 'test', model: 'fake', truncations: [], required: [], defaults: [], notices: [], hasCoordinates: false }));
   mocks.grantConsent.mockResolvedValue({ id: 7, payloadDigest: 'a'.repeat(64), provider: 'test', model: 'fake', byteSize: 13, scopeContext: true, scopeDiagnostics: true, grantedAt: new Date().toISOString() });
   mocks.uploadAsync.mockImplementation(
     ({ file, onProgress }: { file: File; onProgress: PendingUpload['onProgress'] }) =>
@@ -184,6 +184,19 @@ describe('TaskComposer', () => {
     await user.click(startButton());
     await user.click(await screen.findByRole('button', { name: /approve and start/i }));
     await waitFor(() => expect(mocks.mutation.mutate).toHaveBeenCalledWith({ prompt: 'Summarize', uploadIds: [11, 12], disclosureAck: { consentId: 7, payloadDigest: 'a'.repeat(64) }, preflightDecisions: [], timeZone: expect.any(String) }, expect.any(Object)));
+  });
+
+  it('says what the requested map cannot show before anything is sent, and keeps the request in the browser', async () => {
+    const user = userEvent.setup();
+    render(<TaskComposer />);
+    await user.type(screen.getByRole('textbox'), 'Show them on a map');
+    drop(fileOf('a.csv'));
+    await settle(0, 11);
+    await user.click(startButton());
+    expect(await screen.findByText(/^You asked for a map, but Auto-Mate did not find latitude and longitude columns/)).toBeTruthy();
+    expect(mocks.getPreview.mock.calls).toEqual([[[11]]]);
+    expect(mocks.grantConsent).not.toHaveBeenCalled();
+    expect(mocks.mutation.mutate).not.toHaveBeenCalled();
   });
 
   it('says what is possible without a file, next to the request, only while there is none', async () => {

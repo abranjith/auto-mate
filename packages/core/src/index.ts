@@ -34,6 +34,7 @@ export {
   MANIFEST_FILENAME,
   SYNTHETIC_DATA_WARNING,
   OUTPUT_CONTRACT_RULES,
+  MAP_RULE,
 } from './generation/index';
 export type { CodeVersionStatus, CodeFileRole, DigestInput, AttemptSummaryInput, AttemptSummaryOptions, SyntheticColumn, SyntheticSource, SyntheticTable, SyntheticOptions, CodeContractContext, ContractInputFile } from './generation/index';
 export type { PythonRunner, PythonRunRequest, PythonRunResult, PythonRunOutcome, PythonRuntimeInfo } from './execution/index';
@@ -372,6 +373,7 @@ export * from './agent/provider-problem';
 export * from './contracts/credential-api';
 export * from './contracts/setup-api';
 export * from './setup/index';
+export * from './maps/index';
 // FEAT-119: the home page.
 export * from './contracts/home-api';
 // FEAT-120: the results library.

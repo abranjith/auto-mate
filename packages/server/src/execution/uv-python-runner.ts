@@ -8,6 +8,7 @@ import { LOCKED_COMMANDS, PINNED_PYTHON_VERSION, uvCommand } from './dependency-
 import { verifyLauncher } from './launcher-deploy';
 import { ProcessRunner, type ProcessResult } from './process-runner';
 import type { RuntimeProvisioner } from './runtime-provisioner';
+import { supportDirectory } from './support-deploy';
 
 export const PYTHON_INSTALL_HINT = `uv python install ${PINNED_PYTHON_VERSION}`;
 
@@ -88,7 +89,7 @@ export class UvPythonRunner implements PythonRunner {
 
   private childEnv(extra: Readonly<Record<string, string>>): NodeJS.ProcessEnv {
     const base = this.options.baseEnv ?? process.env;
-    return { ...Object.fromEntries(Object.entries(base).filter(([name]) => !WITHHELD_ENV.test(name) && !/^(?:FORCE_COLOR|PY_COLORS)$/i.test(name))), PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', PYTHONSAFEPATH: '1', PYTHONDONTWRITEBYTECODE: '1', PYTHONUNBUFFERED: '1', PYTHON_COLORS: '0', NO_COLOR: '1', AUTOMATE_MEMORY_LIMIT_BYTES: String(this.options.memoryLimitBytes ?? SCRIPT_MEMORY_LIMIT_BYTES), AUTOMATE_MAX_OUTPUT_FILE_BYTES: String(this.options.maxOutputFileBytes ?? SCRIPT_MAX_OUTPUT_FILE_BYTES), ...extra };
+    return { ...Object.fromEntries(Object.entries(base).filter(([name]) => !WITHHELD_ENV.test(name) && !/^(?:FORCE_COLOR|PY_COLORS|PYTHONPATH)$/i.test(name))), PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', PYTHONSAFEPATH: '1', PYTHONPATH: supportDirectory(this.options.envDir), PYTHONDONTWRITEBYTECODE: '1', PYTHONUNBUFFERED: '1', PYTHON_COLORS: '0', NO_COLOR: '1', AUTOMATE_MEMORY_LIMIT_BYTES: String(this.options.memoryLimitBytes ?? SCRIPT_MEMORY_LIMIT_BYTES), AUTOMATE_MAX_OUTPUT_FILE_BYTES: String(this.options.maxOutputFileBytes ?? SCRIPT_MAX_OUTPUT_FILE_BYTES), ...extra };
   }
 
   private platform(): NodeJS.Platform { return this.options.platform ?? process.platform; }

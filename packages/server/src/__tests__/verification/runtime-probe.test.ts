@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PythonRuntimeUnavailableError, computeRuntimeFingerprint } from '@automate/core';
+import { MAP_SUPPORT } from '../../execution/dependency-policy';
 import { FakePythonRunner } from '../../execution/testing/fake-python-runner';
 import { PROBE_SCRIPT, UvRuntimeProbe, parseProbe } from '../../verification/runtime-probe';
 
@@ -16,8 +17,10 @@ describe('UvRuntimeProbe', () => {
   it('reads Python and packages from inside the script environment, plus uv, platform, and checkers', async () => {
     const { probe, runner } = probeWith();
     const { detail, fingerprint } = await probe.probe(signal());
-    expect(detail).toEqual({ pythonVersion: '3.12.4', uvVersion: 'uv 0.11.32', platform: 'linux', arch: 'x64', packages: [{ name: 'checker:bandit', version: '1.9.4' }, { name: 'checker:ruff', version: '0.16.8' }, { name: 'pandas', version: '2.3.1' }, { name: 'pytest', version: '8.4.2' }] });
+    expect(detail).toEqual({ pythonVersion: '3.12.4', uvVersion: 'uv 0.11.32', platform: 'linux', arch: 'x64', packages: [{ name: 'automate-map', version: '1.0.0' }, { name: 'checker:bandit', version: '1.9.4' }, { name: 'checker:ruff', version: '0.16.8' }, { name: 'pandas', version: '2.3.1' }, { name: 'pytest', version: '8.4.2' }] });
     expect(fingerprint).toBe(computeRuntimeFingerprint(detail));
+    const upgraded = { ...detail, packages: detail.packages.map((item) => (item.name === MAP_SUPPORT.name ? { ...item, version: '1.0.1' } : item)) };
+    expect(computeRuntimeFingerprint(upgraded)).not.toBe(fingerprint);
     expect(runner.requests[0]).toMatchObject({ args: ['-c', PROBE_SCRIPT], workingDir: '/data/verify-env', env: {} });
     expect(runner.ensureCount).toBe(1);
   });

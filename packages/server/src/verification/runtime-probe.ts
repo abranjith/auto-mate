@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // The runtime probe (FEAT-107 TASK-009): the facts a `runtime_fingerprint`
 // covers — Python and every package as the SCRIPT environment actually has
-// them, uv's version, the platform, and the checker versions.
+// them, uv's version, the platform, the map helper, and the checker versions.
 //
 // The interpreter and package set are read from inside `env/` with one
 // `PythonRunner.run` — the same seam the tests and the real run use, not
@@ -13,6 +13,7 @@
 // ---------------------------------------------------------------------------
 
 import { computeRuntimeFingerprint, normalizeRuntimeDetail, type PythonRunner, type RuntimeDetail } from '@automate/core';
+import { MAP_SUPPORT } from '../execution/dependency-policy';
 
 /** A probed runtime and its fingerprint. */
 export interface ProbedRuntime {
@@ -54,7 +55,7 @@ export class UvRuntimeProbe implements RuntimeProbe {
     const parsed = parseProbe(result.stdout);
     if (result.exitCode !== 0 || !parsed) throw new Error('The Python environment could not report its version and packages.');
     const checkers = await this.options.checkerVersions(signal);
-    const detail = normalizeRuntimeDetail({ pythonVersion: parsed.python, uvVersion: info.uvVersion, platform: this.options.platform ?? process.platform, arch: this.options.arch ?? process.arch, packages: [...parsed.packages, ...Object.entries(checkers).map(([name, version]) => ({ name: `checker:${name}`, version }))] });
+    const detail = normalizeRuntimeDetail({ pythonVersion: parsed.python, uvVersion: info.uvVersion, platform: this.options.platform ?? process.platform, arch: this.options.arch ?? process.arch, packages: [...parsed.packages, MAP_SUPPORT, ...Object.entries(checkers).map(([name, version]) => ({ name: `checker:${name}`, version }))] });
     this.memo = { detail, fingerprint: computeRuntimeFingerprint(detail) };
     return this.memo;
   }

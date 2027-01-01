@@ -9,6 +9,7 @@ import {
   canonicalStringify,
   classifyFindings,
   evaluateConsent,
+  hasCoordinateColumns,
   renderDisclosureText,
   utf8ByteLength,
   type DisclosurePreviewResponse,
@@ -51,6 +52,7 @@ export class DisclosureService {
       required: findings.required.map((finding) => ({ ...finding, options: [...finding.options] })),
       defaults: findings.defaults.map((item) => ({ findingKey: item.findingKey, label: item.label, value: item.value, demoted: item.demoted, ...(item.options ? { options: item.options.map((entry) => ({ ...entry })) } : {}) })),
       notices: findings.notices,
+      hasCoordinates: hasCoordinateColumns(payloads.flatMap(({ profiles }) => profiles)),
     };
   }
 

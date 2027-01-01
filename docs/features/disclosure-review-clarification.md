@@ -27,7 +27,7 @@ This is a transparency and consent feature. It controls and records what Auto-Ma
 2. Select **Start task**. Auto-Mate opens **Review what will leave this machine** instead of starting immediately.
 3. Confirm the provider and model. Expand the payload to read the exact plain text that will be disclosed.
 4. Answer every item under **Decisions required before starting**. These pre-flight decisions use the offered choices only; the agent has not started yet and cannot interpret a typed answer here. Nothing is preselected. The start button remains disabled until every required choice has an answer.
-5. Read **Things to know**, when it is shown. It lists facts that need no answer, such as numbers written with a comma (`3,50`), which are kept as text until converted, or statistics that cover only part of a large table.
+5. Read **Things to know**, when it is shown. It lists facts that need no answer, such as numbers written with a comma (`3,50`), which are kept as text until converted, or statistics that cover only part of a large table. When your request asks for a map, it also says what the [map](results-outputs-downloads.md#maps) will show, or that there will be none because the file has no latitude and longitude columns.
 6. Review **Decisions Auto-Mate applied**. When an item offers a selector, you can choose something else before approval. A changed choice is recorded as yours and used for the run; an unchanged one is recorded as Auto-Mate's.
 7. Leave **Allow filtered diagnostics for automatic repair** on, or turn it off. The worked example shows how quoted values are replaced before a diagnostic can be sent.
 8. Select **Approve and start**. Auto-Mate first records the consent and then creates the task. If recording consent fails, the task is not created.
@@ -88,7 +88,7 @@ curl -X POST http://127.0.0.1:4317/api/clarifications/4/answers \
 
 | Method and path | Input | Output |
 | --- | --- | --- |
-| `GET /api/disclosure/preview?uploadIds=...` | Unique, positive ids for analyzed staged uploads | Exact text and digest, byte size, recipient, truncation notes, required decisions, applied defaults, and notices |
+| `GET /api/disclosure/preview?uploadIds=...` | Unique, positive ids for analyzed staged uploads | Exact text and digest, byte size, recipient, truncation notes, required decisions, applied defaults, notices, and `hasCoordinates`: whether one table has both a latitude and a longitude column |
 | `POST /api/disclosure/consents` | Upload ids, the displayed digest, and a diagnostics-scope boolean | Immutable consent id, digest, recipient, byte size, scopes, and grant time |
 | `POST /api/tasks` | Prompt, upload ids, consent id/digest, and every required pre-flight decision | The created task and initial execution; no task is created if the gate fails |
 | `GET /api/executions/:id/disclosure` | Positive execution id | Ordered context and diagnostic transmission receipts, including exact stored text |

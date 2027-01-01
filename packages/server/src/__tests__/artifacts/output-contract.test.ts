@@ -36,4 +36,13 @@ describe('the self-contained rule, checked against real Plotly 7.1.0 output', ()
     expect(inline).toContain('plotly.js v');
     expect(inline).toContain('Plotly.newPlot');
   });
+
+  it("the app's map helper needs nothing the preview blocks", () => {
+    // Written by automate_map 1.0.0, with the plotly.js body trimmed.
+    const map = readFileSync(path.join(FIXTURES, 'map-outline.html'), 'utf8');
+    expect(map).not.toMatch(/src="http|scattergl|scattergeo|scattermap/i);
+    expect(map).toContain('Plotly.newPlot');
+    expect(map).toContain('Outline map: coastlines, borders, and larger towns only. Map data: Natural Earth.');
+    expect(map).toContain('1 row had no usable location and is not shown.');
+  });
 });

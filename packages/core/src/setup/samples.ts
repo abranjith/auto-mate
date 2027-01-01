@@ -24,7 +24,7 @@ export const SAMPLES: readonly Sample[] = [
     title: 'Clean up a list of pothole reports',
     rowCount: 40,
     // The date is fixed so the right answer never changes.
-    request: 'Clean up this list of pothole reports: remove exact duplicates, leave out reports with no road name, and make the severity words consistent. Then list the reports that had waited more than six months for a repair on 30 June 2026, longest wait first. Give me the cleaned list and the waiting list as files.',
+    request: 'Clean up this list of pothole reports: remove exact duplicates, leave out reports with no road name, and make the severity words consistent. Then list the reports that had waited more than six months for a repair on 30 June 2026, longest wait first. Give me the cleaned list and the waiting list as files, and show the waiting reports on a map colored by severity.',
     expected: 'The waiting list should have 9 reports.',
   },
   {

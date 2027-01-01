@@ -1,5 +1,5 @@
 File 1: potholes.csv
-Format: csv; size: 2758 bytes; sha256: 84ef607643ef44a6167809e3cf5896223893e263065af457310648335c887ea6
+Format: csv; size: 2758 bytes; sha256: 91d6a6a9e8ced5dc97a49b9a2b18041819dadffe478b5a93d69842a64bebd2c6
 Encoding: utf-8
 Table: Sheet 1
 Rows: 40; columns: 8; header: yes
@@ -10,17 +10,17 @@ Column 4: severity | type=string | confidence=1 | nulls=0 | blanks=0 | distinct=
 Column 5: reported_on | type=date | confidence=1 | nulls=0 | blanks=0 | distinct=37 | stats={"kind":"temporal","detectedFormat":"YYYY-MM-DD","min":"2025-07-04","max":"2026-06-22","ambiguous":false,"alternateFormat":null}
 Column 6: repaired_on | type=date | confidence=1 | nulls=0 | blanks=22 | distinct=17 | stats={"kind":"temporal","detectedFormat":"YYYY-MM-DD","min":"2025-09-15","max":"2026-05-30","ambiguous":false,"alternateFormat":null}
 Column 7: latitude | type=decimal | confidence=1 | nulls=0 | blanks=0 | distinct=37 | stats={"kind":"numeric","min":51.40175,"max":51.59945,"mean":51.498605749999996,"stddev":0.05930156511479343,"median":51.4875,"p25":51.461945,"p75":51.5496,"approximate":false}
-Column 8: longitude | type=decimal | confidence=1 | nulls=0 | blanks=0 | distinct=37 | stats={"kind":"numeric","min":-2.69947,"max":-2.45874,"mean":-2.58565,"stddev":0.07596592485095892,"median":-2.5740100000000004,"p25":-2.6654025,"p75":-2.5257899999999998,"approximate":false}
+Column 8: longitude | type=decimal | confidence=1 | nulls=0 | blanks=0 | distinct=37 | stats={"kind":"numeric","min":-2.59947,"max":-2.35874,"mean":-2.4856499999999997,"stddev":0.07596592485095893,"median":-2.47401,"p25":-2.5654025000000003,"p75":-2.42579,"approximate":false}
 Sample rows:
 report_id | road | area | severity | reported_on | repaired_on | latitude | longitude
-PH-1004 | Ferry Road | North | minor | 2025-09-27 |  | 51.49039 | -2.62121
-PH-1034 | Bridge Street | East | moderate | 2026-04-02 | 2026-05-02 | 51.58444 | -2.67459
-PH-1026 | Orchard Close | East | moderate | 2025-11-01 | 2025-12-03 | 51.43234 | -2.61598
-PH-1027 | Orchard Close | South | severe | 2025-11-20 | 2026-01-17 | 51.50701 | -2.69815
-PH-1010 | Park Avenue | East | Minor | 2026-01-14 |  | 51.48451 | -2.54218
-PH-1014 | Market Square | East | moderate | 2026-03-28 |  | 51.54849 | -2.52898
-PH-1021 | Park Avenue | West | Minor | 2025-07-29 | 2025-09-15 | 51.55293 | -2.51622
-PH-1003 | Harbour Way | South | moderate | 2025-09-02 |  | 51.48157 | -2.55411
-PH-1013 | Orchard Close | West | Moderate | 2026-03-11 |  | 51.47177 | -2.59831
-PH-1005 | Long Meadow | West | Severe | 2025-10-15 |  | 51.49924 | -2.45874
+PH-1004 | Ferry Road | North | minor | 2025-09-27 |  | 51.49039 | -2.52121
+PH-1034 | Bridge Street | East | moderate | 2026-04-02 | 2026-05-02 | 51.58444 | -2.57459
+PH-1026 | Orchard Close | East | moderate | 2025-11-01 | 2025-12-03 | 51.43234 | -2.51598
+PH-1027 | Orchard Close | South | severe | 2025-11-20 | 2026-01-17 | 51.50701 | -2.59815
+PH-1010 | Park Avenue | East | Minor | 2026-01-14 |  | 51.48451 | -2.44218
+PH-1014 | Market Square | East | moderate | 2026-03-28 |  | 51.54849 | -2.42898
+PH-1021 | Park Avenue | West | Minor | 2025-07-29 | 2025-09-15 | 51.55293 | -2.41622
+PH-1003 | Harbour Way | South | moderate | 2025-09-02 |  | 51.48157 | -2.45411
+PH-1013 | Orchard Close | West | Moderate | 2026-03-11 |  | 51.47177 | -2.49831
+PH-1005 | Long Meadow | West | Severe | 2025-10-15 |  | 51.49924 | -2.35874
 Omissions: none.

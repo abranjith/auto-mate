@@ -14,6 +14,12 @@ export const VERIFICATION_TOOL_SET = [
   { name: 'ruff', version: '0.16.9' },
   { name: 'bandit', version: '1.9.4' },
 ] as const;
+/**
+ * The application's own map helper. It affects what a script produces, so it is
+ * part of the runtime fingerprint. Raise the version when `automate_map.py` or
+ * the outline changes.
+ */
+export const MAP_SUPPORT = { name: 'automate-map', version: '1.0.0' } as const;
 export type CheckerTool = (typeof VERIFICATION_TOOL_SET)[number]['name'];
 export const FORBIDDEN_UV_ARGS = ['add', 'remove', 'pip', 'lock'] as const;
 /** Spawn uv directly, including its executable suffix on Windows. */

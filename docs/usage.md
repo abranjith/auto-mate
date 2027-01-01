@@ -204,6 +204,12 @@ When a run settles, Auto-Mate moves every file the script wrote into `artifacts/
 
 When the run produced nothing, stopped at a limit, or produced less than it promised, one outcome in **Result** gives a headline, detail, and applicable links such as **Download what it produced**, **See what happened, step by step**, or **Open Settings to prepare Python**. Links that call for another attempt lead to the single retry control below that outcome. Error code and correlation ID appear there only with **Show technical details** on. Outputs are kept for the life of the task and are never deleted by age. See [Results, Outputs, and Downloads](features/results-outputs-downloads.md).
 
+### See places on a map
+
+Ask for a map in your request, and name the column to color by: *show the waiting reports on a map colored by severity*. Your file needs latitude and longitude columns in decimal degrees.
+
+The map shows coastlines, borders, and larger towns, not streets, and works without an internet connection. It draws up to 8,000 points and says how many rows were left out. Auto-Mate does not look up addresses or place names. If your file has only those, the review before the run says there will be no map, and the rest of the request is still done. Borders follow Natural Earth and may differ from an official view. See [Maps](features/results-outputs-downloads.md#maps).
+
 ## Review the result
 
 Read **Result** first. **12 → 4 rows** compares the output with your file, and **What the script says it did** is the script's own account, which Auto-Mate has not checked. The counts cannot tell whether the rows are the ones you wanted. A table with no rows is pointed out at the top. Then answer **Did this do what you wanted?**
@@ -267,7 +273,7 @@ The API listens at <http://127.0.0.1:4317/> by default. In development, Vite pro
 
 | Endpoint                                                               | Input                                                                                                                                            | Output                                                                                                                                                                                              |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/disclosure/preview?uploadIds=1,2`                            | Unique positive staged upload ids, comma-separated.                                                                                              | Exact text, digest, byte count, provider/model, truncations, required choices, defaults, and notices.                                                                                               |
+| `GET /api/disclosure/preview?uploadIds=1,2`                            | Unique positive staged upload ids, comma-separated.                                                                                              | Exact text, digest, byte count, provider/model, truncations, required choices, defaults, notices, and `hasCoordinates`.                                                                                               |
 | `POST /api/disclosure/consents`                                        | `{ "uploadIds": number[], "payloadDigest": string, "scopeDiagnostics": boolean }`                                                                | `201` consent containing its id, digest, scopes, recipient, byte count, and grant time.                                                                                                             |
 | `POST /api/tasks`                                                      | Text-only `{ "prompt": string }`, or an attachment request with `uploadIds`, `disclosureAck`, and `preflightDecisions`.                          | `201` with `{ task, execution }`; task creation does not wait for the run to finish.                                                                                                                |
 | `GET /api/executions/:id/disclosure`                                   | Positive execution id.                                                                                                                           | `{ transmissions }` with exact stored snapshots and receipt metadata.                                                                                                                               |
@@ -521,6 +527,7 @@ Run repository commands from the root:
 | `pnpm format`               | Rewrite repository files with Prettier.                                         |
 | `pnpm db:generate`          | Generate an offline Drizzle migration after schema changes.                     |
 | `pnpm runtime:lock`         | Regenerate and review both committed Python locks after changing exact pins.    |
+| `pnpm basemap:build`        | Rebuild the committed map outline from Natural Earth; needs the internet.       |
 
 ## Local storage
 
@@ -534,7 +541,7 @@ Code generation adds these directories under the data root:
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
 | `scripts/{executionId}/fixtures/`    | Synthetic test data, one file per upload under its stored file name; never your real file.                                     |
 | `scripts/{executionId}/attempt-{n}/` | The files of the version tested in attempt `n`, written from the database, with an `output/` scratch folder for that test run. |
-| `env/`                               | Copied script `pyproject.toml`, `uv.lock`, `.python-version`, digest-checked `automate_launch.py`, and uv-managed `.venv/`.    |
+| `env/`                               | Copied script `pyproject.toml`, `uv.lock`, `.python-version`, digest-checked `automate_launch.py`, the map helper in `support/`, and uv-managed `.venv/`. |
 | `verify-env/`                        | Copied checker `pyproject.toml`, `uv.lock`, `.python-version`, and uv-managed `.venv/`. Do not edit either environment.        |
 | `runs/{executionId}/`                | `input/` (a verified copy of your file), `output/` (what the script wrote, plus `manifest.json`), and `verify/` scratch space. |
 

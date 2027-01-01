@@ -4,6 +4,16 @@ The server commits two Python projects under `packages/server/runtime/script-env
 
 To change a pin, edit `dependency-policy.ts`, run `pnpm runtime:lock` at the repository root, and commit both projects' regenerated manifests. Check that every locked package has a wheel for Windows x64, macOS arm64, and Linux x64 before changing the interpreter line. Run `pnpm test`, then `AUTOMATE_LIVE_PYTHON=1 pnpm --filter @automate/server test live-runtime` on each platform. The live suite is configured in `.github/workflows/live-python-runtime.yml` for Windows, macOS, and Linux. That workflow also prepares the checker environment and proves that the real `ruff` and `bandit` ignore configuration files left by generated code. A new interpreter, package, uv version, platform, or architecture may change a runtime fingerprint and require a new verification before an approved script runs.
 
+## The map helper and its outline
+
+`packages/server/runtime/support/` holds three committed files: `automate_map.py`, the helper generated scripts call to draw a map; `basemap.json.gz`, its outline; and `NATURAL-EARTH.md`, which records where the outline came from. Preparation copies the helper and the outline to `env/support/`, and a script run puts only that folder on `PYTHONPATH`. Readiness compares both copies, and the launcher, with the committed files. An environment with a missing or changed copy is repaired on next use without a download.
+
+- **After changing either file**, raise `MAP_SUPPORT.version` in `dependency-policy.ts` and update the digests in `src/__tests__/execution/support-deploy.test.ts`, which fails until you do. The version is part of the runtime fingerprint, so code verified with the old helper is checked again before it runs.
+- **To rebuild the outline**, run `pnpm basemap:build` at the repository root. It downloads nine Natural Earth files, refuses any whose SHA-256 differs from the one in `packages/server/scripts/build-basemap.mjs`, and writes the outline and `NATURAL-EARTH.md`. The same input always gives the same bytes. To move to a newer Natural Earth release, change the version and the nine checksums in that script.
+- **To test the helper**, run `AUTOMATE_LIVE_PYTHON=1 pnpm --filter @automate/server test live-runtime-map`.
+
+## What the application does on a person's machine
+
 The application never runs `uv lock`, `uv add`, or `uv pip install` on a user's machine. A `RUNTIME_LOCK_MISMATCH` means the committed dependency declaration and lock disagree; it is a build issue for the maintainer. A person can retry a failed environment from Settings or `POST /api/runtime/prepare`, but retrying cannot repair a mismatched build. `GET /api/runtime` shows both environments' status and reason without absolute paths.
 
 `--locked`, `--no-sync`, the exact interpreter pin, and `PYTHONSAFEPATH` prevent dependency drift or accidental launcher substitution. They do not limit generated code's file or network access. Linux has a hard address-space limit. **No memory limit is enforced on Windows.** **No memory limit is enforced on macOS.** See [Python run limits](runtime-limits.md) for each provisional control and [Python Runtime and Script Execution](features/python-runtime-execution.md) for the user flow.

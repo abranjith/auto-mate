@@ -61,6 +61,17 @@ Generated HTML is code the AI wrote. Auto-Mate shows it rather than refusing to,
 
 A direct consequence: a report cannot load anything from the internet, including Plotly's JavaScript from a CDN. Scripts are therefore told to write self-contained files (see below). A Plotly chart written with `include_plotlyjs='cdn'` would show as an empty chart.
 
+### Maps
+
+Ask for a map in your request, for example *show them on a map colored by severity*. The result is an ordinary `plotly-html` file, so you open, download, and favorite it like any other chart.
+
+- **What it needs:** a latitude column and a longitude column, in decimal degrees. Auto-Mate does not look up addresses, cities, or postcodes, because that would send your data to another service. Without coordinates the map is left out, and the rest of the request is still done. **Things to know** says so before you approve the file.
+- **What it shows:** your points over coastlines, lakes, country and state borders, and some larger towns. There are no streets and no satellite pictures. Drag to move, scroll to zoom, and point at a location for its details.
+- **Colors:** text columns get one color for each value, up to eight groups; the less common values share **Other**. A number column with more than 12 different values gets a color scale. Empty values are gray and named **No value**.
+- **Limits:** up to 8,000 points are drawn, taken evenly through the rows. The text under the map says when there were more.
+- **Rows without a usable location** are left out and counted under the map. That includes empty or out-of-range values, and exactly 0, 0, which usually stands for "unknown".
+- **Borders** come from Natural Earth, a public-domain map. They are simplified, and may differ from an official view. Places that cross the 180° meridian appear on a map of the whole world.
+
 ### Tables and formula-like cells
 
 CSV and Excel outputs are read on the server with the same streaming readers that analyze your uploads, and only one page (100 rows by default, at most 500) is sent to the browser. Every cell is shown exactly as the file holds it, as plain text. Cells longer than 200 characters are cut in the preview only. A page request never reads past 50,000 rows; when it reaches that limit the table says *The preview stops after this many rows. Download the file to see the rest.* rather than presenting a wrong total.

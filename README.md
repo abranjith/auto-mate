@@ -81,6 +81,7 @@ The API binds to `127.0.0.1` by default. `AUTOMATE_HOST` and `AUTOMATE_PORT` can
 | `pnpm format`               | Format repository files with Prettier.                              |
 | `pnpm db:generate`          | Generate a Drizzle migration; startup applies committed migrations. |
 | `pnpm runtime:lock`         | Regenerate committed Python locks after a deliberate pin change.    |
+| `pnpm basemap:build`        | Rebuild the committed map outline; needs the internet.              |
 
 `pnpm build` does not create a deployable server bundle. Package-specific commands and current behavior are described in [Usage](docs/usage.md).
 

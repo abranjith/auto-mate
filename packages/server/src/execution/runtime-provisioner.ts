@@ -6,9 +6,10 @@ import { computeRuntimeFingerprint, normalizeRuntimeDetail, PYTHON_INSTALL_TIMEO
 import { resolveWithin } from '../config/app-paths';
 import { uvInstallHint } from '../preflight/doctor';
 import { RuntimeEnvironmentRepository, type RuntimeEnvironmentRow, type RuntimeScope } from '../db/repositories/runtime-environment-repository';
-import { LOCKED_COMMANDS, PINNED_PYTHON_VERSION, uvCommand } from './dependency-policy';
-import { deployLauncher, verifyLauncher } from './launcher-deploy';
+import { LOCKED_COMMANDS, MAP_SUPPORT, PINNED_PYTHON_VERSION, uvCommand } from './dependency-policy';
+import { committedLauncherDigest, deployLauncher, verifyLauncher } from './launcher-deploy';
 import { ProcessRunner, type ProcessResult } from './process-runner';
+import { deploySupport, verifySupport } from './support-deploy';
 
 const RUNTIME_SOURCE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../runtime');
 const INSPECT_SCRIPT = 'import importlib.metadata as m, json, sys; print(json.dumps({"python": "%d.%d.%d" % sys.version_info[:3], "packages": sorted([[d.metadata["Name"], d.version] for d in m.distributions() if d.metadata["Name"]])}))';
@@ -66,7 +67,7 @@ export class RuntimeProvisioner {
     });
   }
 
-  /** Read durable readiness and verify the script launcher is still intact. */
+  /** Read durable readiness and verify that the launcher and the map helper are the ones this version ships. */
   getReadiness(kind: RuntimeKind): RuntimeReadiness {
     const row = this.options.environments.getLatest(kind);
     if (!row) return { ready: false, environment: null, reason: `The ${kind} Python environment is not prepared.` };
@@ -76,7 +77,11 @@ export class RuntimeProvisioner {
       if (sha256(readFileSync(path.join(source, 'pyproject.toml'))) !== row.specDigest || sha256(readFileSync(path.join(source, 'uv.lock'))) !== row.lockDigest) throw new Error('manifest drift');
       if (sha256(readFileSync(path.join(this.directory(kind), 'pyproject.toml'))) !== row.specDigest || sha256(readFileSync(path.join(this.directory(kind), 'uv.lock'))) !== row.lockDigest) throw new Error('installed manifest drift');
       if (!existsSync(path.join(this.directory(kind), '.venv'))) throw new Error('environment missing');
-      if (kind === 'script') verifyLauncher(this.directory(kind), row.launcherDigest ?? '');
+      if (kind === 'script') {
+        verifyLauncher(this.directory(kind), row.launcherDigest ?? '');
+        if (row.launcherDigest !== committedLauncherDigest()) throw new Error('launcher out of date');
+        if (!verifySupport(this.directory(kind))) throw new Error('map helper missing or changed');
+      }
       return { ready: true, environment: this.view(row), reason: null };
     } catch {
       return { ready: false, environment: this.view(row), reason: 'The Python environment files changed. Prepare the environment again.' };
@@ -122,8 +127,9 @@ export class RuntimeProvisioner {
         if (/lockfile needs to be updated|lockfile.*(out.of.date|incompatible)|--locked|resolution.*(lock|fail)/i.test(detail)) throw new RuntimeLockMismatchError();
         throw new RuntimePrepareFailedError('package synchronization');
       }
-      const details = await this.inspect(dir, signal);
+      const details = await this.inspect(kind, dir, signal);
       const launcher = kind === 'script' ? deployLauncher(dir) : null;
+      if (kind === 'script') deploySupport(dir);
       const fingerprint = computeRuntimeFingerprint(normalizeRuntimeDetail({ pythonVersion: details.python, uvVersion, platform: scope.platform, arch: scope.arch, packages: details.packages }));
       return { row: this.options.environments.settleReady(row.id, { fingerprint, packages: details.packages, launcherDigest: launcher?.digest ?? null, durationMs: Math.round(performance.now() - started) }), prepared: true };
     } catch (cause) {
@@ -140,12 +146,12 @@ export class RuntimeProvisioner {
     if (installed.exitCode !== 0 || installed.spawnError || installed.timedOut) throw new RuntimePrepareFailedError('the pinned interpreter download');
   }
 
-  private async inspect(dir: string, signal: AbortSignal): Promise<{ python: string; packages: { name: string; version: string }[] }> {
+  private async inspect(kind: RuntimeKind, dir: string, signal: AbortSignal): Promise<{ python: string; packages: { name: string; version: string }[] }> {
     const result = await this.uv(LOCKED_COMMANDS.inspect(dir, INSPECT_SCRIPT), 30_000, signal, dir);
     if (result.exitCode !== 0) throw new RuntimePrepareFailedError('interpreter inspection');
     const parsed = JSON.parse(result.stdout.trim()) as { python: string; packages: [string, string][] };
     if (parsed.python !== PINNED_PYTHON_VERSION) throw new RuntimePrepareFailedError(`interpreter inspection: expected ${PINNED_PYTHON_VERSION} but found ${parsed.python}`);
-    return { python: parsed.python, packages: parsed.packages.map(([name, version]) => ({ name, version })) };
+    return { python: parsed.python, packages: [...parsed.packages.map(([name, version]) => ({ name, version })), ...(kind === 'script' ? [MAP_SUPPORT] : [])] };
   }
 
   private uv(args: readonly string[], timeoutMs: number, signal: AbortSignal, cwd?: string): Promise<ProcessResult> {

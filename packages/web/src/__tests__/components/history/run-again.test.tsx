@@ -35,7 +35,7 @@ describe('Run again', () => {
     const user = userEvent.setup();
     mock.retry.mockRejectedValueOnce(new AutoMateError(ERROR_CODES.DISCLOSURE_CONSENT_STALE, 'Recipient changed.'));
     mock.retry.mockResolvedValueOnce({ execution: { id: 10 } });
-    mock.preview.mockResolvedValue({ uploadIds: [7], digest: 'a'.repeat(64), text: 'Rows: one', byteSize: 9, provider: 'fake', model: 'new', truncations: [], required: [], defaults: [], notices: [] });
+    mock.preview.mockResolvedValue({ uploadIds: [7], digest: 'a'.repeat(64), text: 'Rows: one', byteSize: 9, provider: 'fake', model: 'new', truncations: [], required: [], defaults: [], notices: [], hasCoordinates: false });
     mock.grant.mockResolvedValue({ id: 11 });
     mount();
     await user.click(screen.getByRole('button', { name: 'Run again' }));

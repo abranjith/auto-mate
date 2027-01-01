@@ -8,6 +8,9 @@ import { resolveWithin } from '../config/app-paths';
 export const LAUNCHER_SOURCE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../runtime/launcher/automate_launch.py');
 const sha256 = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');
 
+/** The digest of the launcher this version of the application ships. */
+export const committedLauncherDigest = (): string => sha256(LAUNCHER_SOURCE);
+
 /** Copy the trusted launcher from the repository; its digest is stored with readiness. */
 export function deployLauncher(envDir: string, source = LAUNCHER_SOURCE): { path: string; digest: string } {
   mkdirSync(envDir, { recursive: true });

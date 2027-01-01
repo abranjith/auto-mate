@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SAMPLES, buildDisclosurePayload, classifyFindings, renderDisclosureText, suggestRequests } from '@automate/core';
+import { SAMPLES, buildDisclosurePayload, classifyFindings, describeMapLimit, hasCoordinateColumns, renderDisclosureText, suggestRequests } from '@automate/core';
 import { UploadProfileRepository } from '../../db/repositories/upload-profile-repository';
 import { stageProfiledUpload } from '../support/generation-fixtures';
 import { createTempStore, type TempStore } from '../support/ingestion-fixtures';
@@ -43,6 +43,12 @@ describe('the bundled samples', () => {
   it('the text setup shows is exactly what would be sent for the pothole file', async () => {
     const source = await profiled('potholes.csv');
     await expect(renderDisclosureText([buildDisclosurePayload(source.upload, source.profiles)])).toMatchFileSnapshot('../../../../web/src/components/setup/potholes-sent.txt');
+  });
+
+  it('the pothole request asks for a map, and its file has the coordinates for one', async () => {
+    const { profiles } = await profiled('potholes.csv');
+    expect(hasCoordinateColumns(profiles)).toBe(true);
+    expect(describeMapLimit({ request: SAMPLES.find(({ id }) => id === 'potholes')!.request, hasCoordinates: true })).toContain('not streets');
   });
 
   it('the pothole file gives the answer the page promises', () => {

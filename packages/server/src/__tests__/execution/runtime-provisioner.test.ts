@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { RuntimeEnvironmentRepository } from '../../db/repositories/runtime-environment-repository';
 import { ProcessRunner } from '../../execution/process-runner';
 import { RuntimeProvisioner } from '../../execution/runtime-provisioner';
-import { PINNED_PYTHON_VERSION } from '../../execution/dependency-policy';
+import { MAP_SUPPORT, PINNED_PYTHON_VERSION } from '../../execution/dependency-policy';
 import { createTempStore, type TempStore } from '../support/ingestion-fixtures';
 import { fakeSpawn, type FakeBehavior } from './fake-spawn';
 import { INSPECT_OUTPUT } from '../support/locked-uv-runner';
@@ -70,6 +71,41 @@ describe('RuntimeProvisioner', () => {
     expect(repaired.row.id).toBe(ready.row.id);
     expect(environments.getLatest('script')?.status).toBe('ready');
     expect(fake.calls.filter(({ args }) => args[0] === 'sync')).toHaveLength(2);
+  });
+
+  it.each<[string, (envDir: string) => void]>([
+    ['has no map helper, as every earlier install', (dir) => rmSync(path.join(dir, 'support'), { recursive: true })],
+    ['has a changed map helper', (dir) => writeFileSync(path.join(dir, 'support', 'automate_map.py'), '# changed')],
+  ])('repairs in place an environment that %s', async (_name, change) => {
+    const { store, provisioner, environments } = setup();
+    const signal = new AbortController().signal;
+    const { row } = await provisioner.ensureRuntime('script', signal);
+    change(store.paths.envDir);
+    expect(provisioner.getReadiness('script')).toMatchObject({ ready: false });
+    expect(await provisioner.ensureRuntime('script', signal)).toMatchObject({ prepared: true, row: { id: row.id } });
+    expect(provisioner.getReadiness('script').ready).toBe(true);
+    expect(environments.getLatest('script')?.id).toBe(row.id);
+  });
+
+  it('replaces a launcher from an earlier version, although it matches its stored digest', async () => {
+    const { store, provisioner } = setup();
+    const signal = new AbortController().signal;
+    const { row } = await provisioner.ensureRuntime('script', signal);
+    const launcher = path.join(store.paths.envDir, 'automate_launch.py');
+    const current = readFileSync(launcher, 'utf8');
+    writeFileSync(launcher, '# an earlier launcher');
+    store.connection.client.prepare('UPDATE runtime_environment SET launcher_digest = ? WHERE id = ?').run(createHash('sha256').update('# an earlier launcher').digest('hex'), row.id);
+    expect(provisioner.getReadiness('script')).toMatchObject({ ready: false });
+    expect(await provisioner.ensureRuntime('script', signal)).toMatchObject({ prepared: true, row: { id: row.id } });
+    expect(readFileSync(launcher, 'utf8')).toBe(current);
+  });
+
+  it('records the map helper as part of the script environment only', async () => {
+    const { provisioner } = setup();
+    const signal = new AbortController().signal;
+    const packagesOf = async (kind: 'script' | 'verify') => JSON.parse((await provisioner.ensureRuntime(kind, signal)).row.packageJson!) as unknown[];
+    expect(await packagesOf('script')).toContainEqual(MAP_SUPPORT);
+    expect(await packagesOf('verify')).not.toContainEqual(MAP_SUPPORT);
   });
 
   it('distinguishes package download failure from a committed lock mismatch', async () => {

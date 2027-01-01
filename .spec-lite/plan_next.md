@@ -59,7 +59,7 @@ These are starting targets to confirm, not results:
 | FEAT-119 | **Home page** — what needs attention, recent results, saved tasks, and real usage numbers                                                 | `features/FEAT-119-home_page/spec.md` | [x] Complete    |
 | FEAT-120 | **Results library** — browse and search outputs across all tasks                                                                          | `features/FEAT-120-results_library/spec.md` | [x] Complete |
 | FEAT-121 | **Easier saved tasks** — rename, restore an earlier version, and change settings without AI                                               | `features/FEAT-121-easier_saved_tasks/spec.md` | [x] Complete |
-| FEAT-122 | **Offline maps** — show locations on a map without a network connection                                                                   | `features/FEAT-122-offline_maps/spec.md` | [ ] Not started |
+| FEAT-122 | **Offline maps** — show locations on a map without a network connection                                                                   | `features/FEAT-122-offline_maps/spec.md` | [x] Complete    |
 | FEAT-123 | **Restricted runner** — generated code sees only its own files and has no network                                                         | `features/FEAT-123-restricted_runner/spec.md` | [ ] Not started |
 | FEAT-124 | **Richer viewing inside the app** — sort and search tables, switch sheets, read PDFs, and open reports full size                          | `features/FEAT-124-richer_viewing/spec.md` | [ ] Not started |
 | FEAT-125 | **Mini apps** — ask for a small tool, use it inside Auto-Mate, and keep its data                                                          | `features/FEAT-125-mini_apps/spec.md` | [ ] Not started |

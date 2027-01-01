@@ -10,7 +10,7 @@ vi.mock('../../../api/connection-queries', async (original) => ({ ...await origi
 vi.mock('@tanstack/react-router', () => ({ Link: ({ to, children }: { to: string; children: string }) => <a href={to}>{children}</a> }));
 afterEach(() => { cleanup(); readiness.value = undefined; });
 const text = '<script>alert(1)</script> | onerror=alert(1) | =HYPERLINK("x")';
-const preview: DisclosurePreviewResponse = { uploadIds: [1], text, digest: 'a'.repeat(64), byteSize: 72, provider: 'anthropic', model: 'claude-sonnet-5', truncations: ['drop_top_values'], required: [{ findingKey: '1:c:date', impact: 'meaning', question: 'Day first?', rationale: 'The meaning changes.', options: [{ value: 'DD/MM', label: 'Day first' }, { value: 'MM/DD', label: 'Month first' }], proposedDefault: 'DD/MM' }], defaults: [], notices: [] };
+const preview: DisclosurePreviewResponse = { uploadIds: [1], text, digest: 'a'.repeat(64), byteSize: 72, provider: 'anthropic', model: 'claude-sonnet-5', truncations: ['drop_top_values'], required: [{ findingKey: '1:c:date', impact: 'meaning', question: 'Day first?', rationale: 'The meaning changes.', options: [{ value: 'DD/MM', label: 'Day first' }, { value: 'MM/DD', label: 'Month first' }], proposedDefault: 'DD/MM' }], defaults: [], notices: [], hasCoordinates: false };
 
 describe('DisclosureReviewPanel', () => {
   it('renders literal bytes and requires every choice without preselecting', async () => {
@@ -40,6 +40,15 @@ describe('DisclosureReviewPanel', () => {
     cleanup();
     show([]);
     expect(screen.queryByRole('heading', { name: 'Things to know' })).toBeNull();
+  });
+
+  it('says what a requested map cannot show, above the other notices, and never blocks the start', () => {
+    const show = (request: string | undefined, hasCoordinates: boolean) => { cleanup(); render(<DisclosureReviewPanel preview={{ ...preview, required: [], hasCoordinates, notices: [{ findingKey: '0:0:row_cap_reached', text: 'Statistics cover only the profiled portion of this table.' }] }} {...(request === undefined ? {} : { request })} pending={false} onApprove={vi.fn()} onRefresh={vi.fn()} onCancel={vi.fn()} />); return screen.getAllByRole('listitem').map((item) => item.textContent); };
+    expect(show('Show them on a map', true)).toEqual(['Your map will show outlines such as coastlines and borders, not streets.', 'Statistics cover only the profiled portion of this table.']);
+    expect(show('Show them on a map', false)[0]).toMatch(/^You asked for a map, but Auto-Mate did not find latitude and longitude columns/);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Approve and start' }).disabled).toBe(false);
+    expect(show('Total the sales', false)).toHaveLength(1);
+    expect(show(undefined, false)).toHaveLength(1);
   });
 
   it('cannot be approved without an AI service, and says why', () => {

@@ -13,6 +13,8 @@ const TEST_NAME = /^(?:test_[A-Za-z0-9_-]+|[A-Za-z0-9_-]+_test)\.py$/;
 const WINDOWS_RESERVED = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 // The script's output directory is created by the application inside each attempt.
 const RESERVED_DIRECTORIES = new Set(['output']);
+// The application's map helper: a generated module with its name would be imported instead of it.
+const MAP_HELPER = 'automate_map';
 // eslint-disable-next-line no-control-regex -- matching control characters is the point
 const CONTROL = /[\u0000-\u001f\u007f]/;
 
@@ -52,6 +54,7 @@ export function validateCodePath(path: string, role: CodeFileRole): string {
   if (!FILE_SEGMENT.test(name) || !segments.slice(0, -1).every((segment) => DIRECTORY_SEGMENT.test(segment))) throw new InvalidCodePathError(path, 'use only letters, digits, `_`, and `-` in file and directory names.');
   if (segments.some((segment) => WINDOWS_RESERVED.test(segment.replace(/\.py$/, '')))) throw new InvalidCodePathError(path, 'that name is reserved by Windows; choose another.');
   if (segments.length > 1 && RESERVED_DIRECTORIES.has(segments[0]!.toLowerCase())) throw new InvalidCodePathError(path, '`output/` is where the script writes its results; put code in another directory.');
+  if (segments.some((segment) => segment.replace(/\.py$/, '').toLowerCase() === MAP_HELPER)) throw new InvalidCodePathError(path, "that name belongs to the app's map helper; choose another.");
   assertRole(path, name, role);
   return normalized;
 }

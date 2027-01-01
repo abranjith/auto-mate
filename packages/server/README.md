@@ -128,6 +128,23 @@ Tests use `FakeSafeguard` (`src/safeguard/testing/`). The fixtures in `src/__tes
 
 `packages/server/runtime/script-env/` and `runtime/verify-env/` commit `pyproject.toml`, `uv.lock`, and `.python-version`. `pnpm runtime:lock` is the maintainer command that regenerates both locks after a deliberate policy change. The app copies them under `env/` and `verify-env/` in the data root, installs CPython 3.14.6 through uv if needed, and runs `uv sync --locked`. It never resolves a new lock on a user's machine. `env/automate_launch.py` is the copied, digest-checked launcher. Both environments have a `.venv/` managed by uv. The first preparation downloads the interpreter and wheels; the duration depends on the connection and host. A ready row means the committed files were copied, the interpreter and packages were checked, and the launcher's digest was stored.
 
+`runtime/support/` holds the map helper, copied with its outline to `env/support/`. `UvPythonRunner` sets `PYTHONPATH` to that folder and drops any value from the server's own environment. Generated code draws a map with:
+
+```python
+from automate_map import write_point_map
+
+result = write_point_map(frame, lat="latitude", lon="longitude", path=out / "map.html",
+                         color="severity", label="road", title="Waiting reports")
+```
+
+- `frame` is a pandas DataFrame, and the other arguments name its columns. `color`, `label`, and `title` are optional.
+- It returns `MapResult(rows, usable, skipped, drawn)`. At most 8,000 points are drawn, taken evenly through the rows.
+- It raises `ValueError` when a named column is missing or duplicated, or when no row has a usable location. An empty frame writes a page that says there is nothing to show.
+- Text, and numbers with up to 12 different values, are colored as at most 8 groups, the last being "Other". Other numbers use a color scale.
+- All text from the file is escaped and shortened. The page holds the Plotly library and loads nothing.
+
+See [Maintaining the Python runtime](../../docs/runtime-maintenance.md#the-map-helper-and-its-outline) to change the helper or rebuild the outline.
+
 The fixed script set is `pandas`, `openpyxl`, `xlsxwriter`, `plotly`, `matplotlib`, `jinja2`, `python-dateutil`, `pytest`; the checker set is `ruff`, `bandit`. The exact versions are in `src/execution/dependency-policy.ts` and the committed locks. The interpreter is pinned to 3.14.6 because uv 0.11.32 can provision it on the supported hosts; Python.org's newer 3.14.7 had no uv-managed Windows download at implementation time.
 
 `GET /api/runtime` reports both environments, their status, packages, short lock digest, preparation time, and platform capability sentences. `POST /api/runtime/prepare` accepts `{ "kind": "script" }` or `{ "kind": "verify" }`; it is Origin-guarded and shares in-flight preparation. Neither response includes an absolute path. New runtime errors are `RUNTIME_NOT_PREPARED`, `RUNTIME_PREPARE_FAILED`, `RUNTIME_LOCK_MISMATCH`, `LAUNCHER_INTEGRITY`, `SCRIPT_LIMIT_EXCEEDED`, and `NON_PYTHON_ENTRYPOINT`. A lock mismatch is a build problem for the maintainer, not a setting on the user's computer.
