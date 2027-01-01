@@ -6,6 +6,9 @@ allowBuilds:
   '@google/genai': false
   esbuild: true
   protobufjs: false
+# pdfjs-dist uses this only outside a browser, and it is about 38 MB of native code.
+ignoredOptionalDependencies:
+  - '@napi-rs/canvas'
 overrides:
   # exceljs 4.4.0 pulls uuid@8, inside advisory range <11.1.1 (missing buffer
   # bounds check). exceljs only uses the named v4 export, which uuid 14 keeps.

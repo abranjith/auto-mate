@@ -79,12 +79,13 @@ for (const [name, viewport] of [['a desktop window', { width: 1280, height: 800 
 
       await test.step('get the rows of the new file that are older than 12 months', async () => {
         const result = page.getByRole('region', { name: 'Result' });
-        await result.getByRole('button', { name: /^Open/ }).click();
-        const table = result.getByRole('region', { name: 'Table: Older reports' });
+        await result.getByRole('link', { name: /^Open/ }).click();
+        const table = page.getByRole('region', { name: 'Table: Older reports' });
         await expect(table).toContainText('R-14');
         await expect(table).toContainText('R-13');
         for (const report of ['R-10', 'R-11', 'R-12', 'R-3']) await expect(table).not.toContainText(report);
         await expectNoSidewaysScroll(page);
+        await page.getByRole('link', { name: 'Back to the result' }).click();
         await result.getByRole('button', { name: 'Yes, this is what I wanted' }).click();
         await expect(page.getByRole('status').filter({ hasText: 'Run 1 · Done' })).toBeVisible();
       });

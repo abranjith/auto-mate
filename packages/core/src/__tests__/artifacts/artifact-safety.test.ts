@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARTIFACT_CSP, FORMULA_PREFIXES, SANDBOX_ATTRIBUTE, buildContentDisposition, describeArtifactSafety, hasFormulaPrefix, sanitizeDownloadFilename } from '../../artifacts/artifact-safety';
+import { APP_FRAME_POLICY, ARTIFACT_CONNECTION_ALLOWLIST, ARTIFACT_CSP, FORMULA_PREFIXES, SANDBOX_ATTRIBUTE, buildContentDisposition, describeArtifactSafety, hasFormulaPrefix, sanitizeDownloadFilename } from '../../artifacts/artifact-safety';
 import { RENDER_MODES } from '../../artifacts/artifact-type';
 
 describe('ARTIFACT_CSP', () => {
@@ -21,6 +21,13 @@ describe('ARTIFACT_CSP', () => {
 
   it('grants the frame scripts only', () => {
     expect(SANDBOX_ATTRIBUTE).toBe('allow-scripts');
+  });
+});
+
+describe('the ways out of a frame that ARTIFACT_CSP leaves open', () => {
+  it('closes them with exactly these two policies', () => {
+    expect(APP_FRAME_POLICY).toBe("frame-src 'self'");
+    expect(ARTIFACT_CONNECTION_ALLOWLIST).toBe('()');
   });
 });
 
@@ -107,8 +114,8 @@ describe('describeArtifactSafety', () => {
   it('says the AI wrote a generated report and that it cannot reach the rest of the app', () => {
     const lines = describeArtifactSafety('sandboxed_html').join(' ');
     expect(lines).toMatch(/AI wrote/);
-    expect(lines).toMatch(/cannot read or change the rest of this app/);
-    expect(lines).toMatch(/cannot send anything over the network/);
+    // The whole sentence: dropping the browser names would claim more than the live check proves.
+    expect(lines).toContain('It is shown in a sealed frame that cannot read or change the rest of this app. In Chrome and Edge it also cannot send anything over the network; other browsers may block less.');
     expect(lines).toMatch(/Python script that made it ran on your computer/);
   });
 

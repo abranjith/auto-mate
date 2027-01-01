@@ -39,6 +39,7 @@ import {
   StagedUploadSweeper,
   UploadFileStore,
   UploadService,
+  UploadTableService,
 } from './ingestion/index';
 
 const config = getServerConfig();
@@ -203,7 +204,7 @@ async function start(): Promise<void> {
       setup: { setup },
       conversation: { tasks, executions, events, registry, disclosure, preflight, consents },
       serverConfig: config,
-      ingestion: { uploads },
+      ingestion: { uploads, tables: { service: new UploadTableService({ uploads: uploadRows, store: fileStore, limits: { maxTableScanRows: artifactConfig.maxTableScanRows, maxInflatedBytes: ingestionLimits.maxInflatedBytes } }), maxPageRows: artifactConfig.maxTablePageRows } },
       disclosure: { service: disclosure, transmissions, consents, clarifications, clarificationService },
       generation: { service: generation.service },
       verification: { verification: verification.verification, intents: verification.intents, approval: verification.approval, runs: verification.runs, review: verification.review, assertCapacity: () => registry.assertCapacity() },

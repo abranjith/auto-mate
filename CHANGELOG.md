@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — FEAT-124 Richer viewing
+
+- **Every result opens on a page of its own**, full size, from **Open** on a run or its title in Results. See [A file on its own page](docs/features/results-outputs-downloads.md#a-file-on-its-own-page).
+- **Tables can be searched and sorted, and a workbook's sheets switched.** Search and sorting cover the first 50,000 rows and say so when a file has more. Numbers align right. See [Tables](docs/features/results-outputs-downloads.md#tables).
+- **Files you attached open in the same table**, from the task's input files. Nothing is sent to the AI.
+- **PDFs show in the app**, page by page, in every browser.
+- **Security: a report shown in the app could send data to another site** by moving its frame there, or by WebRTC. In Chrome and Edge nothing gets out now. In other browsers a frame can no longer move to another site, but less is blocked; the text above each report says so. The Python script that makes a report still runs with the app's own access.
+- **Charts with more than 1,000 points show** instead of *WebGL is not supported by your browser*. A chart draws at most 10,000 points and says when it is a sample. Charts from older saved tasks are not changed.
+- New: `GET /api/uploads/:id/rows`, `sheet`, `search`, `sort`, and `direction` on `GET /api/artifacts/:id/rows`, and the error `UPLOAD_FILE_MISSING`.
+- New dependency: `pdfjs-dist` 6.5.438 (Apache-2.0). Playwright 1.66.1 is used by a new test that tries the preview frame in real browsers.
+
 ## Unreleased — FEAT-122 Offline maps
 
 - **Maps.** Ask for a map, and a file with latitude and longitude columns becomes points over an outline of coastlines, borders, and larger towns, colored by the column you name. It needs no internet connection, in the app or after download. See [Maps](docs/features/results-outputs-downloads.md#maps).

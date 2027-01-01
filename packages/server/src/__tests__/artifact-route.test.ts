@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { Value } from '@sinclair/typebox/value';
-import { ARTIFACT_CSP, ArtifactListResponseSchema, ArtifactViewSchema } from '@automate/core';
+import { ARTIFACT_CONNECTION_ALLOWLIST, ARTIFACT_CSP, ArtifactListResponseSchema, ArtifactViewSchema } from '@automate/core';
 import { startArtifactApp, type ArtifactApp } from './support/artifact-app';
 
 const apps: ArtifactApp[] = [];
@@ -21,6 +21,7 @@ const HUNDRED_AND_MORE = 'x'.repeat(250);
 /** Every byte-serving response must carry these, on every branch. */
 function expectProtected(response: Response): void {
   expect(response.headers.get('content-security-policy')).toBe(ARTIFACT_CSP);
+  expect(response.headers.get('connection-allowlist')).toBe(ARTIFACT_CONNECTION_ALLOWLIST);
   expect(response.headers.get('x-content-type-options')).toBe('nosniff');
   expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
 }
@@ -150,6 +151,20 @@ describe('artifact byte routes', () => {
       expect([route, response.status]).toEqual([route, 404]);
       expect((await response.json() as { error: { code: string } }).error.code).toBe('ARTIFACT_NOT_FOUND');
     }
+  });
+});
+
+describe('the archive route', () => {
+  it('carries the protective headers, for an archive and for a refusal', async () => {
+    const app = await start({ 'a.csv': 'a\n1\n' }, [{ filename: 'a.csv', type: 'csv' }]);
+    await app.register();
+    const archive = await app.get(`/api/executions/${app.fixture.executionId}/artifacts/archive`);
+    expect([archive.status, archive.headers.get('content-type')]).toEqual([200, 'application/zip']);
+    expectProtected(archive);
+    await archive.arrayBuffer();
+    const missing = await app.get('/api/executions/999/artifacts/archive');
+    expect(missing.status).toBe(404);
+    expectProtected(missing);
   });
 });
 

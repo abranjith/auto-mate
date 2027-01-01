@@ -14,6 +14,8 @@ export const DEFAULT_TABLE_PAGE_ROWS = 100;
 export const MAX_TABLE_PAGE_ROWS = 500;
 /** Rows a table page request will stream past before reporting the cap rather than a wrong total. `AUTOMATE_MAX_TABLE_SCAN_ROWS`. */
 export const MAX_TABLE_SCAN_ROWS = 50_000;
+/** Longest text a table search accepts. */
+export const MAX_TABLE_SEARCH_CHARS = 200;
 /** Rows the registrar scans for formula-prefixed cells. `AUTOMATE_FORMULA_SCAN_ROWS`. */
 export const FORMULA_SCAN_ROWS = 5_000;
 /** One run's archive: FEAT-108's total output cap (1 GiB). The ZIP writer separately refuses anything past 4 GiB (no Zip64). `AUTOMATE_MAX_ARCHIVE_BYTES`. */

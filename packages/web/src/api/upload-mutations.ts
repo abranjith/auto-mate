@@ -13,10 +13,12 @@ import {
   UploadListResponseSchema,
   UploadResponseSchema,
   type DeleteUploadResponse,
+  type TablePage,
   type UploadListResponse,
   type UploadResponse,
 } from '@automate/core';
 import { SERVER_UNREACHABLE, getJson, sendJson } from './api-client';
+import { getRows, type TableQuery } from './artifact-queries';
 
 /** Where one file's upload is: bytes still moving (determinate), or the server analyzing them (indeterminate). */
 export type UploadProgress =
@@ -117,6 +119,11 @@ export function useDeleteUpload(): UseMutationResult<DeleteUploadResponse, AutoM
 /** Read one upload with its profiles. */
 export function getUpload(id: number): Promise<UploadResponse> {
   return getJson(`/uploads/${id}`, (value): value is UploadResponse => Value.Check(UploadResponseSchema, value));
+}
+
+/** One page of an attached file, read on the server. */
+export function getUploadTablePage(id: number, query: TableQuery, signal?: AbortSignal): Promise<TablePage> {
+  return getRows(`/uploads/${id}/rows`, query, signal);
 }
 
 /** One upload with its profiles. */

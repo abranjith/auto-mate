@@ -132,6 +132,7 @@ export {
 } from './errors/agent-errors';
 export {
   UploadNotFoundError,
+  UploadFileMissingError,
   UploadTooLargeError,
   UploadLimitReachedError,
   UnsupportedFileFormatError,

@@ -12,7 +12,7 @@ describe('artifact API contracts', () => {
       [ArtifactViewSchema, view],
       [ArtifactListResponseSchema, { executionId: 2, scriptRunId: 4, artifacts: [view], artifactCount: 1, unregisteredOutputCount: 0, declaredOutputCount: 0, producedOutputCount: 1, totalBytes: 10, discrepancies: [{ kind: 'undeclared', count: 1, message: 'x' }], archiveUrl: null }],
       [ArtifactListResponseSchema, { executionId: 2, scriptRunId: null, artifacts: [], artifactCount: null, unregisteredOutputCount: null, declaredOutputCount: null, producedOutputCount: null, totalBytes: 0, discrepancies: [], archiveUrl: null }],
-      [TablePageSchema, { columns: ['a'], rows: [['=1']], offset: 0, limit: 100, hasMore: false, scannedRowsCapped: false, truncatedCellCount: 0, sheet: 'Sheet1', otherSheets: ['B'], formulaCellCount: 1 }],
+      [TablePageSchema, { columns: ['a'], rows: [['=1']], offset: 0, limit: 100, hasMore: false, scannedRowsCapped: false, scannedRows: 1, datesSortedAsText: false, truncatedCellCount: 0, sheet: 'Sheet1', otherSheets: ['B'], formulaCellCount: 1 }],
       [ArtifactPreviewSchema, { text: '{}', truncated: false, byteSize: 2, previewBytes: 2 }],
     ];
     for (const [schema, sample] of samples) {
@@ -38,6 +38,11 @@ describe('artifact API contracts', () => {
     expect(Value.Check(TablePageQuerySchema, { offset: -1 })).toBe(false);
     expect(Value.Check(TablePageQuerySchema, { offset: 1.5 })).toBe(false);
     expect(Value.Check(TablePageQuerySchema, { page: 1 })).toBe(false);
+  });
+
+  it('takes a sheet, a search, and a sort within their limits', () => {
+    for (const query of [{ sheet: 'a'.repeat(255) }, { search: 'x' }, { search: 'x'.repeat(200) }, { sort: 0 }, { sort: 16_383, direction: 'desc' }]) expect(Value.Check(TablePageQuerySchema, query), JSON.stringify(query).slice(0, 40)).toBe(true);
+    for (const query of [{ sheet: '' }, { sheet: 'a'.repeat(256) }, { sheet: ['a', 'b'] }, { search: '' }, { search: 'x'.repeat(201) }, { sort: -1 }, { sort: 1.5 }, { sort: 16_384 }, { sort: 0, direction: 'up' }]) expect(Value.Check(TablePageQuerySchema, query), JSON.stringify(query).slice(0, 40)).toBe(false);
   });
 
   it('takes a favorite as one yes or no, and nothing else', () => {

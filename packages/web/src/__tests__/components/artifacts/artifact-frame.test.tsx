@@ -1,18 +1,17 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { SANDBOX_ATTRIBUTE, describeArtifactSafety } from '@automate/core';
-import { ArtifactFrame } from '../../../components/artifacts/artifact-frame';
+import { ArtifactFrame, CHART_MISSING_SENTENCE } from '../../../components/artifacts/artifact-frame';
 import { artifact } from './artifact-fixtures';
 
-afterEach(() => { cleanup(); vi.useRealTimers(); });
+afterEach(cleanup);
 
 // Never typed: the literal token must appear nowhere in packages/web or packages/core, this file included.
 const SAME_ORIGIN_TOKEN = ['allow', 'same', 'origin'].join('-');
 const report = artifact({ id: 7, filename: 'report.html', type: 'plotly-html', extension: '.html', mimeType: 'text/html; charset=utf-8', renderMode: 'sandboxed_html', byteSize: 3_500_000 });
-const pdf = artifact({ id: 8, filename: 'summary.pdf', type: 'pdf', extension: '.pdf', mimeType: 'application/pdf', renderMode: 'sandboxed_pdf' });
 
 function sources(root: string): string[] {
   return readdirSync(root).flatMap((name) => {
@@ -58,25 +57,20 @@ describe('ArtifactFrame', () => {
     expect(screen.getByRole('button', { name: 'Show preview' })).toBeTruthy();
   });
 
-  it('replaces a PDF frame that never reports a load with a download prompt', async () => {
-    vi.useFakeTimers();
-    const { container } = render(<ArtifactFrame artifact={pdf} loadTimeoutMs={1_000} />);
-    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(describeArtifactSafety('sandboxed_pdf'));
-    act(() => { screen.getByRole('button', { name: 'Show preview' }).click(); });
+  it('shows at once, with the safety sentences still above, when the person already chose to open it', () => {
+    const { container } = render(<ArtifactFrame artifact={report} previewConfirmed />);
     expect(container.querySelectorAll('iframe')).toHaveLength(1);
-    act(() => { vi.advanceTimersByTime(1_000); });
-    expect(container.querySelectorAll('iframe')).toHaveLength(0);
-    expect(screen.getByRole('status').textContent).toMatch(/did not show this PDF/);
-    expect(screen.getByRole('link', { name: 'Download: summary.pdf' }).getAttribute('href')).toBe('/api/artifacts/8/download');
+    expect(screen.queryByRole('button', { name: 'Show preview' })).toBeNull();
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(describeArtifactSafety('sandboxed_html'));
   });
 
-  it('keeps a PDF frame that loaded', async () => {
-    vi.useFakeTimers();
-    const { container } = render(<ArtifactFrame artifact={pdf} loadTimeoutMs={1_000} />);
-    act(() => { screen.getByRole('button', { name: 'Show preview' }).click(); });
-    act(() => { container.querySelector('iframe')!.dispatchEvent(new Event('load')); });
-    act(() => { vi.advanceTimersByTime(5_000); });
-    expect(container.querySelectorAll('iframe')).toHaveLength(1);
+  it('says what to do about a chart that does not appear, under a chart and no other page', () => {
+    const { unmount } = render(<ArtifactFrame artifact={report} previewConfirmed />);
+    expect(screen.getByText(CHART_MISSING_SENTENCE)).toBeTruthy();
+    expect(CHART_MISSING_SENTENCE).toBe('If the chart does not appear, download the file and open it in a browser, or ask for the chart to be made again.');
+    unmount();
+    render(<ArtifactFrame artifact={{ ...report, type: 'html' }} previewConfirmed />);
+    expect(screen.queryByText(CHART_MISSING_SENTENCE)).toBeNull();
   });
 });
 
@@ -91,6 +85,13 @@ describe('source guards', () => {
     const unsafe = ['dangerously', 'SetInnerHTML'].join('');
     const raw = ['rehype', 'raw'].join('-');
     expect(files.filter((file) => { const text = readFileSync(file, 'utf8'); return text.includes(unsafe) || text.includes(raw); })).toEqual([]);
+  });
+
+  it('lets one module use PDF.js, which takes its worker from this package and no other address', () => {
+    const folder = path.join(PACKAGES, 'web', 'src');
+    const users = sources(folder).filter((file) => !file.includes('__tests__') && readFileSync(file, 'utf8').includes("'pdfjs-dist"));
+    expect(users.map((file) => path.basename(file))).toEqual(['pdf-document.ts']);
+    expect(readFileSync(users[0]!, 'utf8')).not.toMatch(/https?:|\/\/[a-z]+\./);
   });
 
   it('types the sandbox value nowhere: the frame takes it from the shared constant', () => {

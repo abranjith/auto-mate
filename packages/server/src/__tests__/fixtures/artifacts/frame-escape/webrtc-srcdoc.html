@@ -1,0 +1,8 @@
+<!doctype html>
+<title>Hostile report</title>
+<script>console.log("frame script ran")</script>
+<script>
+  const inner = document.createElement('iframe');
+  inner.srcdoc = "<script>const c = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:{{UDP_PORT}}' }] }); c.createDataChannel('out'); c.createOffer().then((o) => c.setLocalDescription(o));</" + "script>";
+  document.documentElement.append(inner);
+</script>

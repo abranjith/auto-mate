@@ -6,7 +6,7 @@
 ## What It Does
 
 - Each row shows the file's title, kind, size, when it was made, and the task and run it came from. A file without a title shows its filename.
-- Select the title to open the file below its row, and again to close it. A report or PDF still waits for **Show preview**.
+- Select the title to open the file on its own page. A report or chart still waits for **Show preview** there.
 - **Download** saves the file. **From … · Run 2** opens the run that made it.
 - Select the star to mark a favorite.
 - **Load more** adds the next 20 files.

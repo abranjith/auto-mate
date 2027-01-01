@@ -6,10 +6,22 @@
 // sandbox token (whose literal name a grep keeps out of this package) — over
 // bytes served with `ARTIFACT_CSP`. The opaque origin closes access to
 // this application's DOM, storage, and cookies; `default-src 'none'` with no
-// `connect-src`, no remote `img-src`, and no form target closes exfiltration;
-// the `sandbox` directive repeated in the header makes the URL opened directly
-// in a tab as restricted as the frame. `'unsafe-eval'` is absent on purpose:
-// adding it is a decision for a person, not a quiet edit.
+// `connect-src`, no remote `img-src`, and no form target closes the ordinary
+// requests; the `sandbox` directive repeated in the header makes the URL opened
+// directly in a tab as restricted as the frame. `'unsafe-eval'` is absent on
+// purpose: adding it is a decision for a person, not a quiet edit.
+//
+// That policy alone does not stop a report from sending data out (FEAT-124):
+//
+//   - `APP_FRAME_POLICY`, on the app page, stops the frame from moving itself to
+//     another site: `location`, meta refresh, links, redirects, `data:` hops.
+//   - `ARTIFACT_CONNECTION_ALLOWLIST`, on every file response, stops WebRTC and
+//     preconnect, and the same moves when the file is opened in its own tab.
+//     Only Chromium browsers know this header.
+//
+// `live-frame-containment.test.ts` proves both in Chromium, and checks that
+// Firefox and WebKit block the moves. What those two leave open is why the
+// wording below names the browsers.
 //
 // That is a guarantee about the BROWSER. It says nothing about the Python that
 // wrote the report, which ran unisolated with this application's access (D03).
@@ -37,6 +49,12 @@ export const ARTIFACT_CSP = [
 
 /** The iframe `sandbox` attribute: scripts may run, and nothing else is granted. */
 export const SANDBOX_ATTRIBUTE = 'allow-scripts';
+
+/** The policy of the page that holds the frame. `packages/web/index.html` carries it in a tag; a test ties the two. */
+export const APP_FRAME_POLICY = "frame-src 'self'";
+
+/** The `Connection-Allowlist` header sent with every artifact byte response: the document may connect to nothing. */
+export const ARTIFACT_CONNECTION_ALLOWLIST = '()';
 
 /** Leading characters a spreadsheet treats as the start of a formula (OWASP CSV-injection list). */
 export const FORMULA_PREFIXES: readonly string[] = Object.freeze(['=', '+', '-', '@', '\t', '\r']);
@@ -111,12 +129,12 @@ export function buildContentDisposition(disposition: 'inline' | 'attachment', fi
 const SAFETY_WORDING: Readonly<Record<RenderMode, readonly string[]>> = Object.freeze({
   sandboxed_html: [
     'The AI wrote this report, and it may run its own scripts in your browser.',
-    'It is shown in a sealed frame: it cannot read or change the rest of this app, and it cannot send anything over the network.',
+    'It is shown in a sealed frame that cannot read or change the rest of this app. In Chrome and Edge it also cannot send anything over the network; other browsers may block less.',
     'That protection covers showing the report only. The Python script that made it ran on your computer with this app\'s access.',
   ],
   sandboxed_pdf: [
     'The AI\'s script produced this PDF.',
-    'It is shown in a sealed frame that cannot reach the rest of this app or the network. If your browser will not show a PDF there, download it instead.',
+    'Its pages are drawn as pictures. Nothing inside it is run, and its links do not work here.',
   ],
   table: ['Cells are shown exactly as the file holds them, as plain text. Nothing in them is run.'],
   image: ['The picture is shown as an image. Nothing in it is run.'],

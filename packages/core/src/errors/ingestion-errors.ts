@@ -96,6 +96,14 @@ export class UploadNotFoundError extends AutoMateError {
   }
 }
 
+/** Raised when an upload's row exists but its file is gone from disk. */
+export class UploadFileMissingError extends AutoMateError {
+  /** @example new UploadFileMissingError() */
+  constructor() {
+    super(ERROR_CODES.UPLOAD_FILE_MISSING, 'This attached file is no longer on this computer, so it cannot be shown.');
+  }
+}
+
 /** Raised the moment an upload stream passes the configured byte limit. */
 export class UploadTooLargeError extends AutoMateError {
   /** @param actualBytes Size, or a lower bound when `exact` is false. @param limitBytes The limit. @param exact Whether the size is known exactly. @example new UploadTooLargeError(81_788_928, 52_428_800) */

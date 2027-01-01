@@ -31,6 +31,7 @@
     "@types/express": "5.0.6",
     "@types/ws": "8.18.1",
     "cross-env": "10.1.0",
-    "drizzle-kit": "1.0.0-rc.4"
+    "drizzle-kit": "1.0.0-rc.4",
+    "playwright": "1.66.1"
   }
 }

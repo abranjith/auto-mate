@@ -3,6 +3,8 @@
 // call; a boundary test enforces both.
 export { UploadService, presentUpload } from './upload-service';
 export type { UploadServiceDependencies } from './upload-service';
+export { UploadTableService } from './upload-table-service';
+export type { UploadTableServiceDependencies } from './upload-table-service';
 export { ProfileService } from './profile-service';
 export type { ProfileServiceDependencies, ProfileOutcome } from './profile-service';
 export { UploadFileStore, sanitizeFilename, stripControlCharacters, MAX_SANITIZED_NAME } from './upload-file-store';

@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import type { Server } from 'node:http';
 import path from 'node:path';
 import pino from 'pino';
 import { Value } from '@sinclair/typebox/value';
-import { UPLOAD_LIMIT_DEFAULTS, UploadResponseSchema, UploadListResponseSchema, type UploadResponse } from '@automate/core';
+import { UPLOAD_LIMIT_DEFAULTS, UploadResponseSchema, UploadListResponseSchema, TablePageSchema, type TablePage, type UploadResponse } from '@automate/core';
 import { FakeAgentProvider } from '../agent/testing/fake-agent-provider';
 import { createApp } from '../app';
 import type { IngestionConfig, ServerConfig } from '../config/env';
@@ -14,13 +14,15 @@ import { ExecutionRepository } from '../db/repositories/execution-repository';
 import { TaskRepository } from '../db/repositories/task-repository';
 import { UploadProfileRepository } from '../db/repositories/upload-profile-repository';
 import { UploadRepository } from '../db/repositories/upload-repository';
-import { ProfileService, UploadFileStore, UploadService } from '../ingestion/index';
+import { ProfileService, UploadFileStore, UploadService, UploadTableService } from '../ingestion/index';
 import { createTempStore, type TempStore } from './support/ingestion-fixtures';
+import { writeBufferedWorkbook } from './support/workbook-fixtures';
 
 let store: TempStore;
 let server: Server;
 let base: string;
 let uploadRows: UploadRepository;
+let provider: FakeAgentProvider;
 const config: ServerConfig = { host: '127.0.0.1', port: 4317, logLevel: 'silent', maxConcurrentExecutions: 5, allowedOrigins: [], nodeEnv: 'test' };
 const limits: IngestionConfig = { ...UPLOAD_LIMIT_DEFAULTS, maxUploadBytes: 64 * 1024 };
 
@@ -34,7 +36,7 @@ beforeEach(async () => {
   const profiles = new UploadProfileRepository(store.connection);
   const files = new UploadFileStore(store.paths);
   const registry = new TaskSessionRegistry({
-    provider: new FakeAgentProvider(),
+    provider: (provider = new FakeAgentProvider()),
     executions,
     events,
     strategy: new PassthroughRunStrategy(),
@@ -45,7 +47,7 @@ beforeEach(async () => {
     maxConcurrentExecutions: 5,
   });
   const uploads = new UploadService({ uploads: uploadRows, profiles, store: files, profiler: new ProfileService({ uploads: uploadRows, profiles, store: files, limits, logger }), limits, logger });
-  const app = createApp({ logger, dataRoot: store.root, version: 'test', paths: store.paths, getSchemaVersion: () => '3', conversation: { tasks, executions, events, registry }, serverConfig: config, ingestion: { uploads } });
+  const app = createApp({ logger, dataRoot: store.root, version: 'test', paths: store.paths, getSchemaVersion: () => '3', conversation: { tasks, executions, events, registry }, serverConfig: config, ingestion: { uploads, tables: { service: new UploadTableService({ uploads: uploadRows, store: files, limits: { maxTableScanRows: 50_000, maxInflatedBytes: 1 << 30 } }), maxPageRows: 500 } } });
   server = app.listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => server.once('listening', resolve));
   const address = server.address();
@@ -211,5 +213,43 @@ describe('attaching uploads at task creation', () => {
 
   it('answers the task upload list for an unknown task with TASK_NOT_FOUND', async () => {
     expect((await fetch(`${base}/api/tasks/77/uploads`)).status).toBe(404);
+  });
+});
+
+describe('showing an uploaded file as a table', () => {
+  const rows = async (id: number | string, query = '') => { const response = await fetch(`${base}/api/uploads/${id}/rows${query}`); return { status: response.status, text: await response.text() }; };
+  const pageOf = async (id: number, query = '') => { const { status, text } = await rows(id, query); expect(status).toBe(200); const page = JSON.parse(text) as TablePage; expect(Value.Check(TablePageSchema, page)).toBe(true); return page; };
+
+  it('pages, searches, and sorts an attached CSV, staged or attached, and opens no AI session for it', async () => {
+    const { upload } = await uploaded('sales.csv', 'id,amount\n1,10\n2,9\n3,=1+1\n');
+    expect((await pageOf(upload.id)).rows).toEqual([['1', '10'], ['2', '9'], ['3', '=1+1']]);
+    expect(provider.sessions).toHaveLength(0);
+    expect((await createTask([upload.id])).status).toBe(201);
+    const sessions = provider.sessions.length;
+    expect(await pageOf(upload.id, '?sort=1&limit=2')).toMatchObject({ rows: [['2', '9'], ['1', '10']], hasMore: true, formulaCellCount: null });
+    expect((await pageOf(upload.id, '?search=%3D1')).rows).toEqual([['3', '=1+1']]);
+    expect(provider.sessions).toHaveLength(sessions);
+  });
+
+  it('reads a TSV, a Windows-1252 file, and the second sheet of a workbook', async () => {
+    const tsv = await uploaded('t.tsv', 'id\tcity\n1\tOslo\n');
+    expect((await pageOf(tsv.upload.id)).rows).toEqual([['1', 'Oslo']]);
+    const latin = (await (await postFile('l.csv', Buffer.from('id,city\n1,Orl\u00e9ans\n2,K\u00f6ln\n', 'latin1'))).json()) as UploadResponse;
+    expect((await pageOf(latin.upload.id)).rows).toEqual([['1', 'Orléans'], ['2', 'Köln']]);
+    const file = path.join(store.root, 'book.xlsx');
+    await writeBufferedWorkbook(file, [{ name: 'North', rows: [['id', 'total'], [1, 5]] }, { name: 'South', rows: [['id', 'total'], [2, 6]] }]);
+    const book = (await (await postFile('book.xlsx', readFileSync(file))).json()) as UploadResponse;
+    expect((await pageOf(book.upload.id)).otherSheets).toEqual(['South']);
+    expect(await pageOf(book.upload.id, '?sheet=South')).toMatchObject({ sheet: 'South', rows: [['2', '6']] });
+  });
+
+  it('answers an unknown file, a bad request, and a file that is gone, with no location in the body', async () => {
+    const { upload } = await uploaded();
+    expect([(await rows(999)).status, (await rows('abc')).status, (await rows(upload.id, '?sort=x')).status, (await rows(upload.id, '?sheet=One')).status]).toEqual([404, 400, 400, 400]);
+    rmSync(path.join(store.root, ...upload.filePath.split('/')));
+    const gone = await rows(upload.id);
+    expect(gone.status).toBe(410);
+    expect(JSON.parse(gone.text)).toMatchObject({ error: { code: 'UPLOAD_FILE_MISSING', message: 'This attached file is no longer on this computer, so it cannot be shown.' } });
+    expect(gone.text).not.toMatch(/uploads|sales\.csv/);
   });
 });

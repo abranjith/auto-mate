@@ -4,6 +4,7 @@ import { vi } from 'vitest';
 import type { AgentConfig, HomeSummary, PersonalSignInResponse, ProviderCatalogEntryResponse, ProviderReadiness, RuntimeStatusResponse, SetupEvent, SetupState } from '@automate/core';
 import { routeTree } from '../../routeTree.gen';
 import { ACME, BOLT, CONFIG, fakeApi, renderWithClient, setupState, signedIn, type Handler } from './fake-api';
+import './load-viewers';
 
 /** What the scripted server holds. A test may change it at any time. */
 export interface AppState {

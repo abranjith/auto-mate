@@ -3,6 +3,7 @@ import { formatBytes, type ArtifactPreview, type ArtifactView } from '@automate/
 import { getPreview } from '../../api/artifact-queries';
 import { ds } from '../../design-system/tokens';
 import { DownloadLink } from './download-controls';
+import type { ViewerSize } from './table-viewer';
 
 /** Load an artifact's text head once. */
 export function usePreview(id: number, load: typeof getPreview): { preview?: ArtifactPreview; error?: string } {
@@ -27,14 +28,14 @@ export function TruncationNotice({ artifact, preview }: { artifact: ArtifactView
 }
 
 /** A text or JSON output: its head, as plain text in a capped block. Nothing in it is run. */
-export function ArtifactText({ artifact, load = getPreview }: { artifact: ArtifactView; load?: typeof getPreview }) {
+export function ArtifactText({ artifact, size = 'card', load = getPreview }: { artifact: ArtifactView; size?: ViewerSize; load?: typeof getPreview }) {
   const { preview, error } = usePreview(artifact.id, load);
   if (error) return <p className={ds.statusDanger} role="alert">{error}</p>;
   if (!preview) return <p className={ds.statusMuted}>Loading…</p>;
   return (
     <div className={ds.stackTight}>
       <TruncationNotice artifact={artifact} preview={preview} />
-      <pre className={ds.artifactText}>{preview.text}</pre>
+      <pre className={size === 'page' ? ds.artifactTextFull : ds.artifactText}>{preview.text}</pre>
     </div>
   );
 }

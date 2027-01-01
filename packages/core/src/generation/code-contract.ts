@@ -79,6 +79,9 @@ function describeExtensions(): string {
 export const OUTPUT_CONTRACT_RULES: readonly string[] = Object.freeze([
   `Declare every output file in the manifest with one of the types above, and give it an extension that type allows: ${describeExtensions()}. Never write .svg files.`,
   "Write self-contained files. Results are shown in a sealed frame with no network access, so a Plotly figure must be written with write_html and include_plotlyjs=True, never 'cdn', or the chart renders empty; and an HTML report must embed its images as data: URIs rather than refer to other files, because a downloaded report travels alone.",
+  // The preview frame cannot run Plotly's regl-based WebGL charts. Found in the real frame with plotly 7.1.0: these
+  // four fail, 3D charts do not, and panning drawn points starts to stutter above about 10,000.
+  "Make charts with Plotly's SVG drawing, or the preview shows an error in place of the chart: pass render_mode='svg' to plotly.express functions that take it (px.scatter, px.line, px.scatter_polar, and px.line_polar switch to WebGL above 1,000 rows), and use go.Scatter and go.Scatterpolar, never go.Scattergl or go.Scatterpolargl. Instead of a scatter matrix (px.scatter_matrix, go.Splom) draw a grid of go.Scatter subplots, and instead of parallel coordinates (px.parallel_coordinates, go.Parcoords) draw go.Scatter lines, one per row. When a chart would draw more than 10,000 points, draw an even sample of at most 10,000 and say so in the chart's title; its csv still holds every row.",
   `Keep every output file under ${Math.floor(SCRIPT_MAX_OUTPUT_FILE_BYTES / 1_048_576)} MB.`,
   'When you draw a chart, also write the numbers behind it as a csv, so they are available as data.',
   'Only this Python script is run: shell scripts are not executed, and a generated report cannot reach the network when it is shown.',

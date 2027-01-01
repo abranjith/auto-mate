@@ -56,9 +56,10 @@ for (const [name, viewport] of [['a desktop window', { width: 1280, height: 800 
         await expect(result.getByText('2 columns not in this result: order_id, amount.')).toBeVisible();
         const question = result.getByRole('heading', { name: 'Did this do what you wanted?' });
         expect((await result.getByText('8 fewer than your file.').boundingBox())!.y).toBeLessThan((await question.boundingBox())!.y);
-        await result.getByRole('button', { name: /^Open/ }).click();
-        await expect(result.getByRole('region', { name: 'Table: Amounts by region' })).toContainText('amount_in_week_19');
+        await result.getByRole('link', { name: /^Open/ }).click();
+        await expect(page.getByRole('region', { name: 'Table: Amounts by region' })).toContainText('amount_in_week_19');
         await expectNoSidewaysScroll(page);
+        await page.getByRole('link', { name: 'Back to the result' }).click();
         await result.getByRole('button', { name: 'Yes, this is what I wanted' }).click();
         await expect(page.getByRole('status').filter({ hasText: 'Run 1 · Done' })).toBeVisible();
       });

@@ -19,7 +19,7 @@ import type { ArtifactRepository, ArtifactRow } from '../db/repositories/artifac
 import type { ExecutionRepository } from '../db/repositories/execution-repository';
 import type { ScriptRunRepository, ScriptRunRow } from '../db/repositories/script-run-repository';
 import type { TaskRepository } from '../db/repositories/task-repository';
-import { readTablePage, readTextPreview } from './artifact-reader';
+import { readTablePage, readTextPreview, type TableView } from './artifact-reader';
 import { planArchive, type ZipEntrySource } from './zip-writer';
 
 export interface ArtifactServiceDependencies {
@@ -120,14 +120,15 @@ export class ArtifactService {
   }
 
   /**
-   * One page of a CSV or workbook artifact, with the registrar's formula count.
+   * One page of a CSV or workbook artifact, with the registrar's formula count, which covers only the first stored sheet.
+   * @param query The page, and the sheet, search, and sorting.
    * @throws ArtifactNotTabularError for any other type; ArtifactFileMissingError when the file is gone.
    */
-  async tablePage(id: number, offset: number, limit: number, signal: AbortSignal): Promise<TablePage> {
+  async tablePage(id: number, query: { readonly offset: number; readonly limit: number; readonly view: TableView }, signal: AbortSignal): Promise<TablePage> {
     const row = this.get(id);
     if (row.type !== 'csv' && row.type !== 'xlsx') throw new ArtifactNotTabularError(id);
     const file = this.existing(row);
-    const page = await readTablePage(file, row.type, offset, limit, { maxTableScanRows: this.deps.config.maxTableScanRows, maxInflatedBytes: this.deps.maxInflatedBytes }, signal);
+    const page = await readTablePage(file, row.type, query.offset, query.limit, { maxTableScanRows: this.deps.config.maxTableScanRows, maxInflatedBytes: this.deps.maxInflatedBytes }, signal, query.view);
     const scan = row.contentScan === null ? null : (JSON.parse(row.contentScan) as ContentScan);
     return { ...page, formulaCellCount: scan?.formulaCellCount ?? null };
   }

@@ -60,8 +60,20 @@ Plan §6 asked whether a preview frame can navigate itself away with data. Teste
 
 What was run: Chrome, every attempt in the first two columns; in the last column, `location.href`, meta refresh, WebRTC, preconnect, and the direct tab. The other last-column entries follow from the second column, since the header only adds restrictions. Edge ran the same last-column set, and the first two columns for `location.href`, meta refresh, WebRTC, and preconnect. With both protections on, a control script confirmed that the report's own scripts still ran. TASK-001's live check covers every row. `webrtc 'block'` in the content policy had no effect. `Connection-Allowlist` is a recent Chromium header; **Firefox and Safari were not tested**.
 
+**Recorded by TASK-001's live check on 2026-12-31** (Playwright 1.66.1, Windows):
+
+| Browser | Framed `fetch`, popup, navigation, nested frame | File opened directly, then `location.href` | WebRTC, `preconnect` |
+| --- | --- | --- | --- |
+| Chrome and Edge (installed) | Blocked | Blocked | Blocked, and shown to leak without the two protections |
+| Firefox and WebKit (Playwright builds) | Blocked | **Reaches the other address** | Nothing arrived, but nothing arrived without the protections either, so this proves nothing |
+
+The browser qualification in the on-screen sentence therefore stays.
+
 ### Deviations and open items
 
+- **DEVIATION (TASK-001, CI)**: FEAT-114's `ci.yml` exists, so the live check is a job there and `live-frame-containment.yml` was not created, as the task allows.
+
+- **NOT RUN (TASK-008)**: the verify step that asks a real AI model for a chart. The new chart rule was checked in the prompt the app sends and by drawing charts written to it in Chrome and Edge, not with a model's own script.
 - **DEVIATION (plan §2 FEAT-125, §6, and current docs)**: these say the frame has no network access. The table shows that was not true. TASK-001 makes it true in Chrome and Edge, and corrects the on-screen sentence for other browsers.
 - **OPEN ITEM (FEAT-125)**: plan §6 says this path must be closed before a mini app can store data. TASK-001 satisfies that for Chrome and Edge. Whether mini apps may store data in a browser where WebRTC stays open is for FEAT-125 to decide from TASK-001's recorded Firefox and WebKit results.
 - **MEMORY CONFLICT**: memory's Security entry on generated reports says the absent `connect-src` and remote `img-src` "close exfiltration". They do not. That entry and its header list need `/spec-memorize override` after TASK-001 ships. This spec does not edit memory.
@@ -158,58 +170,58 @@ Take the latest stable `pdfjs-dist` and Playwright when implementing (memory, De
 
 ### TASK-001: A preview frame cannot send data out
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - In `artifact-safety.ts`, add `APP_FRAME_POLICY = "frame-src 'self'"` and `ARTIFACT_CONNECTION_ALLOWLIST = '()'`. Extend the module comment with what each closes and which browsers were tested. `ARTIFACT_CSP` and `SANDBOX_ATTRIBUTE` do not change.
   - In `packages/web/index.html`, add `<meta http-equiv="Content-Security-Policy" content="frame-src 'self'">` before any script. It sets nothing else, so Vite's development scripts keep working. It applies with `pnpm dev` and in any later build.
   - Add `'Connection-Allowlist': ARTIFACT_CONNECTION_ALLOWLIST` to `PROTECTIVE_HEADERS` in `artifact-bytes.ts`. Every branch (200, 206, 304, 416, errors, archive) already uses that object.
   - Replace the second `sandboxed_html` sentence in `SAFETY_WORDING` with: *"It is shown in a sealed frame that cannot read or change the rest of this app. In Chrome and Edge it also cannot send anything over the network; other browsers may block less."* The other two sentences stay. If the live check below shows Firefox and WebKit also block everything, drop the browser qualification.
   - Add `live-frame-containment.test.ts`, skipped unless `AUTOMATE_LIVE_BROWSER=1` (the pattern in `live-runtime.test.ts`). It registers one hostile report per row of the table in section 1, serves them through the real artifact routes, and frames them from a host page that uses the policy tag **read from `packages/web/index.html`** and `SANDBOX_ATTRIBUTE`. Extend `startArtifactApp` with an optional `configureRoutes` passed to `createApp`, so the host page shares the origin. Loopback HTTP, TCP, and UDP listeners on random ports record anything that arrives. Close every browser and listener in `afterEach`.
   - Add the workflow, modelled on `live-python-runtime.yml`, installing Playwright's browsers. If FEAT-114's CI workflow exists by then, add a job there instead.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Happy: both constants equal the literal values above; `index.html` contains exactly one policy tag, placed before the first `<script>`, whose content equals `APP_FRAME_POLICY`; the byte route sends the new header on 200 and 206.
   - Edge: the header is also present on 304, 416, a missing-file 410, and the archive response.
   - Error: `artifact-safety.test.ts` replaces its `/cannot send anything over the network/` assertion with the full new sentence and fails if the browser qualification is removed silently.
   - Live, in Chromium: every attempt in the table reaches no listener within a bounded wait (default 1,500 ms, configurable in the test), while a control script in the same frame reports that it ran.
   - Live, negative control: the same `location.href` report served **without** the two protections does reach the listener, proving the test can detect a leak.
   - Live, Firefox and WebKit: the navigation attempts must be blocked. WebRTC, preconnect, and direct-tab results are printed and recorded in section 1, not asserted.
-- [ ] **Documentation Update**: Invoke **Document** update mode for results, outputs, and downloads (`docs/features/results-outputs-downloads.md`, `docs/usage.md`, `docs/architecture.md`): what the frame blocks, in which browsers, and the new header.
+- [x] **Documentation Update**: Invoke **Document** update mode for results, outputs, and downloads (`docs/features/results-outputs-downloads.md`, `docs/usage.md`, `docs/architecture.md`): what the frame blocks, in which browsers, and the new header.
 - **Verify**: `AUTOMATE_LIVE_BROWSER=1 pnpm --filter @automate/server test live-frame-containment` passes, and its negative control fails if the protections are put back on it. In Chrome, open a real Plotly report with `pnpm dev`: it still draws and responds to hover.
 
 ### TASK-002: Switch between workbook sheets
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Add `sheet` to the query schema and `scannedRows` to the page schema. Move `pageOf` from `artifact-route.ts` into `routes/table-query.ts` as `parseTableQuery(request, maxRows)`. It converts only `offset`, `limit`, and `sort` to numbers, so a search for `2024` stays text. Its messages never repeat a value the person sent.
   - Add an optional last parameter `view: TableView = {}` to `readTablePage` (`{ sheet, search, sort, direction }`), so existing callers do not change. In `readXlsxPage`, step through `workbook.sheets` until the name matches. When a sheet is requested, lift the sheet cap; `maxInflatedBytes` still bounds the read. Header detection, page limits, and the 50,000-row window apply to the chosen sheet.
   - An unknown name throws `ValidationError` ("This workbook has no sheet with that name."). A `sheet` for a CSV is refused the same way.
   - Create `table-viewer.tsx` from `ArtifactTable`'s table, pager, and messages. Props: `load(query, signal)`, `notice`, `pageSize`, `size`. `ArtifactTable` keeps `formulaNotice` and passes its text in. `getTablePage` takes a query object and passes the `AbortSignal` through `getJson`'s existing `fetcher` argument, so an abandoned read also stops on the server (`clientGone`).
   - When the first page names other sheets, show a labelled **Sheet** `<select>` listing the shown sheet, then the others. Keep the list from the first response, because later pages omit it for some workbooks. Changing sheet returns to the first row. Remove the "Download it to see those" sentence.
   - The formula count covers only the first stored sheet (`artifact-scanner.ts` opens one). Show that notice only while that sheet is selected.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Happy: for both `writeBufferedWorkbook` and `writeStreamingWorkbook`, requesting `South` returns South's columns and rows; paging within it works; the route accepts `?sheet=South`.
   - Edge: a name with spaces, `&`, and non-Latin letters; an empty sheet returns no rows; the 22nd sheet of a workbook is readable; `search=2024` is parsed as text; a one-sheet workbook and a CSV show no **Sheet** control.
   - Error: an unknown name and a sheet on a CSV give 400 `VALIDATION_ERROR` without the name in the body; a repeated `sheet` parameter gives 400; a workbook past the inflation budget still gives `WORKBOOK_TOO_LARGE`.
   - Web: choosing a sheet requests offset 0; a slow answer for the previous sheet is aborted and never replaces the new one, tested with `reactStrictMode: true`.
-- [ ] **Documentation Update**: Invoke **Document** update mode for results, outputs, and downloads: sheet switching.
+- [x] **Documentation Update**: Invoke **Document** update mode for results, outputs, and downloads: sheet switching.
 - **Verify**: `pnpm vitest run artifact-reader artifact-route table-viewer` passes. With `pnpm dev`, open a run that produced a multi-sheet workbook and switch to its second sheet.
 
 ### TASK-003: Search a table
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Add `search` to the query schema. In the reader, keep a row when any cell's full displayed text (before the 200-character cut) contains the search text, ignoring case, with both sides Unicode-normalized (NFC). The heading row is not searched. `PageCollector` counts scanned rows separately from matching rows: `offset` and `limit` apply to matches, and the cap applies to scanned rows. Without a sort, reading stops as soon as the page is full and one more match is seen.
   - In `table-viewer.tsx`, add a `role="search"` form with a labelled field, **Search**, and **Clear**. It submits on Enter or click, not on each keystroke, because each search re-reads the file. Trim the text; an empty search clears.
   - Messages: no matches gives *No rows contain "…".* When the window ran out, add *Only the first 50,000 rows were searched. Download the file to search the rest.*, using `scannedRows`.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Happy: a match in any column; case ignored; second page of matches with a correct `hasMore`.
   - Edge: a match beyond character 200 of a cell; `é` in composed and decomposed form; a number and a date matched as displayed; characters special in patterns (`.*[`) treated literally; search combined with `sheet`; matches ending exactly at the page limit.
   - Error: 201 characters or an empty value gives 400; the cap reached with no match returns no rows and `scannedRowsCapped: true`.
   - Privacy: with a capturing logger, a search term and a sheet name appear in no log line, on success and on failure.
   - Web: a hostile search term from the existing `HOSTILE` list renders as text in the "no rows" message.
-- [ ] **Documentation Update**: Invoke **Document** update mode for results, outputs, and downloads: table search and its row limit.
+- [x] **Documentation Update**: Invoke **Document** update mode for results, outputs, and downloads: table search and its row limit.
 - **Verify**: `pnpm vitest run artifact-reader artifact-route table-viewer` passes. Searching a value known to be on row 300 of a CSV shows that row.
 
 ### TASK-004: Sort a table by a column
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Create the pure `table-order.ts` with `orderRows(cells: readonly CellValue[], direction)`, returning the row order and `datesSortedAsText`. Rules, in this order:
     1. Blank cells always come last, in both directions.
     2. Then numbers (native, or text that `parseNumber` accepts), then dates, then everything else as text with `Intl.Collator('en', { numeric: true, sensitivity: 'base' })`. `desc` reverses these three.
@@ -218,51 +230,51 @@ Take the latest stable `pdfjs-dist` and Playwright when implementing (memory, De
   - In the reader, sort with two streaming passes. The first keeps only a row number and one key per matching row, with text keys cut to 200 characters, up to the 50,000-row window. The second collects only the requested page's rows. Whole rows are never all held in memory. Move the sort path into its own helper so functions stay under 40 lines.
   - Each heading becomes a button in a `<th aria-sort>`: first click ascending, second descending, third back to file order. Changing the sort returns to the first row. Changing sheet clears sort and search. On an unnamed column the button's label is its `Column N` name.
   - Messages: when the window ran out, *Sorted using only the first 50,000 rows. Download the file to sort all of it.* When `datesSortedAsText`, *Some dates in this column could be read two ways, so it is sorted as text.*
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Happy: integers and decimals as text sort by value (`9` before `10`, `1.25` before `1.5`); native Excel dates; text in any case; descending reverses.
   - Edge: blanks last in both directions; ties keep file order; `N/A` among numbers sorts after them; `0012` stays text; `03/04/2026` beside `25/04/2026` sorts as day/month; a column of only ambiguous dates sets the flag; rows shorter than the sorted column; a column position past the last one returns file order; sort with search and sheet together; page 3 of a sorted 1,000-row file equals the same slice of a fully sorted copy.
   - Error: `sort=-1`, `sort=1.5`, `direction=up`, and `direction` without `sort` each give 400.
   - Bound: with `maxTableScanRows: 1000` on a 5,000-row file, `scannedRows` is 1,000, `scannedRowsCapped` is true, and no returned row comes from beyond row 1,000. An injected row source shows at most `limit` whole rows are kept.
   - Web: `aria-sort` follows the three clicks; both messages appear only when their flag is set.
-- [ ] **Documentation Update**: Invoke **Document** update mode for results, outputs, and downloads: sorting, the row limit, and ambiguous dates.
+- [x] **Documentation Update**: Invoke **Document** update mode for results, outputs, and downloads: sorting, the row limit, and ambiguous dates.
 - **Verify**: `pnpm vitest run table-order artifact-reader table-viewer` passes. Sorting a real totals CSV by its amount column puts the largest value first on the second click.
 
 ### TASK-005: Open any result full size on its own page
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Move the `Viewer` switch from `artifact-card.tsx` into `artifact-viewer.tsx` with a `size: 'card' | 'page'` prop that selects the design tokens; `card` is for places that still show a file in place. Viewers stay lazy-loaded.
   - Add the route `/view/outputs/$artifactId`. It is top-level, not under `/tasks/$taskId`, whose layout would repeat the task header, inputs, and run list. It loads `getArtifact`, then shows the file name through `UntrustedText`, its type and size, **Download**, **Back to the result** (`/tasks/$taskId/runs/$executionId`, from the artifact's own ids), and the viewer.
   - In `__root.tsx`, use `ds.layoutWide` when the path starts with `/view/`. Header and navigation stay.
   - In `ArtifactCard`, replace the in-place preview with one in-app `Link`, **Open**, never a link to `/content`. Rows stay short and there is one way to open a file (UX-038). If FEAT-120 exists, point its result titles here too, without `previewConfirmed`.
   - Memory requires generated HTML to sit behind an explicit choice. **Open** on a run's file is that choice, so the link carries `{ previewConfirmed: true }` in history state and the frame opens at once, with the safety sentences still above it. A pasted or bookmarked address carries no state and shows **Show preview** first. No address parameter can skip that step.
   - A missing or malformed id shows a plain sentence and a link to History.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Happy: each render mode mounts its viewer at page size; the back link targets the right run; the frame uses `SANDBOX_ATTRIBUTE` and the content route.
   - Edge: opened by link, a report's frame mounts immediately with the safety sentences verbatim; opened by address, no frame exists until **Show preview**; `?previewConfirmed=true` in the address changes nothing; a hostile file name renders as text.
   - Error: a deleted output shows the server's sentence; `/view/outputs/abc` shows not-found wording and sends no request.
   - The existing source guards (same-origin token, raw HTML, typed sandbox value) still pass over the new files.
-- [ ] **Documentation Update**: Invoke **Document** update mode for results, outputs, and downloads: the full-size page.
+- [x] **Documentation Update**: Invoke **Document** update mode for results, outputs, and downloads: the full-size page.
 - **Verify**: `pnpm vitest run view-routes artifact-viewer artifact-list` passes. With `pnpm dev`, from a finished run choose **Open** on a Plotly chart: it fills the page, the back link returns to the run, and at 375 px width nothing overflows except inside the table or frame.
 
 ### TASK-006: Open an attached file in the same table viewer
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Create `UploadTableService` (`uploads` repository, `UploadFileStore`, `maxTableScanRows`, `maxInflatedBytes`) with `tablePage(id, query, signal)`. It resolves the file with `UploadFileStore.absolute`, checks it exists, and calls `readTablePage` with the row's `format`. It is a separate class so `UploadService` and its many test constructions do not change.
   - Add `GET /api/uploads/:id/rows` to `upload-route.ts` with `parseTableQuery`, mounted when `ingestion.tables` is supplied. Wire it in `index.ts`, `app.ts`, and `startFullApp`, so `api-hygiene.test.ts` covers it.
   - `UploadFileMissingError`: *"This attached file is no longer on this computer, so it cannot be shown."*
   - Add the route `/view/files/$uploadId`: file name, size, **Back to the task** when it has one, and `TableViewer`. In `TaskInputs`, add an **Open** link per file, outside the `<summary>` so it does not toggle the details. Show it only when `profileStatus` is `profiled`.
   - Viewing is local. Nothing here builds a disclosure payload, opens a provider session, or changes what may be sent.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Happy: rows of an attached CSV, a TSV, and a workbook's second sheet; search and sort through the route.
   - Edge: a Windows-1252 file shows its accents; a staged file not yet attached is readable and its page has no back link; `formulaCellCount` is null and no formula notice shows; leading `=` cells render as text.
   - Error: unknown id 404 `UPLOAD_NOT_FOUND`; file removed from disk 410 `UPLOAD_FILE_MISSING` with no path in the body; a bad query 400.
   - Boundary: `ingestion-boundary.test.ts` still passes, and the agent provider double records no session.
-- [ ] **Documentation Update**: Invoke **Document** update mode for CSV and XLSX ingestion (`docs/features/csv-xlsx-ingestion.md`): viewing an attached file, the endpoint, and that nothing is sent.
+- [x] **Documentation Update**: Invoke **Document** update mode for CSV and XLSX ingestion (`docs/features/csv-xlsx-ingestion.md`): viewing an attached file, the endpoint, and that nothing is sent.
 - **Verify**: `pnpm vitest run upload-table-service upload-route ingestion-boundary api-hygiene task-inputs` passes. With `pnpm dev`, open a task, choose **Open** on its input file, and sort it.
 
 ### TASK-007: Read PDFs inside the app
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Add `pdfjs-dist`, pinned, to `packages/web`. Its optional `@napi-rs/canvas` is about 38 MB of native code used only outside a browser: list it under `ignoredOptionalDependencies` in `pnpm-workspace.yaml` and confirm it is absent from the lockfile.
   - `pdf-document.ts` is the only module that imports `pdfjs-dist`. It exposes `openPdf(url)`, returning `{ pageCount, drawPage(number, canvas, width), pageText(number), close() }`. It loads the worker with Vite's `?url` import of `pdf.worker.min.mjs`, so nothing comes from another site. Options: `enableXfa: false`, `useWasm: false`, `useSystemFonts: true`, `disableAutoFetch: true`, `maxImageSize: 16_777_216`. It never creates the annotation, form, or scripting layers.
   - Cap each drawn page at 16,777,216 pixels by lowering its scale, so an oversized page cannot exhaust memory.
@@ -272,13 +284,13 @@ Take the latest stable `pdfjs-dist` and Playwright when implementing (memory, De
   - Remove the PDF branch, `PDF_LOAD_TIMEOUT_MS`, and `loadTimeoutMs` from `artifact-frame.tsx`; its `sandboxed_pdf` path had no other user. A PDF opens with **Open**, like a table, and its page needs no **Show preview**.
   - Replace the `sandboxed_pdf` wording with: *"The AI's script produced this PDF."* and *"Its pages are drawn as pictures. Nothing inside it is run, and its links do not work here."*
   - Accepted limit: PDF.js's extra character maps, fonts, and image decoders are not bundled. matplotlib is the only package in `SCRIPT_DEPENDENCY_SET` that writes PDFs, and the proof drew its output correctly. A PDF that relies on fonts it does not include, or on JPEG 2000 images, may show gaps; **Download** always works.
-- [ ] **Unit Tests** (with an injected `openPdf`; jsdom has no canvas):
+- [x] **Unit Tests** (with an injected `openPdf`; jsdom has no canvas):
   - Happy: page 1 of 3 draws; next, previous, and the page field move; zoom redraws at the new width.
   - Edge: **Previous** disabled on page 1 and **Next** on the last; page `0`, `99`, or text returns to the current page; fast paging leaves only the last page drawn; under `reactStrictMode: true` the page still draws and every opened document is closed; the pixel cap lowers the scale for a very large page.
   - Error: locked, damaged, and missing files each show their sentence and a working **Download** link.
   - Guards: only `pdf-document.ts` imports `pdfjs-dist`; no iframe mounts for a PDF; the source names no remote address for the worker.
   - Add a PDF case to `live-frame-containment.test.ts` only if the page can be served without a web build; otherwise the browser step below covers it.
-- [ ] **Documentation Update**: Invoke **Document** update mode for results, outputs, and downloads: the PDF viewer and its limits; remove the "depends on the browser" limitation. Update `packages/web/README.md` and `packages/server/README.md` for the new viewers, pages, endpoint, and header. Add the FEAT-124 entry to `CHANGELOG.md`.
+- [x] **Documentation Update**: Invoke **Document** update mode for results, outputs, and downloads: the PDF viewer and its limits; remove the "depends on the browser" limitation. Update `packages/web/README.md` and `packages/server/README.md` for the new viewers, pages, endpoint, and header. Add the FEAT-124 entry to `CHANGELOG.md`.
 - **Verify**: `pnpm lint && pnpm typecheck && pnpm build` passes, and the build output shows PDF.js in its own file, separate from the entry script. In Chrome, with `pnpm dev`: open a finished run that made a table, a chart, and a PDF; sort and search the table; open the chart full size; read page 2 of the PDF; then go back to the task and open its input file.
 
 ### TASK-008: Charts with many points show in the preview
@@ -287,19 +299,19 @@ Take the latest stable `pdfjs-dist` and Playwright when implementing (memory, De
 
 **The fault.** `plotly.express` switches `px.scatter` from `scatter` to `scattergl` above 1,000 rows. Plotly's WebGL code needs `'unsafe-eval'`, which `ARTIFACT_CSP` leaves out on purpose, so the preview shows "WebGL is not supported by your browser". Reproduced in Chrome with plotly 7.1.0 while specifying FEAT-122: 1,000 rows gives `scatter`, 1,001 gives `scattergl`.
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Do **not** loosen `ARTIFACT_CSP`. Memory reserves that decision for a person.
   - Add a rule to `OUTPUT_CONTRACT_RULES` in `packages/core/src/generation/code-contract.ts`: charts must use Plotly's SVG drawing (`render_mode='svg'` in `plotly.express`, and `go.Scatter` rather than `go.Scattergl`).
   - First check in the real preview which other Plotly chart types fail, such as `scatterpolargl`, `splom`, `parcoords`, `scatter3d`, and `surface`. Name in the rule only those that do, with what to use instead.
   - SVG draws every point as a page element. FEAT-122's trial found panning slow above 10,000 points. Measure an ordinary chart, then state a limit in the rule: above it, draw an even sample and say so in the chart title. The accompanying CSV keeps every row.
   - **Charts made by saved tasks** from before this rule still use WebGL, and their code is never rewritten. Under a `plotly-html` preview, add one plain sentence: if the chart does not appear, download the file and open it in a browser, or ask for the chart to be made again.
   - Check whether the contract text is part of any stored digest. If it is, revisions saved earlier must still run.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Happy: the rendered contract contains the new rule. Update the pinned list in `packages/server/src/__tests__/artifacts/docs-examples.test.ts`, which ties the rules to the feature page.
   - Happy: the preview sentence appears for `plotly-html` and for no other type.
   - Edge, live (extend TASK-001's browser suite): a 1,001-row chart written with `render_mode='svg'` draws its points in the real frame.
   - Error, live: the same chart written with `scattergl` does not draw, which proves the check can detect the fault.
-- [ ] **Documentation Update**: Invoke **Document** update mode for results, outputs, and downloads: the "Self-contained outputs" rules and the large-chart limit.
+- [x] **Documentation Update**: Invoke **Document** update mode for results, outputs, and downloads: the "Self-contained outputs" rules and the large-chart limit.
 - **Verify**: with `pnpm dev`, ask for a scatter chart of a file with 5,000 rows. The chart shows in the preview and responds to hover, and its CSV has 5,000 rows.
 - **Depends on**: TASK-001, for the browser test setup
 
@@ -320,13 +332,13 @@ Take the latest stable `pdfjs-dist` and Playwright when implementing (memory, De
 
 ## 8. State Tracking
 
-- [ ] TASK-001: A preview frame cannot send data out
-- [ ] TASK-002: Switch between workbook sheets
-- [ ] TASK-003: Search a table
-- [ ] TASK-004: Sort a table by a column
-- [ ] TASK-005: Open any result full size on its own page
-- [ ] TASK-006: Open an attached file in the same table viewer
-- [ ] TASK-007: Read PDFs inside the app
-- [ ] TASK-008: Charts with many points show in the preview
+- [x] TASK-001: A preview frame cannot send data out
+- [x] TASK-002: Switch between workbook sheets
+- [x] TASK-003: Search a table
+- [x] TASK-004: Sort a table by a column
+- [x] TASK-005: Open any result full size on its own page
+- [x] TASK-006: Open an attached file in the same table viewer
+- [x] TASK-007: Read PDFs inside the app
+- [x] TASK-008: Charts with many points show in the preview
 
 Legend: [ ] Not started | [/] In progress | [x] Completed

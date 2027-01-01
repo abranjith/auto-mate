@@ -3,9 +3,9 @@
 // A plain module, not a `.test.ts`.
 
 import type { Server } from 'node:http';
-import pino from 'pino';
+import pino, { type Logger } from 'pino';
 import { getArtifactConfig, getServerConfig, type ArtifactConfig } from '../../config/env';
-import { createApp } from '../../app';
+import { createApp, type AppDependencies } from '../../app';
 import { ArtifactRegistrar } from '../../artifacts/artifact-registrar';
 import { ArtifactService } from '../../artifacts/artifact-service';
 import type { ArtifactRow } from '../../db/repositories/artifact-repository';
@@ -26,13 +26,14 @@ export interface ArtifactApp {
  * @param files Output files to write before registering, by name.
  * @param declared Manifest entries; omit to write no manifest.
  * @param config Artifact limit overrides.
+ * @param configureRoutes Extra routes on the same origin, such as a page that frames an output.
+ * @param logger Where the app logs; nowhere by default.
  */
-export async function startArtifactApp(files: Record<string, string | Buffer> = {}, declared?: readonly { filename: string; type: string; title?: string; description?: string }[], config: Partial<ArtifactConfig> = {}): Promise<ArtifactApp> {
+export async function startArtifactApp(files: Record<string, string | Buffer> = {}, declared?: readonly { filename: string; type: string; title?: string; description?: string }[], config: Partial<ArtifactConfig> = {}, configureRoutes?: AppDependencies['configureRoutes'], logger: Logger = pino({ level: 'silent' })): Promise<ArtifactApp> {
   const fixture = createRunFixture();
   const settings = { ...getArtifactConfig({}), ...config };
   for (const [name, content] of Object.entries(files)) writeOutput(fixture, name, content);
   if (declared) writeManifest(fixture, declared);
-  const logger = pino({ level: 'silent' });
   const registrar = new ArtifactRegistrar({ paths: fixture.store.paths, artifacts: fixture.artifacts, logger, maxArtifactsPerRun: settings.maxArtifactsPerRun, scan: { formulaScanRows: settings.formulaScanRows, maxInflatedBytes: 1 << 30 } });
   const register = async () => {
     const manifestJson = declared ? JSON.stringify({ artifacts: declared.map((entry) => ({ title: entry.filename, description: '', ...entry })) }) : null;
@@ -41,7 +42,7 @@ export async function startArtifactApp(files: Record<string, string | Buffer> = 
     return result.artifacts;
   };
   const service = new ArtifactService({ paths: fixture.store.paths, artifacts: fixture.artifacts, scriptRuns: fixture.scriptRuns, executions: fixture.executions, tasks: fixture.tasks, config: settings, maxInflatedBytes: 1 << 30 });
-  const app = createApp({ logger, dataRoot: fixture.store.root, version: '0.1.0', getSchemaVersion: () => '1', paths: fixture.store.paths, artifacts: { artifacts: service, root: fixture.store.root, config: getServerConfig({}), maxTablePageRows: settings.maxTablePageRows } });
+  const app = createApp({ logger, dataRoot: fixture.store.root, version: '0.1.0', getSchemaVersion: () => '1', paths: fixture.store.paths, artifacts: { artifacts: service, root: fixture.store.root, config: getServerConfig({}), maxTablePageRows: settings.maxTablePageRows }, ...(configureRoutes ? { configureRoutes } : {}) });
   const server: Server = app.listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => server.once('listening', resolve));
   const address = server.address();

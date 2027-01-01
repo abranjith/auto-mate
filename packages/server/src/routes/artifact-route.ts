@@ -7,7 +7,7 @@
 //   PUT /api/artifacts/:id/favorite            mark it, or take the mark away (FEAT-120)
 //   GET /api/artifacts/:id/content             bytes, inline
 //   GET /api/artifacts/:id/download            bytes, attachment
-//   GET /api/artifacts/:id/rows                one page of a CSV/XLSX
+//   GET /api/artifacts/:id/rows                one page of a CSV/XLSX: a sheet, searched, sorted (FEAT-124)
 //   GET /api/artifacts/:id/preview             the head of a text/JSON/Markdown file
 //   GET /api/executions/:id/artifacts/archive  every artifact, as a store-only ZIP
 //
@@ -27,13 +27,15 @@
 // ---------------------------------------------------------------------------
 
 import { Value } from '@sinclair/typebox/value';
-import { ArtifactIdParamsSchema, DEFAULT_TABLE_PAGE_ROWS, FavoriteRequestSchema, HISTORY_PAGE_DEFAULT, RESULT_TYPE_GROUPS, ResultsQuerySchema, TablePageQuerySchema, ValidationError, buildContentDisposition, type ResultTypeGroup } from '@automate/core';
+import { ArtifactIdParamsSchema, FavoriteRequestSchema, HISTORY_PAGE_DEFAULT, RESULT_TYPE_GROUPS, ResultsQuerySchema, ValidationError, buildContentDisposition, type ResultTypeGroup } from '@automate/core';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import type { Logger } from 'pino';
 import { toArtifactView, type ArtifactService } from '../artifacts/artifact-service';
 import { originGuard, type OriginConfig } from '../middleware/origin-guard';
 import { serveArtifact, setProtectiveHeaders } from '../artifacts/artifact-bytes';
 import { writeStoreZip } from '../artifacts/zip-writer';
+import { clientGone } from './client-gone';
+import { parseTableQuery } from './table-query';
 
 export interface ArtifactRouteDependencies {
   readonly artifacts: ArtifactService;
@@ -49,17 +51,6 @@ export interface ArtifactRouteDependencies {
 function idOf(request: Request, what: 'artifact' | 'execution'): number {
   if (!Value.Check(ArtifactIdParamsSchema, { id: request.params.id })) throw new ValidationError(`The ${what} id must be a positive integer.`);
   return Number(request.params.id);
-}
-
-/** Validate `?offset=&limit=` after numeric conversion, against the schema and the configured ceiling. */
-function pageOf(request: Request, maxRows: number): { offset: number; limit: number } {
-  const raw = { ...(request.query.offset === undefined ? {} : { offset: request.query.offset }), ...(request.query.limit === undefined ? {} : { limit: request.query.limit }) };
-  const numeric = Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value]));
-  const extra = Object.keys(request.query).filter((key) => key !== 'offset' && key !== 'limit');
-  if (extra.length > 0 || !Value.Check(TablePageQuerySchema, numeric)) throw new ValidationError(`offset must be a whole number of rows from 0, and limit a whole number from 1 to ${maxRows}.`);
-  const limit = (numeric.limit as number | undefined) ?? Math.min(DEFAULT_TABLE_PAGE_ROWS, maxRows);
-  if (limit > maxRows) throw new ValidationError(`limit may be at most ${maxRows} rows.`);
-  return { offset: (numeric.offset as number | undefined) ?? 0, limit };
 }
 
 /** Validate the list's query and turn its text into numbers. @throws ValidationError for anything the contract does not name. */
@@ -80,14 +71,6 @@ function resultsQueryOf(request: Request): { type: ResultTypeGroup | undefined; 
 /** Run a JSON handler, passing any error to the envelope middleware. */
 function json(response: Response, next: NextFunction, action: () => unknown | Promise<unknown>): void {
   Promise.resolve().then(action).then((body) => { response.json(body); }, next);
-}
-
-/** An AbortSignal that fires when the client disconnects before the response is done. */
-function clientGone(request: Request, response: Response): AbortSignal {
-  const controller = new AbortController();
-  response.on('close', () => { if (!response.writableFinished) controller.abort(new Error('The client disconnected.')); });
-  request.on('aborted', () => controller.abort(new Error('The client disconnected.')));
-  return controller.signal;
 }
 
 /** Build the endpoints listed at the top of this file. */
@@ -131,8 +114,7 @@ export function artifactRoute(deps: ArtifactRouteDependencies): Router {
   router.get('/api/artifacts/:id/download', bytes('attachment'));
   router.get('/api/artifacts/:id/rows', (request, response, next) => json(response, next, () => {
     const id = idOf(request, 'artifact');
-    const { offset, limit } = pageOf(request, deps.maxTablePageRows);
-    return deps.artifacts.tablePage(id, offset, limit, clientGone(request, response));
+    return deps.artifacts.tablePage(id, parseTableQuery(request, deps.maxTablePageRows), clientGone(request, response));
   }));
   router.get('/api/artifacts/:id/preview', (request, response, next) => json(response, next, () => deps.artifacts.preview(idOf(request, 'artifact'))));
   return router;

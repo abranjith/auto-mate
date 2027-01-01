@@ -7,6 +7,7 @@ import { ResultsPage } from '../../../components/results/results-page';
 import { parseResultsSearch } from '../../../components/results/results-search';
 import { HOSTILE, artifact } from '../artifacts/artifact-fixtures';
 import { Failure, fakeApi, renderWithClient, type Handler } from '../../support/fake-api';
+import '../../support/load-viewers';
 
 beforeEach(() => vi.stubGlobal('scrollTo', vi.fn()));
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -20,7 +21,8 @@ function mount(address: string, results: Handler, handlers: Record<string, Handl
   const root = createRootRoute({ component: Outlet });
   const route = createRoute({ getParentRoute: () => root, path: '/results', validateSearch: parseResultsSearch, component: function Page() { return <ResultsPage search={route.useSearch()} timeZone="America/New_York" />; } });
   const elsewhere = createRoute({ getParentRoute: () => root, path: '/new', component: () => <p>New task page</p> });
-  const router = createRouter({ routeTree: root.addChildren([route, elsewhere]), history: createMemoryHistory({ initialEntries: [address] }) });
+  const file = createRoute({ getParentRoute: () => root, path: '/view/outputs/$artifactId', component: () => <p>File page</p> });
+  const router = createRouter({ routeTree: root.addChildren([route, elsewhere, file]), history: createMemoryHistory({ initialEntries: [address] }) });
   const view = renderWithClient(<RouterProvider router={router as never} />, { strict: true });
   /** What each request for results asked for, without the page size. */
   const asked = () => api.calls.filter(({ path }) => path.startsWith('/artifacts?')).map(({ path }) => { const query = new URLSearchParams(path.split('?')[1]); query.delete('limit'); return Object.fromEntries(query); });
@@ -40,37 +42,26 @@ describe('the list', () => {
     expect(within(card).getByRole('button', { name: 'Favorite: Totals' })).toBeTruthy();
   });
 
-  it('opens a file under its title, with its filename, and closes it again', async () => {
-    mount('/results', () => page(item()), { 'GET /artifacts/1/rows': () => ({ columns: ['region'], rows: [['North']], offset: 0, limit: 100, hasMore: false, scannedRowsCapped: false, truncatedCellCount: 0, sheet: null, otherSheets: [], formulaCellCount: null }) });
-    const title = await screen.findByRole('button', { name: 'Totals' });
-    expect([title.getAttribute('aria-expanded'), screen.queryByText('totals.csv')]).toEqual(['false', null]);
+  it('opens a file on its own page from its title, and leaves the choice to show a generated page to that page', async () => {
+    const { container, router } = mount('/results', () => page(item({ id: 8, type: 'html', renderMode: 'sandboxed_html', title: 'Report', filename: 'r.html', extension: '.html' })));
+    const title = await screen.findByRole('link', { name: 'Report' });
+    expect([title.getAttribute('href'), container.querySelector('iframe')]).toEqual(['/view/outputs/8', null]);
     await userEvent.click(title);
-    expect(await screen.findByText('North')).toBeTruthy();
-    expect([title.getAttribute('aria-expanded'), !!screen.getByText('totals.csv')]).toEqual(['true', true]);
-    await userEvent.click(title);
-    expect(screen.queryByRole('table')).toBeNull();
-  });
-
-  it('never loads a generated page before Show preview', async () => {
-    const { container } = mount('/results', () => page(item({ type: 'html', renderMode: 'sandboxed_html', title: 'Report', filename: 'r.html', extension: '.html' })));
-    await userEvent.click(await screen.findByRole('button', { name: 'Report' }));
-    const show = await screen.findByRole('button', { name: /Show preview/ });
-    expect(container.querySelector('iframe')).toBeNull();
-    await userEvent.click(show);
-    expect(container.querySelector('iframe')).toBeTruthy();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/view/outputs/8'));
+    expect(router.state.location.state.previewConfirmed).toBeUndefined();
   });
 
   it('says when a file was not listed, and what became of a run that was not accepted', async () => {
     mount('/results', () => page(item({ id: 1, title: null, declared: false }), item({ id: 2, title: 'Wrong' }, { run: { status: 'rejected' } }), item({ id: 3, title: 'Cut' }, { run: { status: 'failed', errorCode: 'EXECUTION_INTERRUPTED' } })));
     const cards = await screen.findAllByRole('listitem');
-    expect(within(cards[0]!).getByRole('button', { name: 'totals.csv' })).toBeTruthy();
+    expect(within(cards[0]!).getByRole('link', { name: 'totals.csv' })).toBeTruthy();
     expect(cards.map((card) => /Not listed|You said this wasn't right|Interrupted/.exec(card.textContent!)?.[0])).toEqual(['Not listed', "You said this wasn't right", 'Interrupted']);
   });
 
   it('offers only a download for a file it cannot show', async () => {
     mount('/results', () => page(item({ renderMode: 'download_only' })));
     expect(await screen.findByText('Totals')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Totals' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Totals' })).toBeNull();
   });
 
   it('shows every hostile name as plain text', async () => {
@@ -87,10 +78,10 @@ describe('the list', () => {
     });
     await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/could not be loaded/);
-    expect(screen.getByRole('button', { name: 'First' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'First' })).toBeTruthy();
     fail = false;
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Second' })));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Second' })));
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
     expect(asked().at(-1)).toEqual({ cursor: '5' });
@@ -109,7 +100,7 @@ describe('the list', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Results could not be loaded.');
     fail = false;
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('button', { name: 'Totals' })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: 'Totals' })).toBeTruthy();
   });
 
   it('keeps a file in view after its star is taken away in the Favorites list', async () => {
@@ -201,7 +192,7 @@ describe('search and filters', () => {
     expect(await screen.findByText(/No results match\./)).toBeTruthy();
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zebras' } });
     await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(await screen.findByRole('button', { name: 'Totals' })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: 'Totals' })).toBeTruthy();
     expect(address()).toEqual({});
     expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('');
   });

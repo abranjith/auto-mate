@@ -43,6 +43,7 @@ export const ds = {
   surface: 'border-b border-[var(--border)] bg-[var(--surface-raised)]',
   textMuted: 'text-[var(--text-muted)]',
   layout: 'mx-auto max-w-5xl px-4 py-4 sm:px-6 sm:py-6',
+  layoutWide: 'mx-auto max-w-[90rem] px-4 py-4 sm:px-6 sm:py-6',
   layoutAboveTabs: 'mx-auto max-w-5xl px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-6',
   header: 'mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-1 sm:px-6 md:py-2',
   brand: 'inline-flex min-h-11 items-center text-xl font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]',
@@ -119,8 +120,12 @@ export const ds = {
   tableHead: 'sticky top-0 bg-[var(--surface-raised)]',
   tableHeaderCell:
     'max-w-xs break-words border-b border-[var(--border)] px-3 py-2 align-bottom font-semibold',
+  tableHeaderCellNumber:
+    'max-w-xs break-words border-b border-[var(--border)] px-3 py-2 text-right align-bottom font-semibold',
   tableCell:
     'max-w-xs whitespace-pre-wrap break-words border-b border-[var(--border)] px-3 py-2 align-top',
+  tableCellNumber:
+    'max-w-xs whitespace-pre-wrap break-words border-b border-[var(--border)] px-3 py-2 text-right align-top tabular-nums',
   formulaLike: 'font-mono text-[var(--text-muted)]',
   truncatedCell: 'text-[var(--text-muted)]',
   noteList: 'm-0 flex list-disc flex-col gap-2 pl-5',
@@ -181,6 +186,24 @@ export const ds = {
   artifactImage: 'max-h-[70vh] max-w-full rounded-lg border border-[var(--border)] object-contain',
   artifactText: 'max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[var(--surface-raised)] p-3 font-mono text-xs',
   artifactMarkdown: 'max-h-[70vh] overflow-auto rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] p-3',
+  // The same viewers on a page of their own (FEAT-124): they fill the height. A full-size table keeps
+  // its heading row and its first column in view; separate borders stay with the cells that do.
+  viewPage: 'flex min-w-0 flex-col gap-3 leading-normal [overflow-wrap:anywhere]',
+  previewFrameFull: 'h-[max(24rem,calc(100dvh-21rem))] w-full rounded-lg border border-[var(--border)] bg-white',
+  artifactImageFull: 'max-h-[max(24rem,calc(100dvh-14rem))] max-w-full self-start rounded-lg border border-[var(--border)] object-contain',
+  artifactTextFull: 'max-h-[max(24rem,calc(100dvh-14rem))] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] p-3 font-mono text-sm',
+  artifactMarkdownFull: 'max-h-[max(24rem,calc(100dvh-14rem))] overflow-auto rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] p-4',
+  tableScrollFull:
+    'max-h-[max(20rem,calc(100dvh-20rem))] max-w-full overflow-auto [overflow-wrap:break-word] rounded-lg border border-[var(--border)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] [&_table]:border-separate [&_table]:border-spacing-0 [&_thead]:z-20 [&_tr>:first-child]:sticky [&_tr>:first-child]:left-0 [&_tr>:first-child]:z-10 [&_tr>:first-child]:border-r [&_tr>:first-child]:bg-[var(--surface-raised)] max-[479.98px]:[&_tr>:first-child]:max-w-36',
+  tableControls: 'flex flex-wrap items-center gap-x-6 gap-y-2',
+  tableSearch: 'flex min-w-0 flex-[0_1_30rem] flex-wrap items-center gap-2 [&>:first-child]:flex-[1_1_10rem]',
+  tableSheet: 'flex min-w-0 items-center gap-2 [&>:first-child]:shrink-0',
+  sortButton: 'inline-flex min-h-9 pointer-coarse:min-h-11 max-w-full cursor-pointer items-center gap-1.5 [text-align:inherit] font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-[var(--accent)]',
+  plainNote: 'm-0 flex list-none flex-col gap-1 p-0 text-sm text-[var(--text-muted)]',
+  pdfCanvas: 'relative max-h-[70vh] overflow-auto rounded-lg border border-[var(--border)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] [&>canvas]:mx-auto [&>canvas]:max-w-none',
+  pdfCanvasFull: 'relative max-h-[max(24rem,calc(100dvh-17rem))] overflow-auto rounded-lg border border-[var(--border)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] [&>canvas]:mx-auto [&>canvas]:max-w-none',
+  pageField: 'min-h-9 pointer-coarse:min-h-11 w-16 rounded-lg border border-[var(--outline)] bg-[var(--surface-raised)] px-2 text-base text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]',
+  inputFile: 'flex min-w-0 flex-col items-start gap-2 rounded-lg border border-[var(--border)] p-3 [&>details]:w-full',
   formulaNotice: 'border-l-2 border-[var(--accent)] pl-3 text-sm',
   tablePager: 'flex flex-wrap items-center gap-2 text-sm',
   noOutputsPanel: 'flex flex-col gap-3 border-l-[3px] border-[var(--outline)] pl-3.5',

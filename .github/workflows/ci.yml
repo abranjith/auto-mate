@@ -31,7 +31,7 @@ jobs:
         with:
           node-version: '24.15.0'
           cache: pnpm
-      # uv is left out on purpose: a test that needs it belongs in the live Python workflow.
+      # uv is left out of this job on purpose: a test that needs it belongs in the live Python workflow.
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm lint
@@ -39,6 +39,30 @@ jobs:
       - run: pnpm test
       - name: Tests changed no tracked file
         run: git diff --exit-code
+
+  frame-containment:
+    name: Preview frame containment (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24.15.0'
+          cache: pnpm
+      # For the chart check, which draws with the plotly version that scripts get.
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @automate/server exec playwright install --with-deps chromium firefox webkit
+      # Hostile reports try every known way out of the preview frame, to listeners on this machine only.
+      - run: pnpm vitest run --project server live-frame-containment --reporter=verbose
+        env:
+          AUTOMATE_LIVE_BROWSER: '1'
 
   audit:
     name: Dependency audit

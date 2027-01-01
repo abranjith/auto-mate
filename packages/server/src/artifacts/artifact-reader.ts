@@ -15,13 +15,18 @@
 // refused instead: a cut document rendered as formatted text can read as a
 // complete one.
 //
-// Nothing read here is logged.
+// A page can also be searched or sorted (FEAT-124). Both cover the same window
+// of rows, and say when it ended before the file did.
+//
+// Nothing read here is logged, and no message repeats a sheet name or a search.
 // ---------------------------------------------------------------------------
 
 import { open } from 'node:fs/promises';
-import { truncateCell, type CellValue, type TablePage } from '@automate/core';
+import { ValidationError, type CellValue, type SortDirection, type TablePage } from '@automate/core';
 import { openCsv } from '../ingestion/csv-reader';
-import { openWorkbook } from '../ingestion/xlsx-reader';
+import { openWorkbook, type XlsxSheet, type XlsxWorkbook } from '../ingestion/xlsx-reader';
+import { CellCutter, columnsOf, rowFilter, type RowFilter, type RowPage, type TableRow } from './table-rows';
+import { readSorted } from './sorted-rows';
 
 export interface TableReadLimits {
   /** Rows one request may stream through before reporting the cap. */
@@ -33,114 +38,132 @@ export interface TableReadLimits {
 /** U+FEFF, dropped from the start of a text preview. */
 const BYTE_ORDER_MARK = String.fromCharCode(0xfeff);
 
+/** Which rows of a table to show, and in what order. An absent field means the first sheet, every row, or file order. */
+export interface TableView {
+  readonly sheet?: string;
+  readonly search?: string;
+  /** 0-based column position. */
+  readonly sort?: number;
+  readonly direction?: SortDirection;
+}
+
 /** A page before the route adds the stored formula count. */
 export type TablePageBody = Omit<TablePage, 'formulaCellCount'>;
 
-/** Collects one page from a row stream. */
-class PageCollector {
-  readonly rows: string[][] = [];
-  truncatedCellCount = 0;
-  hasMore = false;
-  scanned = 0;
+/** The sheet names a page reports. */
+interface SheetNames { readonly sheet: string | null; readonly otherSheets: string[] }
 
-  constructor(private readonly offset: number, private readonly limit: number) {}
-
-  /** Offer the next row. @returns false once the page is full and one more row has been seen. */
-  offer(row: readonly CellValue[] | readonly string[]): boolean {
-    const index = this.scanned;
-    this.scanned += 1;
-    if (index < this.offset) return true;
-    if (this.rows.length >= this.limit) { this.hasMore = true; return false; }
-    this.rows.push(row.map((cell) => this.cell(cell)));
-    return true;
-  }
-
-  cell(value: CellValue | string): string {
-    const text = cellText(value);
-    const cut = truncateCell(text);
-    if (cut !== text) this.truncatedCellCount += 1;
-    return cut;
-  }
+/** One table, open at its first data row. */
+interface OpenTable {
+  readonly header: readonly (CellValue | string)[] | null;
+  readonly rows: AsyncIterable<TableRow>;
+  /** Call after the rows were read: walking on to other sheets abandons this one. */
+  names(): Promise<SheetNames>;
+  close(): void;
 }
 
-/** A cell as text: exactly what the file holds, never evaluated. */
-function cellText(value: CellValue | string): string {
-  if (value === null || value === undefined) return '';
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? '' : value.toISOString().replace('T00:00:00.000Z', '');
-  return String(value);
-}
-
-function columnsOf(header: readonly (CellValue | string)[] | null, width: number): string[] {
-  if (header) return header.map((cell, index) => cellText(cell) || `Column ${index + 1}`);
-  return Array.from({ length: width }, (_, index) => `Column ${index + 1}`);
-}
-
-/** Drain a row stream into a page, stopping at the page end or the scan cap. */
-async function collect(rows: AsyncIterable<readonly CellValue[] | readonly string[]>, page: PageCollector, cap: number): Promise<boolean> {
+/** The page asked for, from a table in file order: reading stops as soon as the page is full and one more match is seen. */
+async function readInOrder(rows: AsyncIterable<TableRow>, offset: number, limit: number, cap: number, matches: RowFilter): Promise<RowPage> {
+  const page: string[][] = [];
+  const cut = new CellCutter();
+  let scannedRows = 0;
+  let matched = 0;
   for await (const row of rows) {
-    if (page.scanned >= cap) return true;
-    if (!page.offer(row)) return false;
+    if (scannedRows >= cap) return { rows: page, hasMore: false, scannedRows, scannedRowsCapped: true, truncatedCellCount: cut.count, datesSortedAsText: false };
+    scannedRows += 1;
+    if (!matches(row)) continue;
+    if (page.length >= limit) return { rows: page, hasMore: true, scannedRows, scannedRowsCapped: false, truncatedCellCount: cut.count, datesSortedAsText: false };
+    matched += 1;
+    if (matched > offset) page.push(row.map((cell) => cut.cell(cell)));
   }
-  return false;
+  return { rows: page, hasMore: false, scannedRows, scannedRowsCapped: false, truncatedCellCount: cut.count, datesSortedAsText: false };
 }
 
-async function readCsvPage(filePath: string, offset: number, limit: number, limits: TableReadLimits, signal: AbortSignal): Promise<TablePageBody> {
-  const page = new PageCollector(offset, limit);
+async function openCsvTable(filePath: string, limits: TableReadLimits, signal: AbortSignal): Promise<OpenTable> {
   const table = await openCsv(filePath, { maxRows: limits.maxTableScanRows + 1, signal });
-  let capped: boolean;
-  try { capped = await collect(table.rows, page, limits.maxTableScanRows); } finally { table.close(); }
-  const width = Math.max(table.header?.length ?? 0, ...page.rows.map((row) => row.length));
-  return { columns: columnsOf(table.header, width).map((name) => page.cell(name)), rows: page.rows, offset, limit, hasMore: page.hasMore && !capped, scannedRowsCapped: capped, truncatedCellCount: page.truncatedCellCount, sheet: null, otherSheets: [] };
+  return { header: table.header, rows: table.rows, names: () => Promise.resolve({ sheet: null, otherSheets: [] }), close: () => table.close() };
 }
 
-/** Sheets named after the first, walked only when the first page is asked for. */
+/** Sheets named after the first, walked only when a plain first page is asked for. */
 const MAX_LISTED_SHEETS = 20;
 
 /**
  * The other sheets' names. Excel writes the workbook part first, so the names
  * are usually known already; a writer that puts it last (openpyxl, exceljs's
- * streaming writer) leaves them unknown until the sheets have streamed past,
- * which is walked for the FIRST page only — later pages never pay for it.
+ * streaming writer) leaves them unknown until the sheets have streamed past.
+ * They are walked only for a plain first page (`walk`), so no other page pays for it.
  */
-async function otherSheetNames(workbook: ReturnType<typeof openWorkbook>, sheets: AsyncIterator<{ name: string }>, first: string, offset: number): Promise<string[]> {
+async function otherSheetNames(workbook: XlsxWorkbook, sheets: AsyncIterator<{ name: string }>, shown: string, walk: boolean): Promise<string[]> {
   const known = workbook.sheetNames();
-  if (known.length > 0 || offset > 0) return known.filter((name) => name !== first);
+  if (known.length > 0 || !walk) return known.filter((name) => name !== shown);
   const names: string[] = [];
   for (let next = await sheets.next(); !next.done && names.length < MAX_LISTED_SHEETS; next = await sheets.next()) names.push(next.value.name);
   return names;
 }
 
-async function readXlsxPage(filePath: string, offset: number, limit: number, limits: TableReadLimits, signal: AbortSignal): Promise<TablePageBody> {
-  const page = new PageCollector(offset, limit);
-  const workbook = openWorkbook(filePath, { maxSheets: MAX_LISTED_SHEETS + 1, maxInflatedBytes: limits.maxInflatedBytes, signal });
+/** Step through the workbook to the sheet asked for, or to the first. @throws ValidationError when no sheet has that name. */
+async function findSheet(sheets: AsyncIterator<XlsxSheet>, wanted: string | undefined): Promise<XlsxSheet | null> {
+  for (let next = await sheets.next(); !next.done; next = await sheets.next()) {
+    if (wanted === undefined || next.value.name === wanted) return next.value;
+  }
+  if (wanted !== undefined) throw new ValidationError('This workbook has no sheet with that name.');
+  return null;
+}
+
+async function openXlsxTable(filePath: string, limits: TableReadLimits, signal: AbortSignal, wanted: string | undefined, walk: boolean): Promise<OpenTable> {
+  // A sheet asked for by name may be stored after the cap; the inflation budget still bounds the read.
+  const workbook = openWorkbook(filePath, { maxSheets: wanted === undefined ? MAX_LISTED_SHEETS + 1 : Number.POSITIVE_INFINITY, maxInflatedBytes: limits.maxInflatedBytes, signal });
   try {
     const sheets = workbook.sheets[Symbol.asyncIterator]();
-    const first = await sheets.next();
-    if (first.done) return { columns: [], rows: [], offset, limit, hasMore: false, scannedRowsCapped: false, truncatedCellCount: 0, sheet: null, otherSheets: [] };
-    const sheet = first.value;
-    const capped = await collect(sheet.rows, page, limits.maxTableScanRows);
-    const width = Math.max(sheet.header?.length ?? 0, ...page.rows.map((row) => row.length));
-    const otherSheets = await otherSheetNames(workbook, sheets, sheet.name, offset);
-    return { columns: columnsOf(sheet.header, width).map((name) => page.cell(name)), rows: page.rows, offset, limit, hasMore: page.hasMore && !capped, scannedRowsCapped: capped, truncatedCellCount: page.truncatedCellCount, sheet: sheet.name, otherSheets };
-  } finally {
+    const sheet = await findSheet(sheets, wanted);
+    return {
+      header: sheet?.header ?? null,
+      rows: sheet?.rows ?? (async function* () { /* a workbook without sheets has no rows */ })(),
+      names: async () => (sheet ? { sheet: sheet.name, otherSheets: await otherSheetNames(workbook, sheets, sheet.name, walk) } : { sheet: null, otherSheets: [] }),
+      close: () => workbook.close(),
+    };
+  } catch (cause) {
     workbook.close();
+    throw cause;
   }
 }
 
 /**
- * Read one page of a CSV, or of a workbook's first sheet.
+ * Read one page of a CSV, or of one sheet of a workbook.
  *
  * @param filePath Absolute path inside the data root.
  * @param type `csv` or `xlsx`.
- * @param offset Data rows to skip.
+ * @param offset Rows to skip, counted after the search and in the order asked for.
  * @param limit Rows to return.
  * @param limits The per-request scan cap and the workbook inflation budget.
  * @param signal Cancels the read, for example when the client disconnects.
+ * @param view The sheet, the search, and the sorting; the first sheet's rows in file order when absent.
  * @returns The columns, the rows as verbatim text, and whether more rows follow or the scan was capped.
- * @throws FEAT-104's ParseFailedError or WorkbookTooLargeError for a file that cannot be read as a table.
+ * @throws ValidationError for a sheet the file does not have; FEAT-104's ParseFailedError or WorkbookTooLargeError for a file that cannot be read as a table.
  */
-export function readTablePage(filePath: string, type: 'csv' | 'xlsx', offset: number, limit: number, limits: TableReadLimits, signal: AbortSignal): Promise<TablePageBody> {
-  return type === 'csv' ? readCsvPage(filePath, offset, limit, limits, signal) : readXlsxPage(filePath, offset, limit, limits, signal);
+export async function readTablePage(filePath: string, type: 'csv' | 'xlsx', offset: number, limit: number, limits: TableReadLimits, signal: AbortSignal, view: TableView = {}): Promise<TablePageBody> {
+  if (type === 'csv' && view.sheet !== undefined) throw new ValidationError('This file has no sheets to choose from.');
+  const plain = offset === 0 && view.sheet === undefined && view.search === undefined && view.sort === undefined;
+  const open = () => (type === 'csv' ? openCsvTable(filePath, limits, signal) : openXlsxTable(filePath, limits, signal, view.sheet, plain));
+  const matches = rowFilter(view.search);
+  const table = await open();
+  try {
+    const page = view.sort === undefined
+      ? await readInOrder(table.rows, offset, limit, limits.maxTableScanRows, matches)
+      : await readSorted({ first: table.rows, again: () => rowsOf(open) }, { column: view.sort, direction: view.direction ?? 'asc', offset, limit, cap: limits.maxTableScanRows, matches });
+    const cut = new CellCutter();
+    const width = Math.max(table.header?.length ?? 0, ...page.rows.map((row) => row.length));
+    const columns = columnsOf(table.header, width).map((name) => cut.cell(name));
+    return { columns, ...page, truncatedCellCount: page.truncatedCellCount + cut.count, offset, limit, ...(await table.names()) };
+  } finally {
+    table.close();
+  }
+}
+
+/** Open the table again and give its rows, closing it when the reader is done or stops early. */
+async function* rowsOf(open: () => Promise<OpenTable>): AsyncGenerator<TableRow> {
+  const table = await open();
+  try { yield* table.rows; } finally { table.close(); }
 }
 
 /**

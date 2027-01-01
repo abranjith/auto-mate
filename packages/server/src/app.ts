@@ -16,7 +16,7 @@ import {
   type ExecutionRouteDependencies,
 } from './routes/execution-route';
 import { originGuard } from './middleware/origin-guard';
-import { uploadRoute } from './routes/upload-route';
+import { uploadRoute, type UploadRouteDependencies } from './routes/upload-route';
 import type { UploadService } from './ingestion/index';
 import { disclosureRoute } from './routes/disclosure-route';
 import { clarificationRoute } from './routes/clarification-route';
@@ -52,7 +52,7 @@ export interface AppDependencies {
     Pick<ExecutionRouteDependencies, 'events'>;
   serverConfig?: ServerConfig;
   /** File ingestion (FEAT-104); mounted with the conversation routes. */
-  ingestion?: { uploads: UploadService };
+  ingestion?: { uploads: UploadService } & Pick<UploadRouteDependencies, 'tables'>;
   disclosure?: { service: DisclosureService; transmissions: DisclosureTransmissionRepository; consents: import('./db/repositories/disclosure-consent-repository').DisclosureConsentRepository; clarifications: ClarificationRepository; clarificationService: ClarificationService };
   /** Code versions, attempts, fixtures, and guidance retries (FEAT-106); mounted with the conversation routes. */
   generation?: { service: GenerationService };
@@ -109,6 +109,7 @@ export function createApp(deps: AppDependencies): Express {
           uploads: deps.ingestion.uploads,
           tasks: deps.conversation.tasks,
           config: deps.serverConfig,
+          ...(deps.ingestion.tables ? { tables: deps.ingestion.tables } : {}),
         }),
       );
     app.use(

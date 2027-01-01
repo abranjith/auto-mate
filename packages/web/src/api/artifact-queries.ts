@@ -1,5 +1,5 @@
 import { Value } from '@sinclair/typebox/value';
-import { ArtifactListResponseSchema, ArtifactPreviewSchema, ArtifactViewSchema, TablePageSchema, type ArtifactListResponse, type ArtifactPreview, type ArtifactView, type TablePage } from '@automate/core';
+import { ArtifactListResponseSchema, ArtifactPreviewSchema, ArtifactViewSchema, TablePageSchema, type ArtifactListResponse, type ArtifactPreview, type ArtifactView, type TablePage, type TablePageQuery } from '@automate/core';
 import { getJson } from './api-client';
 
 /** A run's artifacts, counts, and discrepancies (FEAT-109). */
@@ -10,9 +10,17 @@ export function getArtifacts(executionId: number): Promise<ArtifactListResponse>
 export function getArtifact(id: number): Promise<ArtifactView> {
   return getJson(`/artifacts/${id}`, (value): value is ArtifactView => Value.Check(ArtifactViewSchema, value));
 }
+/** What to read of a table: which rows, of which sheet, searched and sorted how. */
+export type TableQuery = Readonly<TablePageQuery>;
+/** Read one table page. Aborting stops the read on the server too. @param path The `rows` route, after /api. */
+export function getRows(path: string, query: TableQuery, signal?: AbortSignal): Promise<TablePage> {
+  const params = new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)]));
+  const fetcher: typeof fetch = (input, init) => fetch(input, signal ? { ...init, signal } : init);
+  return getJson(`${path}?${params}`, (value): value is TablePage => Value.Check(TablePageSchema, value), fetcher);
+}
 /** One page of a CSV or workbook artifact, read on the server. */
-export function getTablePage(id: number, offset: number, limit: number): Promise<TablePage> {
-  return getJson(`/artifacts/${id}/rows?offset=${offset}&limit=${limit}`, (value): value is TablePage => Value.Check(TablePageSchema, value));
+export function getTablePage(id: number, query: TableQuery, signal?: AbortSignal): Promise<TablePage> {
+  return getRows(`/artifacts/${id}/rows`, query, signal);
 }
 /** The head of a text, JSON, or Markdown artifact. */
 export function getPreview(id: number): Promise<ArtifactPreview> {

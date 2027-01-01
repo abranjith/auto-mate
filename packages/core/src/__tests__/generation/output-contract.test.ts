@@ -31,6 +31,13 @@ describe('the output contract (FEAT-109)', () => {
     expect(mentioning[0]).toMatch(/never 'cdn'/);
   });
 
+  it('asks for charts the preview can draw, names only the kinds that fail there, and limits the points drawn', () => {
+    const rule = OUTPUT_CONTRACT_RULES.find((text) => text.includes('SVG drawing'))!;
+    for (const part of ["render_mode='svg'", 'never go.Scattergl or go.Scatterpolargl', 'go.Splom', 'go.Parcoords', 'more than 10,000 points', 'say so in the chart\'s title', 'its csv still holds every row']) expect(rule).toContain(part);
+    expect(rule).not.toMatch(/3d|surface|heatmap/i);
+    expect(renderCodeContract(context)).toContain(`   - ${rule}`);
+  });
+
   it('asks for self-contained reports, data alongside charts, and a size limit in human units', () => {
     const text = renderCodeContract(context);
     expect(text).toMatch(/embed its images as data: URIs/);

@@ -21,7 +21,10 @@ import { ARTIFACT_TYPES, type ArtifactType } from '../contracts/generation-api';
 export { ARTIFACT_TYPES };
 export type { ArtifactType };
 
-/** How the client shows an artifact. Stored per row so the server and the client cannot disagree. */
+/**
+ * How the client shows an artifact. Stored per row so the server and the client cannot disagree.
+ * `sandboxed_pdf` keeps its stored name, although PDF pages are drawn in the app and use no frame (FEAT-124).
+ */
 export const RENDER_MODES = ['table', 'image', 'markdown', 'text', 'sandboxed_html', 'sandboxed_pdf', 'download_only'] as const;
 export type RenderMode = (typeof RENDER_MODES)[number];
 

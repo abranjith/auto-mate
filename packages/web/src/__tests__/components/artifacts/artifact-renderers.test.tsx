@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ArtifactPreview, TablePage } from '@automate/core';
 import { ArtifactTable, formulaNotice } from '../../../components/artifacts/artifact-table';
 import { ArtifactImage } from '../../../components/artifacts/artifact-image';
@@ -10,11 +9,14 @@ import { MARKDOWN_OPTIONS } from '../../../components/conversation/assistant-mes
 import { ArtifactCard } from '../../../components/artifacts/artifact-card';
 import { renderWithClient as render } from '../../support/fake-api';
 import { HOSTILE, artifact } from './artifact-fixtures';
+import '../../support/load-viewers';
+
+vi.mock('@tanstack/react-router', () => import('../../support/link-double'));
 
 afterEach(cleanup);
 
 function page(overrides: Partial<TablePage> = {}): TablePage {
-  return { columns: ['region', 'total'], rows: [['North', '10'], ['South', '20']], offset: 0, limit: 2, hasMore: false, scannedRowsCapped: false, truncatedCellCount: 0, sheet: null, otherSheets: [], formulaCellCount: null, ...overrides };
+  return { columns: ['region', 'total'], rows: [['North', '10'], ['South', '20']], offset: 0, limit: 2, hasMore: false, scannedRowsCapped: false, scannedRows: 2, datesSortedAsText: false, truncatedCellCount: 0, sheet: null, otherSheets: [], formulaCellCount: null, ...overrides };
 }
 const preview = (text: string, overrides: Partial<ArtifactPreview> = {}): ArtifactPreview => ({ text, truncated: false, byteSize: text.length, previewBytes: text.length, ...overrides });
 const textArtifact = artifact({ id: 5, filename: 'log.txt', type: 'text', renderMode: 'text', extension: '.txt', mimeType: 'text/plain; charset=utf-8' });
@@ -22,55 +24,24 @@ const markdownArtifact = artifact({ id: 6, filename: 'notes.md', type: 'markdown
 const imageArtifact = artifact({ id: 9, filename: 'chart.png', type: 'image', renderMode: 'image', extension: '.png', mimeType: 'image/png', title: 'Sales by month' });
 
 describe('ArtifactTable', () => {
-  it('sits in a scroll area of its own, with a name, that the keyboard can reach', async () => {
-    render(<ArtifactTable artifact={artifact({ title: 'Totals' })} load={() => Promise.resolve(page())} />);
-    const area = await screen.findByRole('region', { name: 'Table: Totals' });
-    expect(area.contains(screen.getByRole('table'))).toBe(true);
-    await userEvent.tab();
-    expect(document.activeElement).toBe(area);
+  it('reads its own rows and names the table after the file', async () => {
+    const load = vi.fn(() => Promise.resolve(page()));
+    render(<ArtifactTable artifact={artifact({ id: 4, title: 'Totals' })} pageSize={2} load={load} />);
+    expect(await screen.findByRole('region', { name: 'Table: Totals' })).toBeTruthy();
+    expect(load).toHaveBeenCalledWith(4, { offset: 0, limit: 2 }, expect.any(AbortSignal));
   });
 
-  it('renders the columns and rows, and pages forward and back', async () => {
-    const load = vi.fn((_id: number, offset: number) => Promise.resolve(offset === 0 ? page({ hasMore: true }) : page({ offset: 2, rows: [['East', '30']], hasMore: false })));
-    render(<ArtifactTable artifact={artifact()} pageSize={2} load={load} />);
-    expect(await screen.findByText('North')).toBeTruthy();
-    expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['region', 'total']);
-    expect(screen.getByText('Rows 1–2')).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Previous' }) as HTMLButtonElement).disabled).toBe(true);
-    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
-    expect(await screen.findByText('East')).toBeTruthy();
-    expect(screen.getByText('Rows 3–3')).toBeTruthy();
-    expect(load).toHaveBeenLastCalledWith(1, 2, 2);
-    expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true);
-    await userEvent.click(screen.getByRole('button', { name: 'Previous' }));
-    expect(await screen.findByText('North')).toBeTruthy();
-    expect(load).toHaveBeenLastCalledWith(1, 0, 2);
-  });
-
-  it('shows a formula-looking cell as that literal string, and says how many there are without changing the file', async () => {
-    const dde = "=cmd|'/c calc'!A1";
+  it('says how many cells look like formulas, without changing the file', async () => {
     const scanned = artifact({ contentScan: { scannedRows: 2, rowsAreCapped: false, formulaCellCount: 3, sampledColumns: 2 } });
-    render(<ArtifactTable artifact={scanned} load={() => Promise.resolve(page({ rows: [[dde, '<script>alert(1)</script>']] }))} />);
-    const cell = await screen.findByText(dde);
-    expect(cell.getAttribute('title')).toBe('Shown as text. It is not run as a formula.');
-    expect(screen.getByText('<script>alert(1)</script>')).toBeTruthy();
-    expect(document.querySelector('td script')).toBeNull();
-    expect(screen.getByText(formulaNotice(scanned)!)).toBeTruthy();
+    render(<ArtifactTable artifact={scanned} load={() => Promise.resolve(page())} />);
+    expect(await screen.findByText(formulaNotice(scanned)!)).toBeTruthy();
     expect(formulaNotice(scanned)).toBe('3 cells start with =, +, -, or @. Excel will treat them as formulas when you open the file. They are shown here as plain text, and the file itself has not been changed.');
   });
 
-  it('says when the formula count covers only the first rows, and when the preview stops early', async () => {
-    const capped = artifact({ contentScan: { scannedRows: 5_000, rowsAreCapped: true, formulaCellCount: 1, sampledColumns: 2 } });
-    expect(formulaNotice(capped)).toMatch(/^1 cell in the first 5,000 rows start with/);
+  it('says when the formula count covers only the first rows, and nothing when there are none', () => {
+    expect(formulaNotice(artifact({ contentScan: { scannedRows: 5_000, rowsAreCapped: true, formulaCellCount: 1, sampledColumns: 2 } }))).toMatch(/^1 cell in the first 5,000 rows start with/);
     expect(formulaNotice(artifact({ contentScan: { scannedRows: 5, rowsAreCapped: false, formulaCellCount: 0, sampledColumns: 1 } }))).toBeNull();
-    render(<ArtifactTable artifact={capped} load={() => Promise.resolve(page({ scannedRowsCapped: true, sheet: 'Summary', otherSheets: ['North', 'South'] }))} />);
-    expect(await screen.findByText(/The preview stops after this many rows/)).toBeTruthy();
-    expect(screen.getByText(/The file also has: North, South/)).toBeTruthy();
-  });
-
-  it('turns a failed page into a sentence', async () => {
-    render(<ArtifactTable artifact={artifact()} load={() => Promise.reject(new Error('The file for output 1 is no longer on this computer.'))} />);
-    expect((await screen.findByRole('alert')).textContent).toBe('The file for output 1 is no longer on this computer.');
+    expect(formulaNotice(artifact({ contentScan: null }))).toBeNull();
   });
 });
 
@@ -142,29 +113,18 @@ describe('every renderer shows FEAT-107\'s hostile corpus as literal text', () =
 });
 
 describe('ArtifactCard', () => {
-  it('lazy-loads a trusted viewer only after Open, and closes it again', async () => {
-    const card = render(<ul><ArtifactCard artifact={textArtifact} /></ul>);
-    expect(card.container.querySelector('pre')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: /^Open:/ }));
-    expect(await within(card.container).findByText(/Loading|could not|no longer/)).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: /^Close:/ }));
-    expect(card.container.querySelector('pre')).toBeNull();
-    expect(screen.getByRole('button', { name: /^Open:/ }).getAttribute('aria-expanded')).toBe('false');
+  it('opens a file on its own page, and tells that page the person chose it', () => {
+    const { container } = render(<ul><ArtifactCard artifact={artifact({ id: 7, filename: 'r.html', type: 'html', renderMode: 'sandboxed_html' })} /></ul>);
+    const open = screen.getByRole('link', { name: 'Open: Totals' });
+    expect([open.getAttribute('href'), open.dataset.state]).toEqual(['/view/outputs/7', '{"previewConfirmed":true}']);
+    expect(container.querySelector('iframe, a[href*="/content"]')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Open|Show preview/ })).toBeNull();
   });
 
   it('offers only a download for a file it cannot show', () => {
     render(<ul><ArtifactCard artifact={artifact({ renderMode: 'download_only' })} /></ul>);
     expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Favorite: Totals']);
-    expect(screen.getByRole('link', { name: /^Download:/ })).toBeTruthy();
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('aria-label'))).toEqual(['Download: totals.csv']);
     expect(screen.getByText('This file is not shown in the app. Download it to open it.')).toBeTruthy();
-  });
-
-  it('gives generated HTML the frame, whose own Show preview is the only way in', async () => {
-    const card = render(<ul><ArtifactCard artifact={artifact({ id: 7, filename: 'r.html', type: 'html', renderMode: 'sandboxed_html', extension: '.html', mimeType: 'text/html; charset=utf-8' })} /></ul>);
-    expect(screen.queryByRole('button', { name: 'Show preview' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: /^Open:/ }));
-    expect(await screen.findByRole('button', { name: 'Show preview' })).toBeTruthy();
-    expect(card.container.querySelector('iframe')).toBeNull();
-    expect(screen.getAllByRole('button', { name: 'Show preview' })).toHaveLength(1);
   });
 });

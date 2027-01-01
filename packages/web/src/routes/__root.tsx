@@ -10,6 +10,7 @@ import { ds } from '../design-system/tokens';
 /** Render the shared shell. Setup is one path, so it hides the places to go. @returns The bar, one navigation, and the active page. */
 function RootLayout() {
   const inSetup = useLocation({ select: ({ pathname }) => pathname === '/setup' });
+  const viewing = useLocation({ select: ({ pathname }) => pathname.startsWith('/view/') });
   const wide = useMediaQuery('(min-width: 768px)', true);
   useLayoutEffect(() => applyTheme(savedTheme()), []);
   return <div className={ds.page}>
@@ -18,7 +19,7 @@ function RootLayout() {
       {!inSetup && wide ? <TopNav /> : null}
     </div></header>
     <ServerStatus />
-    <main className={inSetup || wide ? ds.layout : ds.layoutAboveTabs}><TaskDraftProvider><Outlet /></TaskDraftProvider></main>
+    <main className={inSetup || wide ? (viewing ? ds.layoutWide : ds.layout) : ds.layoutAboveTabs}><TaskDraftProvider><Outlet /></TaskDraftProvider></main>
     {!inSetup && !wide ? <BottomNav /> : null}
   </div>;
 }

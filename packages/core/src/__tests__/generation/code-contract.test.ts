@@ -67,7 +67,7 @@ describe('renderCodeContract', () => {
     expect(text.split('\n').filter((line) => line === `14. ${MAP_RULE}`)).toHaveLength(1);
     expect(text.split(MAP_RULE)).toHaveLength(2);
     for (const part of ['from automate_map import write_point_map', 'Declare the file as plotly-html', 'scatter_map', 'scatter_mapbox', 'scatter_geo', 'density_map', 'choropleth', 'Never look up, guess, or write in coordinates', 'leave the map out']) expect(MAP_RULE).toContain(part);
-    expect(OUTPUT_CONTRACT_RULES).toHaveLength(5);
+    expect(OUTPUT_CONTRACT_RULES).toHaveLength(6);
     expect(text.match(/cdn/gi)).toHaveLength(1);
   });
 

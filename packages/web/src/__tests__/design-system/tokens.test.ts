@@ -24,6 +24,8 @@ it('scrolls a wide table inside its own area, shows focus on it, and wraps long 
   expect(classes('tableHeaderCell')).not.toContain('whitespace-nowrap');
 });
 
+it('never breaks the word Sheet to make room for the choice beside it', () => expect(classes('tableSheet')).toContain('[&>:first-child]:shrink-0'));
+
 it.each(['btnMain', 'btnPlain', 'btnPrimary', 'btnExample', 'navLink', 'navNew', 'sheetLink', 'amountInput', 'amountUnit'] as const)('makes %s at least 44 pixels high', (name) => expect(classes(name)).toContain('min-h-11'));
 
 it('provides every documented semantic class', () => {

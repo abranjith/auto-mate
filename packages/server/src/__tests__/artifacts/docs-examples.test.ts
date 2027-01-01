@@ -60,11 +60,12 @@ describe('FEAT-109 documentation matches the code', () => {
     expect(OUTPUT_CONTRACT_RULES.map((rule) => rule.slice(0, 40))).toEqual([
       'Declare every output file in the manifes',
       'Write self-contained files. Results are ',
+      "Make charts with Plotly's SVG drawing, o",
       'Keep every output file under 512 MB.',
       'When you draw a chart, also write the nu',
       'Only this Python script is run: shell sc',
     ]);
-    for (const phrase of ['Never write `.svg` files.', 'include_plotlyjs=True', "never `'cdn'`", '`data:` URIs', 'under 512 MB', 'write the numbers behind it as a CSV', 'shell scripts are not executed']) expect(flat(featurePage), phrase).toContain(phrase);
+    for (const phrase of ['Never write `.svg` files.', 'include_plotlyjs=True', "never `'cdn'`", '`data:` URIs', "`render_mode='svg'`", 'at most 10,000 points', 'under 512 MB', 'write the numbers behind it as a CSV', 'shell scripts are not executed']) expect(flat(featurePage), phrase).toContain(phrase);
   });
 
   it('states both claims this feature must not overstate', () => {

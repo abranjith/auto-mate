@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EVIDENCE_LIMIT_NOTE, EVIDENCE_NOT_RECORDED, EVIDENCE_NO_TABLES, EVIDENCE_UNAVAILABLE } from '@automate/core';
@@ -6,6 +6,8 @@ import { EmptyTableNotices, ResultEvidencePanel, type EvidenceState } from '../.
 import { renderWithClient as render } from '../../support/fake-api';
 import { HOSTILE, artifact, list } from '../artifacts/artifact-fixtures';
 import { evidence, input, output, table } from './evidence-fixtures';
+
+vi.mock('@tanstack/react-router', () => import('../../support/link-double'));
 
 afterEach(cleanup);
 const show = (state: EvidenceState, account: readonly string[] | null | 'loading' = null, files = [artifact()]) => render(<ResultEvidencePanel list={list(files)} evidence={state} account={account} />);

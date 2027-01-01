@@ -12,6 +12,8 @@
 //   - `ARTIFACT_CSP` is sent on every response — 200, 206, 304, 416, and the
 //     error envelopes — so a file opened directly in a tab is as restricted
 //     as one in the sandboxed frame;
+//   - `Connection-Allowlist` goes with it, and closes WebRTC and preconnect,
+//     which the CSP does not cover (Chromium browsers only);
 //   - `Cross-Origin-Resource-Policy: same-origin` stops another page from
 //     embedding these bytes;
 //   - the SHA-256 is the ETag; one `Range` is honoured, a multi-range request
@@ -24,7 +26,7 @@
 import { createReadStream, statSync } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import type { Response } from 'express';
-import { ARTIFACT_CSP, ArtifactFileMissingError, buildContentDisposition } from '@automate/core';
+import { ARTIFACT_CONNECTION_ALLOWLIST, ARTIFACT_CSP, ArtifactFileMissingError, buildContentDisposition } from '@automate/core';
 import type { Logger } from 'pino';
 import { resolveWithin } from '../config/app-paths';
 import type { ArtifactRow } from '../db/repositories/artifact-repository';
@@ -32,6 +34,7 @@ import type { ArtifactRow } from '../db/repositories/artifact-repository';
 /** The protective headers every artifact byte response carries, on every branch. */
 export const PROTECTIVE_HEADERS: Readonly<Record<string, string>> = Object.freeze({
   'Content-Security-Policy': ARTIFACT_CSP,
+  'Connection-Allowlist': ARTIFACT_CONNECTION_ALLOWLIST,
   'X-Content-Type-Options': 'nosniff',
   'Cross-Origin-Resource-Policy': 'same-origin',
   'Cache-Control': 'private, max-age=0, must-revalidate',

@@ -1,13 +1,14 @@
 // ---------------------------------------------------------------------------
-// Where generated HTML (and PDF) renders (FEAT-109 TASK-008, D12).
+// Where generated HTML renders (FEAT-109 TASK-008, D12; FEAT-124).
 //
-// Nothing mounts until the person clicks Show preview; until then the file's
-// name, size, and `describeArtifactSafety` are shown, verbatim. On click an
+// Nothing mounts until the person chooses to see it: with Open on the run's
+// file, or with Show preview here when they came by an address. Then an
 // <iframe> mounts with `sandbox={SANDBOX_ATTRIBUTE}` — scripts and nothing
 // else: no same-origin token, no popups, no forms, no top navigation — over
-// `/content`, whose response carries `ARTIFACT_CSP`. The document lands in an
-// opaque origin with no access to this application's DOM, storage, or
-// cookies, and with no network destination it could send anything to.
+// `/content`, whose response carries `ARTIFACT_CSP` and `Connection-Allowlist`.
+// The document lands in an opaque origin with no access to this application's
+// DOM, storage, or cookies. What stops it from sending anything out, and in
+// which browsers, is told in core's `artifact-safety.ts`.
 //
 // That is a guarantee about the BROWSER only. The Python that wrote the report
 // ran unisolated with this application's access (D03).
@@ -17,57 +18,38 @@
 // injected markup of any kind: the bytes never pass through this page's DOM.
 // ---------------------------------------------------------------------------
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { SANDBOX_ATTRIBUTE, describeArtifactSafety, formatBytes, type ArtifactView } from '@automate/core';
 import { artifactContentUrl } from '../../api/artifact-queries';
 import { ds } from '../../design-system/tokens';
-import { DownloadLink } from './download-controls';
+import type { ViewerSize } from './table-viewer';
 
-/** How long a PDF frame may take to report a load before the download prompt replaces it. */
-export const PDF_LOAD_TIMEOUT_MS = 4_000;
+/** Under a chart: scripts saved before the charts rule may draw in a way the sealed frame cannot run. */
+export const CHART_MISSING_SENTENCE = 'If the chart does not appear, download the file and open it in a browser, or ask for the chart to be made again.';
 
-/** The sandboxed preview for `sandboxed_html` and `sandboxed_pdf` artifacts, behind an explicit click. */
-export function ArtifactFrame({ artifact, loadTimeoutMs = PDF_LOAD_TIMEOUT_MS }: { artifact: ArtifactView; loadTimeoutMs?: number }) {
-  const [open, setOpen] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  const [gaveUp, setGaveUp] = useState(false);
-  const isPdf = artifact.renderMode === 'sandboxed_pdf';
-  useEffect(() => {
-    if (!open || !isPdf || loaded) return;
-    const timer = setTimeout(() => setGaveUp(true), loadTimeoutMs);
-    return () => clearTimeout(timer);
-  }, [open, isPdf, loaded, loadTimeoutMs]);
-  const close = () => { setOpen(false); setLoaded(false); setGaveUp(false); };
+/** The sandboxed preview for generated HTML, behind an explicit choice. */
+export function ArtifactFrame({ artifact, size = 'card', previewConfirmed = false }: { artifact: ArtifactView; size?: ViewerSize; previewConfirmed?: boolean }) {
+  const [open, setOpen] = useState(previewConfirmed);
   return (
     <div className={ds.stackTight}>
       <ul className={ds.safetyNote} aria-label="About this preview">
         {describeArtifactSafety(artifact.renderMode).map((line) => <li key={line}>{line}</li>)}
       </ul>
-      {!open ? (
+      {open ? <>
+        <iframe
+          title={`Preview of ${artifact.filename}`}
+          className={size === 'page' ? ds.previewFrameFull : ds.previewFrame}
+          sandbox={SANDBOX_ATTRIBUTE}
+          referrerPolicy="no-referrer"
+          loading="lazy"
+          src={artifactContentUrl(artifact.id)}
+        />
+        {artifact.type === 'plotly-html' ? <p className={ds.hint}>{CHART_MISSING_SENTENCE}</p> : null}
+        <div className={ds.row}><button type="button" className={ds.btnPlainSmall} onClick={() => setOpen(false)}>Close preview</button></div>
+      </> : (
         <div className={ds.row}>
-          <button type="button" className={ds.btnGhost} onClick={() => setOpen(true)}>Show preview</button>
+          <button type="button" className={ds.btnPlain} onClick={() => setOpen(true)}>Show preview</button>
           <span className={ds.artifactMeta}>{formatBytes(artifact.byteSize)}</span>
-        </div>
-      ) : gaveUp ? (
-        <div className={ds.row} role="status">
-          <span>Your browser did not show this PDF inside the app. Download it to open it.</span>
-          <DownloadLink artifact={artifact} />
-          <button type="button" className={ds.btnSmall} onClick={close}>Close preview</button>
-        </div>
-      ) : (
-        <div className={ds.stackTight}>
-          <iframe
-            title={`Preview of ${artifact.filename}`}
-            className={ds.previewFrame}
-            sandbox={SANDBOX_ATTRIBUTE}
-            referrerPolicy="no-referrer"
-            loading="lazy"
-            src={artifactContentUrl(artifact.id)}
-            onLoad={() => setLoaded(true)}
-          />
-          <div className={ds.row}>
-            <button type="button" className={ds.btnSmall} onClick={close}>Close preview</button>
-          </div>
         </div>
       )}
     </div>

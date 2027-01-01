@@ -8,7 +8,7 @@ Registering, viewing, paging, and downloading outputs happen on your computer. S
 
 Two things this page must not overstate:
 
-- **The preview frame protects your browser, not your computer.** A generated report is shown inside a frame that cannot read or change the rest of the app and cannot send anything over the network. That is a real guarantee about *showing* the report. It says nothing about the Python script that *wrote* the report, which ran unisolated on your computer with the same access as Auto-Mate and could read any file the app can. The [runtime limits](../runtime-limits.md) page says the same.
+- **The preview frame protects your browser, not your computer.** A generated report is shown inside a frame that cannot read or change the rest of the app. In Chrome and Edge it also cannot send anything over the network; other browsers may block less. That is a real guarantee about *showing* the report. It says nothing about the Python script that *wrote* the report, which ran unisolated on your computer with the same access as Auto-Mate and could read any file the app can. The [runtime limits](../runtime-limits.md) page says the same.
 - **The formula notice is information, not protection.** When a generated CSV or Excel file has cells starting with `=`, `+`, `-`, or `@`, Auto-Mate counts them and tells you. It does not change your file, and Excel will still treat those cells as formulas when you open it.
 
 ## What It Does
@@ -29,37 +29,59 @@ These are the same nine types the `contract_outputs` check already requires scri
 
 | Type | Allowed extensions | How it is shown |
 | --- | --- | --- |
-| `csv` | `.csv` | A table, read on the server one page at a time |
-| `xlsx` | `.xlsx` | A table of the first sheet, read on the server one page at a time; other sheets are named |
+| `csv` | `.csv` | A table to search and sort, read on the server one page at a time |
+| `xlsx` | `.xlsx` | A table to search and sort, one sheet at a time; **Sheet** switches between them |
 | `json` | `.json` | Plain text, up to the preview limit |
 | `text` | `.txt`, `.log` | Plain text, up to the preview limit |
 | `markdown` | `.md`, `.markdown` | Formatted text, with raw HTML shown as text and never run |
-| `html` | `.html`, `.htm` | The preview frame, after you select **Open** and then **Show preview** |
-| `plotly-html` | `.html`, `.htm` | The preview frame, after you select **Open** and then **Show preview** |
+| `html` | `.html`, `.htm` | The preview frame |
+| `plotly-html` | `.html`, `.htm` | The preview frame |
 | `image` | `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif` | A picture |
-| `pdf` | `.pdf` | The preview frame, with a download prompt if the browser will not show a PDF there |
+| `pdf` | `.pdf` | One page at a time, drawn as a picture |
 
 `svg` is deliberately not an image type. An SVG file is a document that can carry script, and nothing in the fixed Python package set needs to produce one. A `.svg` file, or any file whose extension its declared type does not allow (for example a `.exe` declared as `csv`), is not registered. It is counted, and the run says *N files the script wrote could not be kept, because of an unsupported file type or the per-run file limit.* The other files are still registered.
+
+### A file on its own page
+
+**Open** on a run's file, or its title in [Results](results-library.md), shows the file on a page of its own: its name, type, size, **Download**, a link **Back to the result**, and the content filling the window. The address, for example `/view/outputs/12`, can be bookmarked. The page for a file you attached is described in [CSV and XLSX ingestion](csv-xlsx-ingestion.md#open-an-attached-file).
 
 ### How a generated report is shown
 
 Generated HTML is code the AI wrote. Auto-Mate shows it rather than refusing to, because reports are the point of the tool, and it shows it so that the report cannot reach the rest of the app:
 
-- Nothing is loaded until you select **Open** on the file and then **Show preview**. Above the button, three sentences say what is about to happen:
+- Nothing is loaded until you choose to see it. **Open** on the run's file is that choice, so the report shows at once. Reached any other way, from Results, a bookmark, or a pasted address, the page waits for **Show preview**. Nothing in an address can skip that step. Above the report, three sentences always say what to expect:
   - *The AI wrote this report, and it may run its own scripts in your browser.*
-  - *It is shown in a sealed frame: it cannot read or change the rest of this app, and it cannot send anything over the network.*
+  - *It is shown in a sealed frame that cannot read or change the rest of this app. In Chrome and Edge it also cannot send anything over the network; other browsers may block less.*
   - *That protection covers showing the report only. The Python script that made it ran on your computer with this app's access.*
 - The frame is `<iframe sandbox="allow-scripts">` with no `allow-same-origin`, no popups, no forms, and no top-level navigation. Without that token the report runs in an opaque origin with no access to the app's page, storage, or cookies.
-- The bytes are served with this `Content-Security-Policy`, which denies every network destination:
+- The bytes are served with this `Content-Security-Policy`, which denies loading from, and sending to, every network destination:
 
   ```
   default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'; sandbox allow-scripts
   ```
 
-  There is no `connect-src`, no remote `img-src`, and no form target, so a script inside the report can compute but cannot send anything anywhere. The `sandbox` directive repeated in the header means that opening the file's URL directly in a tab is no less restricted than the frame. `'unsafe-eval'` is not granted; adding it would be a decision for a person, not a quiet change.
+  There is no `connect-src`, no remote `img-src`, and no form target, so a script inside the report cannot use `fetch`, a picture, or a form to send anything. The `sandbox` directive repeated in the header means that opening the file's URL directly in a tab is no less restricted than the frame. `'unsafe-eval'` is not granted; adding it would be a decision for a person, not a quiet change.
+- That policy does not cover a frame that moves itself to another site, WebRTC, or an early connection with `preconnect`. Two more protections do. The app's own page has the policy `frame-src 'self'`, so a frame in it cannot move to another site. Every output is also sent with `Connection-Allowlist: ()`, which denies every connection, also when the file's address is opened in its own tab.
+
+| Way out | Chrome and Edge | Firefox and Safari |
+| --- | --- | --- |
+| `fetch`, a popup, a nested frame, or moving the app's page | Blocked | Blocked |
+| The frame moves itself to another site, by script, link, or redirect | Blocked | Blocked |
+| The file's address opened in its own tab, which then moves to another site | Blocked | **Not blocked** |
+| WebRTC and `preconnect` | Blocked | Not known. The tests could not show a leak there, and these browsers do not know the header |
+
+  Real browsers are tried on every change, with reports written to get out. Safari was tested as Playwright's WebKit build.
 - **Close preview** removes the frame entirely rather than hiding it.
 
 A direct consequence: a report cannot load anything from the internet, including Plotly's JavaScript from a CDN. Scripts are therefore told to write self-contained files (see below). A Plotly chart written with `include_plotlyjs='cdn'` would show as an empty chart.
+
+Charts are drawn as SVG for a similar reason: Plotly's fast WebGL drawing for scatter and line charts needs `'unsafe-eval'`, which the policy leaves out. A chart made before this rule, for example by an older saved task, may show *WebGL is not supported by your browser*. Download it and open it in a browser, or ask for the chart to be made again. 3D charts are not affected.
+
+### PDFs
+
+A PDF shows one page at a time. Use **Previous**, **Next**, or **Go to page** to move, and **Zoom in**, **Zoom out**, or **Fit width** to change its size, from half to three times the fitted width. Pages are drawn as pictures by PDF.js, which is part of the app. Nothing inside the PDF is run, its links do not work, and its text cannot be selected or searched. A screen reader gets each page's text.
+
+A PDF with a password says *This PDF is locked with a password, so it can't be shown here.* Any other PDF that cannot be read says *This PDF could not be shown here.* **Download** works in both cases. A PDF that relies on fonts it does not include, or on JPEG 2000 pictures, may show gaps.
 
 ### Maps
 
@@ -72,11 +94,21 @@ Ask for a map in your request, for example *show them on a map colored by severi
 - **Rows without a usable location** are left out and counted under the map. That includes empty or out-of-range values, and exactly 0, 0, which usually stands for "unknown".
 - **Borders** come from Natural Earth, a public-domain map. They are simplified, and may differ from an official view. Places that cross the 180° meridian appear on a map of the whole world.
 
-### Tables and formula-like cells
+### Tables
 
-CSV and Excel outputs are read on the server with the same streaming readers that analyze your uploads, and only one page (100 rows by default, at most 500) is sent to the browser. Every cell is shown exactly as the file holds it, as plain text. Cells longer than 200 characters are cut in the preview only. A page request never reads past 50,000 rows; when it reaches that limit the table says *The preview stops after this many rows. Download the file to see the rest.* rather than presenting a wrong total.
+CSV and Excel outputs are read on the server with the same streaming readers that analyze your uploads, and only one page (100 rows by default, at most 500) is sent to the browser. Every cell is shown exactly as the file holds it, as plain text. Cells longer than 200 characters are cut in the preview only. A page request never reads past 50,000 rows; when it reaches that limit the table says *Only the first 50,000 rows are shown here. Download the file to see the rest.* rather than presenting a wrong total. The heading row and the first column stay in view while you scroll.
 
-When registration found formula-like cells in the first 5,000 rows, a line above the table says, for example: *3 cells start with =, +, -, or @. Excel will treat them as formulas when you open the file. They are shown here as plain text, and the file itself has not been changed.* A plain negative number such as `-5` is counted too; that is a known false positive, counted and never corrected.
+- **Search** keeps the rows that contain your words in any column. Upper and lower case do not matter, and the whole cell is searched, also the part the page cuts. Numbers and dates match as they are shown. Press Enter or select **Search** to start, and **Clear** to end.
+- **Sort** by selecting a heading: once for ascending, again for descending, and a third time for the file's own order. Numbers sort by value, then dates, then text. Empty cells are always last. A code such as `0012` is text.
+- **Dates that can be read two ways** are never guessed. When `03/04/2026` could be 3 April or 4 March and nothing in the column settles it, the column sorts as text and the page says so.
+- **Sheet** appears for a workbook with more than one sheet. Another sheet starts at its first row, without the search and sorting of the last one.
+- **Large files:** search and sorting also cover the first 50,000 rows only, and say so when a file has more.
+
+Searching and sorting change nothing in the file and are not saved.
+
+### Formula-like cells
+
+When registration found formula-like cells in the first 5,000 rows of a CSV or of a workbook's first stored sheet, a line above that table says, for example: *3 cells start with =, +, -, or @. Excel will treat them as formulas when you open the file. They are shown here as plain text, and the file itself has not been changed.* A plain negative number such as `-5` is counted too; that is a known false positive, counted and never corrected.
 
 ### Downloads
 
@@ -89,6 +121,7 @@ A downloaded report travels alone, and the preview frame has no network, so the 
 
 - Declare every output file in the manifest with one of the types above, and give it an extension that type allows. Never write `.svg` files.
 - Write self-contained files: a Plotly figure must be written with `write_html` and `include_plotlyjs=True`, never `'cdn'`; an HTML report must embed its images as `data:` URIs rather than refer to other files.
+- Draw charts as SVG: use `render_mode='svg'` in `plotly.express`, and no scatter or line chart that needs WebGL. A chart draws at most 10,000 points. When there are more, it draws an even sample and says so in its title, and the CSV keeps every row.
 - Keep every output file under 512 MB.
 - When you draw a chart, also write the numbers behind it as a CSV.
 - Only the Python script is run: shell scripts are not executed, and a generated report cannot reach the network when it is shown.
@@ -138,11 +171,11 @@ Every limit is provisional against open D14 and set with an environment variable
 | `GET /api/artifacts/:id` | One artifact's details. |
 | `GET /api/artifacts/:id/content` | The bytes, `inline`. |
 | `GET /api/artifacts/:id/download` | The bytes, as an `attachment`. |
-| `GET /api/artifacts/:id/rows?offset=&limit=` | One page of a CSV or the first sheet of a workbook. |
+| `GET /api/artifacts/:id/rows?offset=&limit=&sheet=&search=&sort=&direction=` | One page of a CSV or of one sheet of a workbook. `sheet` is a name (the first stored sheet when absent), `search` has 1 to 200 characters, `sort` is a column position from 0, and `direction` is `asc` or `desc` and needs `sort`. `scannedRows` and `scannedRowsCapped` say how much of the file was read. |
 | `GET /api/artifacts/:id/preview` | The head of a text, JSON, or Markdown file. |
 | `GET /api/executions/:id/artifacts/archive` | Every artifact of the run as a stored ZIP. |
 
-Both byte routes and the archive send the policy above as `Content-Security-Policy`, plus `X-Content-Type-Options: nosniff` (so a CSV containing markup is never re-read as HTML), `Cross-Origin-Resource-Policy: same-origin`, and `Cache-Control: private, max-age=0, must-revalidate`, on every response including `304`, `416`, and errors. `Content-Type` is decided by Auto-Mate from the type and extension, never guessed from the content or taken from the script. The SHA-256 is the `ETag`. One `Range` is honored; a request for several ranges gets the whole file. No response contains a location on disk. All seven are read-only `GET`s. The list across tasks and the route that marks a favorite are described in [Results library](results-library.md#for-developers).
+Both byte routes and the archive send the policy above as `Content-Security-Policy`, plus `Connection-Allowlist: ()`, `X-Content-Type-Options: nosniff` (so a CSV containing markup is never re-read as HTML), `Cross-Origin-Resource-Policy: same-origin`, and `Cache-Control: private, max-age=0, must-revalidate`, on every response including `304`, `416`, and errors. `Content-Type` is decided by Auto-Mate from the type and extension, never guessed from the content or taken from the script. The SHA-256 is the `ETag`. One `Range` is honored; a request for several ranges gets the whole file. No response contains a location on disk, and no log line or error contains a search or a sheet name. All seven are read-only `GET`s. The list across tasks and the route that marks a favorite are described in [Results library](results-library.md#for-developers).
 
 Errors: `ARTIFACT_NOT_FOUND`, `ARTIFACT_FILE_MISSING`, `ARTIFACT_NOT_PREVIEWABLE`, `ARTIFACT_TOO_LARGE_TO_PREVIEW` (Markdown past the preview limit), `ARTIFACT_NOT_TABULAR`, `ARTIFACT_REGISTRATION_FAILED`, and `ARCHIVE_TOO_LARGE`.
 
@@ -152,5 +185,6 @@ Errors: `ARTIFACT_NOT_FOUND`, `ARTIFACT_FILE_MISSING`, `ARTIFACT_NOT_PREVIEWABLE
 - **Formula-like cells are counted, not neutralized.**
 - **A crash between moving a file and recording it** leaves an unreferenced file in a live task's folder until the task is deleted.
 - **Several ranges in one request** are answered with the whole file.
-- **Each table page confirms the file's text encoding by reading the whole file once**, in chunks, before parsing. Memory stays bounded, but paging a very large CSV is slower than it needs to be.
-- **Whether a PDF shows inside the frame depends on the browser.** When it does not report loading within a few seconds, the frame is replaced with a download prompt.
+- **Each table page confirms the file's text encoding by reading the whole file once**, in chunks, before parsing, and a sorted page reads it twice more. Memory stays bounded, but paging a very large CSV is slower than it needs to be.
+- **A workbook that stores its list of sheets last** names at most 20 other sheets under **Sheet**.
+- **Word and PowerPoint files are not shown**, and scripts do not make them.

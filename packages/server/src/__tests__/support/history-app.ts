@@ -19,6 +19,7 @@ import { TaskDeletionService } from '../../history/task-deletion-service';
 import { UploadFileStore } from '../../ingestion/upload-file-store';
 import { ProfileService } from '../../ingestion/profile-service';
 import { UploadService } from '../../ingestion/upload-service';
+import { UploadTableService } from '../../ingestion/upload-table-service';
 import { reuseServices } from './reuse-harness';
 import { createVerificationHarness, type VerificationHarness, type VerificationHarnessOptions } from './verification-harness';
 
@@ -70,7 +71,7 @@ export async function startFullApp(options: FullAppOptions = {}) {
     logger, dataRoot: h.store.root, version: 'test', paths: h.store.paths, getSchemaVersion: () => '9', serverConfig: config,
     agent: { services: agent, runSmoke: () => Promise.reject(new Error('not in this test')) },
     conversation: { tasks: h.repos.tasks, executions: h.repos.executions, events: h.repos.events, registry: h.registry, disclosure: h.disclosure, preflight: h.preflight, consents: h.repos.consents },
-    ingestion: { uploads },
+    ingestion: { uploads, tables: { service: new UploadTableService({ uploads: h.repos.uploads, store: files, limits: { maxTableScanRows: artifactConfig.maxTableScanRows, maxInflatedBytes: 1 << 30 } }), maxPageRows: artifactConfig.maxTablePageRows } },
     disclosure: { service: h.disclosure, transmissions: h.repos.transmissions, consents: h.repos.consents, clarifications: h.repos.clarifications, clarificationService: h.clarificationService },
     generation: { service: h.service },
     verification: { verification: h.verification, intents: h.intents, approval: h.approval, runs: h.scriptRun, review: h.review, assertCapacity: () => h.registry.assertCapacity() },

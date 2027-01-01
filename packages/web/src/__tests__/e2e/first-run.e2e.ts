@@ -44,7 +44,8 @@ for (const [name, viewport] of [['a desktop window', { width: 1280, height: 800 
       await page.getByRole('button', { name: 'Run it' }).click();
       await page.getByRole('button', { name: 'Yes, this is what I wanted' }).click();
 
-      await page.getByRole('listitem').filter({ hasText: 'Waiting more than six months' }).getByRole('button', { name: /^Open/ }).click();
+      await page.getByRole('listitem').filter({ hasText: 'Waiting more than six months' }).getByRole('link', { name: /^Open/ }).click();
+      await expect(page.getByRole('link', { name: 'Back to the result' })).toBeVisible();
       await expect(page.getByText('R-108').first()).toBeVisible();
       await expectNoSidewaysScroll(page);
 

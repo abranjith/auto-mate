@@ -34,6 +34,12 @@ curl -X POST http://127.0.0.1:4317/api/tasks \
   -d '{"prompt":"Total the amount column by city","uploadIds":[1]}'
 ```
 
+### Open an attached file
+
+On a task's page, under **More about this run → What you asked**, each input file that could be read has **Open**. It shows the whole file as a table on its own page, with the same search, sorting, and **Sheet** control as [an output](results-outputs-downloads.md#tables). The page reads the first 50,000 rows and says so when there are more. Files in Windows-1252 show their accents, and a cell starting with `=` is shown as text.
+
+The file is read by Auto-Mate on your computer. Opening it sends nothing to the AI provider, and does not change what was approved.
+
 ## What Leaves Your Machine, and What Never Does
 
 Nothing leaves your machine in this release. The disclosure payload is prepared so that later features can show it to you and, with your approval, send it. It contains **exactly** this, and nothing else:
@@ -176,6 +182,7 @@ The sample-row count (10), cell length (200), payload ceiling (64 KiB), cardinal
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `POST /api/uploads`              | Multipart upload of exactly one file. Analyzes it and returns **201** with the upload, its table profiles, and its disclosure payload. |
 | `GET /api/uploads/:id`           | One upload with its profiles and payload.                                                                                            |
+| `GET /api/uploads/:id/rows` | One page of the file, or of one sheet. It takes the same query as [an output's rows](results-outputs-downloads.md#endpoints-and-headers), and `formulaCellCount` is always `null`. |
 | `DELETE /api/uploads/:id`        | Removes an unattached upload and its file. An attached upload is refused, because deleting its task is how it is deleted.            |
 | `GET /api/tasks/:taskId/uploads` | A task's uploads. Not paginated, deliberately: a task holds at most five files.                                                      |
 | `POST /api/tasks`                | Accepts an optional `uploadIds` array (at most 5, no repeats). Each must exist, be unattached, and be analyzed, or no task is created. |
@@ -185,6 +192,7 @@ State-changing routes apply the same `Origin`/`Host` check as the rest of the AP
 | Code                      | Status | When                                                                                   |
 | ------------------------- | ------ | -------------------------------------------------------------------------------------- |
 | `UPLOAD_NOT_FOUND`        | 404    | The upload id does not exist.                                                          |
+| `UPLOAD_FILE_MISSING` | 410 | The file was removed from the data folder outside the app. |
 | `UPLOAD_ALREADY_ATTACHED` | 409    | The upload belongs to a task already.                                                  |
 | `UPLOAD_TOO_LARGE`        | 413    | The file passed `AUTOMATE_MAX_UPLOAD_BYTES`.                                           |
 | `UNSUPPORTED_FILE_FORMAT` | 415    | The content is not delimited text or an `.xlsx` workbook (including legacy `.xls`).   |

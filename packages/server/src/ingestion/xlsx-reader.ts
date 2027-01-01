@@ -414,6 +414,9 @@ async function* sheetsOf(context: WorkbookContext, facts: WorkbookFacts): AsyncG
       facts.sheetsRead += 1;
       yield await prepareSheet(sheet, facts.sheetsRead - 1, context);
     }
+    // A budget failure ends the last entry cleanly; the workbook must still read as failed, not as short.
+    const failed = context.translate(null);
+    if (failed !== null) throw failed;
   } catch (cause) {
     throw context.translate(cause);
   } finally {

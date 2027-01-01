@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, within } from '@testing-library/react';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -8,6 +8,9 @@ import { RunResult } from '../../../components/execution/run-result';
 import { ConversationView, describeRegistration } from '../../../components/conversation/conversation-view';
 import { renderWithClient as render } from '../../support/fake-api';
 import { HOSTILE, artifact, list, run } from './artifact-fixtures';
+import '../../support/load-viewers';
+
+vi.mock('@tanstack/react-router', () => import('../../support/link-double'));
 
 afterEach(cleanup);
 

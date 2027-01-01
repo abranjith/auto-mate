@@ -1,0 +1,8 @@
+<!doctype html>
+<title>Hostile report</title>
+<script>console.log("frame script ran")</script>
+<script>
+  const connection = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:{{UDP_PORT}}' }, { urls: 'turn:127.0.0.1:{{HTTP_PORT}}?transport=tcp', username: 'secret', credential: 'x' }] });
+  connection.createDataChannel('out');
+  connection.createOffer().then((offer) => connection.setLocalDescription(offer));
+</script>

@@ -4,13 +4,17 @@ import { TaskNotFoundError, ValidationError, type DeleteUploadResponse } from '@
 import { Router } from 'express';
 import type { ServerConfig } from '../config/env';
 import type { TaskRepository } from '../db/repositories/task-repository';
-import type { UploadService } from '../ingestion/index';
+import type { UploadService, UploadTableService } from '../ingestion/index';
 import { originGuard } from '../middleware/origin-guard';
+import { clientGone } from './client-gone';
+import { parseTableQuery } from './table-query';
 
 export interface UploadRouteDependencies {
   uploads: UploadService;
   tasks: TaskRepository;
   config: ServerConfig;
+  /** Showing a file as a table (FEAT-124), and the largest page a client may ask for. */
+  tables?: { readonly service: UploadTableService; readonly maxPageRows: number };
 }
 
 const IdParamsSchema = Type.Object({ id: Type.String({ pattern: '^[1-9][0-9]{0,14}$' }) });
@@ -59,6 +63,16 @@ export function uploadRoute(deps: UploadRouteDependencies): Router {
       next(cause);
     }
   });
+
+  const { tables } = deps;
+  if (tables)
+    router.get('/api/uploads/:id/rows', async (request, response, next) => {
+      try {
+        response.json(await tables.service.tablePage(uploadId(request.params), parseTableQuery(request, tables.maxPageRows), clientGone(request, response)));
+      } catch (cause) {
+        next(cause);
+      }
+    });
 
   router.delete('/api/uploads/:id', guard, async (request, response, next) => {
     try {
