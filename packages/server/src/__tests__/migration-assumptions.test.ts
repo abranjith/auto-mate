@@ -16,7 +16,7 @@ describe('FEAT-117 assumptions migration', () => {
     db.prepare(INSERT_REVISION).run('a'.repeat(64), 'b'.repeat(64), 'c'.repeat(64));
     const before = [db.prepare('SELECT * FROM code_version').get(), db.prepare('SELECT * FROM template_revision').get()];
     migrateDatabase(database.connection);
-    expect([db.prepare('SELECT * FROM code_version').get(), db.prepare('SELECT * FROM template_revision').get()]).toEqual([{ ...before[0], assumptions: null, declared_settings: null, access: null, access_rules_version: null, access_reasons: null }, { ...before[1], assumptions: null, declared_settings: null, restored_from_revision_number: null, access_reasons: null }]);
+    expect([db.prepare('SELECT * FROM code_version').get(), db.prepare('SELECT * FROM template_revision').get()]).toEqual([{ ...before[0], assumptions: null, declared_settings: null, access: null, access_rules_version: null, access_reasons: null, library_set_id: null }, { ...before[1], assumptions: null, declared_settings: null, restored_from_revision_number: null, access_reasons: null, library_set_id: null }]);
     expect(() => db.exec("UPDATE template_revision SET assumptions = '[]' WHERE id = 1")).toThrow(/immutable/);
     db.exec("UPDATE code_version SET assumptions = '[]' WHERE id = 1");
     expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);

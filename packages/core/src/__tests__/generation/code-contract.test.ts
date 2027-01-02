@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MANIFEST_FILENAME, MAP_RULE, OUTPUT_CONTRACT_RULES, SETTINGS_RULE, SYNTHETIC_DATA_WARNING, renderCodeContract, type CodeContractContext } from '../../generation/code-contract';
+import { MANIFEST_FILENAME, MAP_RULE, OUTPUT_CONTRACT_RULES, SETTINGS_RULE, SYNTHETIC_DATA_WARNING, LIBRARY_RULE, renderCodeContract, type CodeContractContext } from '../../generation/code-contract';
 import { SAFEGUARD_RULES, safeguardInstruction } from '../../verification/safeguard';
 import { ARTIFACT_TYPES } from '../../contracts/generation-api';
 
@@ -16,7 +16,8 @@ describe('renderCodeContract', () => {
     for (const name of DEPENDENCIES) expect(text).toContain(name);
     expect(text).toContain('Python 3.12.4');
     expect(text).toContain('for Windows');
-    expect(text).toMatch(/Do not install packages, and do not write shell scripts\./);
+    expect(text).toContain(LIBRARY_RULE);
+    expect(text).toContain('Do not write shell scripts.');
   });
 
   it('states the synthetic-data warning verbatim — the sentence a refactor most easily drops', () => {

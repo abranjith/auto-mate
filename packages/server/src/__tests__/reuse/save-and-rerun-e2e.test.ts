@@ -1,3 +1,4 @@
+import { LibrarySetRepository } from '../../db/repositories/library-set-repository';
 import { afterEach, describe, expect, it } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -45,7 +46,7 @@ describe('saving and running accepted code on a second file', () => {
     expect(templates.listFiles(saved.revision.id).map((file) => file.content)).toEqual(h.repos.versions.listFiles([h.repos.versions.findFinal(h.execution.id)!.id]).map((file) => file.content));
     expect(() => save.save(h.execution.id, {})).toThrow(expect.objectContaining({ code: 'EXECUTION_ALREADY_SAVED' }));
     const upload = await stageProfiledUpload(connection, h.store.paths, { name: 'new-sales.csv', bytes: Buffer.from(sentinelCsv()), format: 'csv' });
-    const compatibility = new CompatibilityService({ templates, reuse: h.repos.reuse, executions: h.repos.executions, uploads: h.repos.uploads, profiles: h.repos.profiles, runtime, saved: h.savedApprovals, logger: h.logger });
+    const compatibility = new CompatibilityService({ librarySets: new LibrarySetRepository(h.store.connection), templates, reuse: h.repos.reuse, executions: h.repos.executions, uploads: h.repos.uploads, profiles: h.repos.profiles, runtime, saved: h.savedApprovals, logger: h.logger });
     const checked = compatibility.checkStaged(saved.template.id, { uploadIds: [upload.id] });
     expect(checked.report.status).not.toBe('incompatible');
     const limits = getIngestionConfig();
@@ -72,7 +73,7 @@ describe('historical replay', () => {
     const save = new SaveService({ connection, executions: h.repos.executions, tasks: h.repos.tasks, versions: h.repos.versions, approvals: h.repos.approvals, verifications: h.repos.verifications, profiles: h.repos.profiles, clarifications: h.repos.clarifications, events: h.repos.events, templates, reuse: h.repos.reuse, inputs: h.inputs, saved: h.savedApprovals, logger: h.logger });
     const saved = save.save(h.execution.id, { name: 'Sales totals' });
     const upload = await stageProfiledUpload(connection, h.store.paths, { name: 'next.csv', bytes: Buffer.from(sentinelCsv()), format: 'csv' });
-    const compatibility = new CompatibilityService({ templates, reuse: h.repos.reuse, executions: h.repos.executions, uploads: h.repos.uploads, profiles: h.repos.profiles, runtime: new RuntimeEnvironmentRepository(connection), saved: h.savedApprovals, logger: h.logger });
+    const compatibility = new CompatibilityService({ librarySets: new LibrarySetRepository(h.store.connection), templates, reuse: h.repos.reuse, executions: h.repos.executions, uploads: h.repos.uploads, profiles: h.repos.profiles, runtime: new RuntimeEnvironmentRepository(connection), saved: h.savedApprovals, logger: h.logger });
     const checked = compatibility.checkStaged(saved.template.id, { uploadIds: [upload.id] });
     const limits = getIngestionConfig(); const store = new UploadFileStore(h.store.paths);
     const uploads = new UploadService({ uploads: h.repos.uploads, profiles: h.repos.profiles, store, profiler: new ProfileService({ uploads: h.repos.uploads, profiles: h.repos.profiles, store, limits, logger: h.logger }), limits, logger: h.logger });
@@ -104,7 +105,7 @@ describe('saved-task HTTP routes', () => {
     const templates = new TemplateRepository(connection);
     const history = new HistoryRepository(connection);
     const save = new SaveService({ connection, executions: h.repos.executions, tasks: h.repos.tasks, versions: h.repos.versions, approvals: h.repos.approvals, verifications: h.repos.verifications, profiles: h.repos.profiles, clarifications: h.repos.clarifications, events: h.repos.events, templates, reuse: h.repos.reuse, inputs: h.inputs, saved: h.savedApprovals, logger: h.logger });
-    const compatibility = new CompatibilityService({ templates, reuse: h.repos.reuse, executions: h.repos.executions, uploads: h.repos.uploads, profiles: h.repos.profiles, runtime: new RuntimeEnvironmentRepository(connection), saved: h.savedApprovals, logger: h.logger });
+    const compatibility = new CompatibilityService({ librarySets: new LibrarySetRepository(h.store.connection), templates, reuse: h.repos.reuse, executions: h.repos.executions, uploads: h.repos.uploads, profiles: h.repos.profiles, runtime: new RuntimeEnvironmentRepository(connection), saved: h.savedApprovals, logger: h.logger });
     const limits = getIngestionConfig(); const store = new UploadFileStore(h.store.paths);
     const uploads = new UploadService({ uploads: h.repos.uploads, profiles: h.repos.profiles, store, profiler: new ProfileService({ uploads: h.repos.uploads, profiles: h.repos.profiles, store, limits, logger: h.logger }), limits, logger: h.logger });
     const runs = new ReuseRunService({ connection, tasks: h.repos.tasks, executions: h.repos.executions, templates, reuse: h.repos.reuse, versions: h.repos.versions, uploads, inputs: h.inputs, fixtures: h.fixtureService, workspace: h.workspace, verification: h.verification, saved: h.savedApprovals, approvedStart: h.approvedStart, compatibility, registry: h.registry, logger: h.logger });
@@ -159,7 +160,7 @@ describe('AI repair boundary', () => {
     const save = new SaveService({ connection, executions: h.repos.executions, tasks: h.repos.tasks, versions: h.repos.versions, approvals: h.repos.approvals, verifications: h.repos.verifications, profiles: h.repos.profiles, clarifications: h.repos.clarifications, events: h.repos.events, templates, reuse: h.repos.reuse, inputs: h.inputs, saved: h.savedApprovals, logger: h.logger });
     const saved = save.save(h.execution.id, { name: 'Totals' });
     const upload = await stageProfiledUpload(connection, h.store.paths, { name: 'different.csv', bytes: Buffer.from(sentinelCsv()), format: 'csv' });
-    const compatibility = new CompatibilityService({ templates, reuse: h.repos.reuse, executions: h.repos.executions, uploads: h.repos.uploads, profiles: h.repos.profiles, runtime: new RuntimeEnvironmentRepository(connection), saved: h.savedApprovals, logger: h.logger });
+    const compatibility = new CompatibilityService({ librarySets: new LibrarySetRepository(h.store.connection), templates, reuse: h.repos.reuse, executions: h.repos.executions, uploads: h.repos.uploads, profiles: h.repos.profiles, runtime: new RuntimeEnvironmentRepository(connection), saved: h.savedApprovals, logger: h.logger });
     const limits = getIngestionConfig(); const store = new UploadFileStore(h.store.paths);
     const uploads = new UploadService({ uploads: h.repos.uploads, profiles: h.repos.profiles, store, profiler: new ProfileService({ uploads: h.repos.uploads, profiles: h.repos.profiles, store, limits, logger: h.logger }), limits, logger: h.logger });
     const repair = new RepairService({ connection, tasks: h.repos.tasks, executions: h.repos.executions, templates, reuse: h.repos.reuse, uploads: h.repos.uploads, profiles: h.repos.profiles, uploadService: uploads, disclosure: h.disclosure, consents: h.repos.consents, preflight: h.preflight, compatibility, registry: h.registry, logger: h.logger });

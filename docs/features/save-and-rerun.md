@@ -80,6 +80,17 @@ Your own description never replaces what you first asked. The page shows the fir
 
 **Revisions** lists every revision, the one in use first. Choose **Use this revision again** beside an older one to go back to it. Auto-Mate adds a copy as the newest revision, marked **Restored from revision 1**, and your next runs use it. The copy keeps your approval of that code, so it is not checked again unless Python or the rules changed. Nothing is removed or rewritten, so you can change your mind. Runs that already started keep their own code. If the saved task changed while the page was open, Auto-Mate shows the current revisions and asks you to look again.
 
+## Saved tasks that use added libraries
+
+A saved task keeps the exact versions of the [libraries that were added](code-generation-repair.md#adding-a-library) for it. You are not asked about them again. If their environment is no longer on disk, **Start** downloads and builds the same one first, which the page shows, and then runs the task. This needs the internet.
+
+While Auto-Mate is open, it looks the libraries of your saved tasks up at OSV once a day, in the background. Starting a task never waits for this.
+
+- **A library reported as malicious holds the task.** The page says: _A library this task uses, {name}, has been reported as malicious. Auto-Mate won't run it._ **Start** and **Run again exactly** are refused with `LIBRARY_REPORTED`. Choose **Repair with AI** to use another library. A run that has already started is not stopped.
+- **Any other new security problem is a note** on the saved task. It still runs. **Repair with AI** can move it to a newer version.
+
+Each message shows the date of the last lookup. When OSV cannot be reached, the last answer stays and Auto-Mate tries again within the hour.
+
 ## Understanding the fit check
 
 The report has three outcomes: **This file fits the saved task’s recorded shape**, **This file fits, with warnings to review**, or **This file needs choices or repair before it can run**. A blocking finding prevents a saved-code start. Warnings allow a start but may affect the result. Information records an observation or a remembered decision.

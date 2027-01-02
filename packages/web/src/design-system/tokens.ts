@@ -285,6 +285,7 @@ export const ds = {
   // Home (FEAT-119): rows under hairlines, text first and the action after it.
   homePage: 'mx-auto flex w-full max-w-[47rem] flex-col gap-8 leading-normal [overflow-wrap:anywhere]',
   homeSectionHead: 'mb-1 flex min-h-11 items-center justify-between gap-4',
+  libraryRow: 'flex flex-wrap items-center justify-between gap-3 py-3 [&>:first-child]:min-w-0',
   rowList: 'm-0 flex list-none flex-col divide-y divide-[var(--border)] p-0 [overflow-wrap:anywhere]',
   homeRow: 'flex flex-wrap items-center gap-x-4 gap-y-1 py-3 [&>:first-child]:min-w-0 [&>:first-child]:flex-[1_1_16rem]',
   rowTitle: 'font-semibold [overflow-wrap:anywhere]',

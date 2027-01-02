@@ -20,7 +20,7 @@ function copyOf(source: TemplateRevisionRow, files: readonly TemplateRevisionFil
     declaredInputs: JSON.parse(source.declaredInputs) as DeclaredInput[], declaredOutputs: JSON.parse(source.declaredOutputs) as DeclaredOutput[],
     inputContract: JSON.parse(source.inputContract) as InputContract,
     runtimeFingerprint: source.runtimeFingerprint, runtimeDetail: JSON.parse(source.runtimeDetail) as unknown, readsWallClock: source.readsWallClock,
-    assumptions: parseStatedAssumptions(source.assumptions), declaredSettings: parseDeclaredSettings(source.declaredSettings), accessReasons: source.accessReasons,
+    assumptions: parseStatedAssumptions(source.assumptions), declaredSettings: parseDeclaredSettings(source.declaredSettings), accessReasons: source.accessReasons, librarySetId: source.librarySetId,
     files: files.map(({ path, role, content }) => ({ path, role: role as 'script' | 'test' | 'support', content })),
   };
 }

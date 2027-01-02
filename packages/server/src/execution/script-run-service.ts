@@ -90,7 +90,7 @@ export interface ScriptRunServiceDependencies {
   readonly scriptRuns: ScriptRunRepository;
   readonly runner: PythonRunner;
   readonly probe: RuntimeProbe;
-  readonly provisioner?: Pick<RuntimeProvisioner, 'ensureRuntime' | 'getReadiness' | 'getLauncherDigest'>;
+  readonly provisioner?: Pick<RuntimeProvisioner, 'ensureRuntime' | 'getReadiness' | 'getLauncherDigest' | 'scriptDirectory'>;
   /** FEAT-106's projection: rewrites a version's files from the database. @returns The absolute attempt directory. */
   readonly project: (versionId: number) => string;
   readonly paths: AppPaths;
@@ -153,11 +153,12 @@ export class ScriptRunService {
     let row: ScriptRunRow;
     let version: CodeVersionWithFiles;
     try {
+      const { librarySetId } = this.deps.versions.findFinal(executionId)!;
       if (this.deps.provisioner) {
-        const prepared = await this.deps.provisioner.ensureRuntime('script', signal);
-        const readiness = this.deps.provisioner.getReadiness('script');
+        const prepared = await this.deps.provisioner.ensureRuntime('script', signal, librarySetId);
+        const readiness = this.deps.provisioner.getReadiness('script', librarySetId);
         if (!readiness.ready) throw new RuntimeNotPreparedError('script');
-        verifyLauncher(this.deps.paths.envDir, this.deps.provisioner.getLauncherDigest());
+        verifyLauncher(this.deps.provisioner.scriptDirectory(librarySetId), this.deps.provisioner.getLauncherDigest(librarySetId));
         runtimeLockDigest = prepared.row.lockDigest;
         if (prepared.prepared) this.deps.publish(executionId, { type: 'runtime_prepared', kind: 'script', pythonVersion: prepared.row.pythonVersion, packageCount: JSON.parse(prepared.row.packageJson ?? '[]').length as number, at: new Date().toISOString() });
       }
@@ -199,7 +200,7 @@ export class ScriptRunService {
     rmSync(dirs.output, { recursive: true, force: true });
     mkdirSync(dirs.output, { recursive: true });
     const contentDigest = computeVersionDigest(version.files.map((file) => ({ path: file.path, sha256: sha(file.content) })));
-    const runtime = await this.deps.probe.probe(signal, { fresh: true, codeOnly: true });
+    const runtime = await this.deps.probe.probe(signal, { fresh: true, codeOnly: true, librarySetId: version.librarySetId });
     const row = this.deps.scriptRuns.openGated({ executionId, codeVersionId: version.id, contentDigest, runtimeFingerprint: runtime.fingerprint, dirPath: `runs/${executionId}`, inputs });
     this.deps.logger.info({ executionId, codeVersionId: version.id, digest: shortDigest(contentDigest), fingerprint: shortDigest(runtime.fingerprint), inputCount: inputs.length }, 'script run opened');
     return row;
@@ -209,7 +210,7 @@ export class ScriptRunService {
     try {
       const execution = this.deps.executions.getById(executionId)!;
       const settings = runSettingsEnvironment(version, execution);
-      return await this.deps.runner.run({ executionId, workingDir: versionDir, args: [version.entrypoint], env: { AUTOMATE_INPUT_DIR: dirs.input, AUTOMATE_OUTPUT_DIR: dirs.output, ...executionAsOfEnvironment(execution), ...settings }, timeoutMs: this.deps.timeoutMs ?? SCRIPT_RUN_TIMEOUT_MS, signal });
+      return await this.deps.runner.run({ executionId, workingDir: versionDir, args: [version.entrypoint], env: { AUTOMATE_INPUT_DIR: dirs.input, AUTOMATE_OUTPUT_DIR: dirs.output, ...executionAsOfEnvironment(execution), ...settings }, librarySetId: version.librarySetId, timeoutMs: this.deps.timeoutMs ?? SCRIPT_RUN_TIMEOUT_MS, signal });
     } catch (cause) {
       const startFailureCode = cause instanceof AutoMateError ? cause.code : ERROR_CODES.RUN_START_FAILED;
       this.deps.logger.warn({ executionId, code: startFailureCode }, 'script run could not start');

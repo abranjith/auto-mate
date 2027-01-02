@@ -102,7 +102,7 @@ export async function runVerificationPass(deps: PassDependencies, inputs: PassIn
   ledger.record('contract_inputs', checkInputs(inputs.version, inputs.uploads));
   ledger.record('contract_outputs', checkOutputs(inputs.version));
   if (!signal.aborted) await staticChecks(deps, integrity.versionDir, ledger, signal);
-  if (!signal.aborted) ledger.record('tests', await runTestCheck({ runner: deps.runner, executionId: inputs.executionId, versionDir: integrity.versionDir, fixtures: integrity.fixtures, verifyDir: inputs.verifyDir, timeoutMs: deps.limits.testRunTimeoutMs, runEnv: inputs.runEnv, signal }));
+  if (!signal.aborted) ledger.record('tests', await runTestCheck({ runner: deps.runner, executionId: inputs.executionId, versionDir: integrity.versionDir, fixtures: integrity.fixtures, verifyDir: inputs.verifyDir, timeoutMs: deps.limits.testRunTimeoutMs, librarySetId: inputs.version.librarySetId, runEnv: inputs.runEnv, signal }));
   const interrupted = signal.aborted;
   return { checks: ledger.complete(interrupted ? 'Not run: checking was stopped first.' : 'Not run.'), interrupted };
 }

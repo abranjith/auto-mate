@@ -24,7 +24,7 @@ const request = (args: readonly string[] = ['main.py']) => ({ executionId: 1, wo
 function setup(behavior: (command: string, args: readonly string[]) => FakeBehavior = () => ({ exitCode: 0 }), platform: NodeJS.Platform = 'win32') {
   const fake = fakeSpawn(behavior);
   const launcher = deployLauncher(envDir);
-  const provisioner = { ensureRuntime: vi.fn(async () => ({ row: {} as never, prepared: false })), getReadiness: vi.fn(() => ({ ready: true, environment: { kind: 'script' as const, status: 'ready' as const, pythonVersion: PINNED_PYTHON_VERSION, uvVersion: 'uv 0.11.32', fingerprint: 'f', lockDigest: 'a', packageCount: 0, packages: [], preparedAt: null, failureReason: null }, reason: null })), probeUv: vi.fn(async () => 'uv 0.11.32'), getLauncherDigest: () => launcher.digest };
+  const provisioner = { ensureRuntime: vi.fn(async () => ({ row: {} as never, prepared: false })), getReadiness: vi.fn(() => ({ ready: true, environment: { kind: 'script' as const, status: 'ready' as const, pythonVersion: PINNED_PYTHON_VERSION, uvVersion: 'uv 0.11.32', fingerprint: 'f', lockDigest: 'a', packageCount: 0, packages: [], preparedAt: null, failureReason: null }, reason: null })), probeUv: vi.fn(async () => 'uv 0.11.32'), scriptDirectory: () => '', getLauncherDigest: () => launcher.digest };
   const runner = new UvPythonRunner({ envDir, provisioner, platform, processes: new ProcessRunner({ spawn: fake.spawn, platform, killGroup: fake.kill }), baseEnv: { FORCE_COLOR: '1', PythonPath: 'C:/theirs', PYTHONPATH: 'C:/theirs', PATH: 'C:/bin', AUTOMATE_HOME: 'C:/secret', OPENAI_API_KEY: 'secret' } });
   return { fake, runner, provisioner, launcher };
 }
@@ -89,7 +89,7 @@ describe('UvPythonRunner', () => {
     const failed = { exitCode: null, stdout: '', stderr: '', droppedBytes: 0, durationMs: 1, timedOut: false, aborted: false, limitBreached: null, spawnError: new Error('spawn uv ENOENT') } as Awaited<ReturnType<ProcessRunner['run']>>;
     const run = vi.spyOn(processes, 'run').mockResolvedValue(failed);
     const launcher = deployLauncher(envDir);
-    const provisioner = { ensureRuntime: vi.fn(), getReadiness: () => ({ ready: true, environment: null }), probeUv: vi.fn(), getLauncherDigest: () => launcher.digest } as never;
+    const provisioner = { ensureRuntime: vi.fn(), getReadiness: () => ({ ready: true, environment: null }), probeUv: vi.fn(), scriptDirectory: () => '', getLauncherDigest: () => launcher.digest } as never;
     const runner = new UvPythonRunner({ envDir, provisioner, platform: 'win32', processes });
     const error = await runner.run(request()).catch((cause: unknown) => cause) as PythonRuntimeUnavailableError;
     expect(error).toBeInstanceOf(PythonRuntimeUnavailableError);

@@ -1,10 +1,10 @@
-import { answerKind, ClarificationInvalidAnswerError, ClarificationLimitReachedError, ClarificationNotFoundError, ClarificationNotPendingError, FOLLOW_UP_GUIDANCE, MAX_ANSWER_CHARS, MAX_FOLLOW_UP_DEPTH, WaitingCapacityReachedError, type ConversationEvent, type FindingOption, type UnnumberedConversationEvent } from '@automate/core';
+import { answerKind, ClarificationInvalidAnswerError, ClarificationLimitReachedError, ClarificationNotFoundError, ClarificationNotPendingError, FOLLOW_UP_GUIDANCE, MAX_ANSWER_CHARS, MAX_FOLLOW_UP_DEPTH, WaitingCapacityReachedError, parseLibraryQuestionKey, type ConversationEvent, type FindingOption, type UnnumberedConversationEvent } from '@automate/core';
 import type { ClarificationRepository, ClarificationWithQuestions, NewQuestion } from '../db/repositories/clarification-repository';
 import type { ConversationEventRepository } from '../db/repositories/conversation-event-repository';
 import type { ExecutionRepository } from '../db/repositories/execution-repository';
 import type { Logger } from 'pino';
 
-interface Pending { readonly resolve: (value: unknown) => void; readonly reject: (reason: Error) => void }
+interface Pending { readonly resolve: (settled: ClarificationWithQuestions) => void; readonly reject: (reason: Error) => void }
 export interface ClarificationServiceDependencies {
   readonly clarifications: ClarificationRepository;
   readonly executions: ExecutionRepository;
@@ -36,8 +36,21 @@ export class ClarificationService {
     const count = this.deps.clarifications.countAgentQuestions(executionId);
     if (count + resolved.filter(({ followUpOfQuestionId }) => followUpOfQuestionId === null).length > this.deps.maxAgentClarifications) return this.decline(executionId, callId, resolved.map((question) => ({ ...question, followUpOfQuestionId: null })), 'question_limit', new ClarificationLimitReachedError(this.deps.maxAgentClarifications).message);
     if (this.deps.waitingCount() >= this.deps.maxWaitingExecutions) return this.decline(executionId, callId, resolved.map((question) => ({ ...question, followUpOfQuestionId: null })), 'waiting_capacity', new WaitingCapacityReachedError(this.deps.maxWaitingExecutions).message);
-    const batch = this.deps.clarifications.open({ executionId, source: 'agent', callId, questions: resolved });
-    this.deps.logger?.info({ executionId, clarificationId: batch.id, questionCount: batch.questions.length, acceptedFollowUpCount: acceptedParents.size }, 'Clarification asked');
+    return answersOf(await this.wait(executionId, callId, resolved, acceptedParents.size));
+  }
+
+  /**
+   * Ask whether libraries may be added (FEAT-123). These questions do not use up the AI's own.
+   * @returns The answered batch, or null when too many runs are already waiting and nobody was asked.
+   */
+  async askAboutLibraries(executionId: number, callId: string, questions: readonly NewQuestion[]): Promise<ClarificationWithQuestions | null> {
+    return this.deps.waitingCount() >= this.deps.maxWaitingExecutions ? null : this.wait(executionId, callId, questions);
+  }
+
+  /** Store the questions, park the run, and wait for the person. */
+  private wait(executionId: number, callId: string, questions: readonly NewQuestion[], acceptedFollowUpCount = 0): Promise<ClarificationWithQuestions> {
+    const batch = this.deps.clarifications.open({ executionId, source: 'agent', callId, questions });
+    this.deps.logger?.info({ executionId, clarificationId: batch.id, questionCount: batch.questions.length, acceptedFollowUpCount }, 'Clarification asked');
     this.deps.executions.transitionStatus(executionId, 'waiting');
     this.emit(executionId, { type: 'state_changed', from: 'generating', to: 'waiting', at: new Date().toISOString() });
     this.emit(executionId, { type: 'clarification_requested', clarificationId: batch.id, at: new Date().toISOString() });
@@ -54,6 +67,9 @@ export class ClarificationService {
     for (const answer of trimmed) {
       if (!answer.value) throw new ClarificationInvalidAnswerError('Type an answer or pick one of the choices.');
       if (answer.value.length > MAX_ANSWER_CHARS) throw new ClarificationInvalidAnswerError(`Answers must be ${MAX_ANSWER_CHARS} characters or fewer.`);
+      const question = batch.questions.find(({ id: questionId }) => questionId === answer.questionId)!;
+      // Free text is never read as a yes.
+      if (parseLibraryQuestionKey(question.findingKey) && !optionsOf(question)!.some(({ value }) => value === answer.value)) throw new ClarificationInvalidAnswerError('Choose whether to add this library.');
     }
     const settled = this.deps.clarifications.answer(id, trimmed);
     const kinds = settled.questions.map((question) => answerKind({ answer: question.answer, answerSource: question.answerSource as 'user' | 'default' | 'seeded' | null, options: question.options ? JSON.parse(question.options) as FindingOption[] : null }));
@@ -61,12 +77,7 @@ export class ClarificationService {
     this.emit(batch.executionId, { type: 'clarification_answered', clarificationId: id, at: new Date().toISOString() });
     this.deps.executions.transitionStatus(batch.executionId, 'generating');
     this.emit(batch.executionId, { type: 'state_changed', from: 'waiting', to: 'generating', at: new Date().toISOString() });
-    const resultAnswers = settled.questions.map((question) => {
-      const options = question.options ? JSON.parse(question.options) as FindingOption[] : null;
-      const kind = answerKind({ answer: question.answer, answerSource: question.answerSource as 'user' | 'default' | 'seeded' | null, options });
-      return { questionId: question.id, question: question.promptText, answer: question.answer, answeredWith: kind, ...(kind === 'choice' ? { choiceLabel: options?.find(({ value }) => value === question.answer)?.label } : {}) };
-    });
-    this.pending.get(id)?.resolve({ answers: resultAnswers, ...(resultAnswers.some(({ answeredWith }) => answeredWith === 'own_words') ? { guidance: FOLLOW_UP_GUIDANCE } : {}) });
+    this.pending.get(id)?.resolve(settled);
     this.pending.delete(id);
     return settled;
   }
@@ -99,4 +110,16 @@ export class ClarificationService {
     if (this.deps.publish) { this.deps.publish(executionId, event); return; }
     this.deps.events.append(executionId, { ...event, seq: this.deps.events.maxSeq(executionId) + 1 } as ConversationEvent);
   }
+}
+
+const optionsOf = (question: { readonly options: string | null }): FindingOption[] | null => (question.options ? JSON.parse(question.options) as FindingOption[] : null);
+
+/** The answers as the AI reads them, with a hint when one is in the person's own words. */
+function answersOf(settled: ClarificationWithQuestions): unknown {
+  const answers = settled.questions.map((question) => {
+    const options = optionsOf(question);
+    const kind = answerKind({ answer: question.answer, answerSource: question.answerSource as 'user' | 'default' | 'seeded' | null, options });
+    return { questionId: question.id, question: question.promptText, answer: question.answer, answeredWith: kind, ...(kind === 'choice' ? { choiceLabel: options?.find(({ value }) => value === question.answer)?.label } : {}) };
+  });
+  return { answers, ...(answers.some(({ answeredWith }) => answeredWith === 'own_words') ? { guidance: FOLLOW_UP_GUIDANCE } : {}) };
 }

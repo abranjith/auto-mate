@@ -27,6 +27,8 @@ import type { ClarificationRepository } from './db/repositories/clarification-re
 import { generationRoute } from './routes/generation-route';
 import type { GenerationService } from './generation/index';
 import { verificationRoute, type VerificationRouteDependencies } from './routes/verification-route';
+import type { LibrarySetRepository } from './db/repositories/library-set-repository';
+import { libraryRoute, type LibraryRouteDependencies } from './routes/library-route';
 import { runtimeRoute, type RuntimeRouteDependencies } from './routes/runtime-route';
 import { artifactRoute, type ArtifactRouteDependencies } from './routes/artifact-route';
 import { historyRoute, type HistoryRouteDependencies } from './routes/history-route';
@@ -60,6 +62,8 @@ export interface AppDependencies {
   /** Verification, the approval gate, the real run, and the review (FEAT-107); mounted with the conversation routes. */
   verification?: Omit<VerificationRouteDependencies, 'config'>;
   runtime?: Omit<RuntimeRouteDependencies, 'config'>;
+  /** Settings: the libraries a person allowed (FEAT-123), and what the checks found about a library in question. */
+  libraries?: Omit<LibraryRouteDependencies, 'config'> & { readonly sets: LibrarySetRepository };
   /** Run outputs: lists, previews, bytes, and archives (FEAT-109). Read-only GETs, mounted on their own. */
   artifacts?: Omit<ArtifactRouteDependencies, 'logger'>;
   history?: Omit<HistoryRouteDependencies, 'logger'>;
@@ -86,6 +90,7 @@ export function createApp(deps: AppDependencies): Express {
         : next(),
     );
     if (deps.runtime) app.use(runtimeRoute({ ...deps.runtime, config: deps.serverConfig }));
+    if (deps.libraries) app.use(libraryRoute({ allowed: deps.libraries.allowed, config: deps.serverConfig }));
   }
   if (deps.agent) {
     app.use(agentRoute({ ...deps.agent, paths: deps.paths, logger: deps.logger }));
@@ -120,7 +125,7 @@ export function createApp(deps: AppDependencies): Express {
     );
     if (deps.disclosure) {
       app.use(disclosureRoute({ disclosure: deps.disclosure.service, transmissions: deps.disclosure.transmissions, consents: deps.disclosure.consents }));
-      app.use(clarificationRoute({ clarifications: deps.disclosure.clarifications, service: deps.disclosure.clarificationService }));
+      app.use(clarificationRoute({ clarifications: deps.disclosure.clarifications, service: deps.disclosure.clarificationService, ...(deps.libraries ? { librarySets: deps.libraries.sets } : {}) }));
     }
     if (deps.generation) app.use(generationRoute({ generation: deps.generation.service, config: deps.serverConfig, ...gate }));
     if (deps.verification) app.use(verificationRoute({ ...deps.verification, config: deps.serverConfig, ...(readiness ? { isConnected: async () => (await readiness.current()).status !== 'unconfigured' } : {}) }));

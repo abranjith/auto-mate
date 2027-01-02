@@ -109,7 +109,7 @@ export class VerificationService {
     const signal = options.signal ?? new AbortController().signal;
     const version = this.finalVersion(executionId);
     if (this.deps.state.current(executionId) === 'pending') this.deps.state.move(executionId, 'verifying');
-    const runtime = await this.probe(executionId, signal, options);
+    const runtime = await this.probe(executionId, version.librarySetId, signal, options);
     if (!runtime) return undefined;
     const existing = this.deps.verifications.findByScope(version.id, runtime.fingerprint);
     if (existing && INCONCLUSIVE.includes(existing.status as VerificationStatus)) this.deps.verifications.discardInconclusive(existing.id);
@@ -141,9 +141,9 @@ export class VerificationService {
   }
 
   /** Probe the runtime; a missing uv or Python fails a run already handed off, and is thrown to a person re-verifying. */
-  private async probe(executionId: number, signal: AbortSignal, options: VerifyOptions): Promise<ProbedRuntime | undefined> {
+  private async probe(executionId: number, librarySetId: number | null, signal: AbortSignal, options: VerifyOptions): Promise<ProbedRuntime | undefined> {
     try {
-      return await this.deps.probe.probe(signal, { fresh: options.fresh === true || options.force === true });
+      return await this.deps.probe.probe(signal, { fresh: options.fresh === true || options.force === true, librarySetId });
     } catch (cause) {
       const error = cause instanceof AutoMateError ? { code: cause.code, message: cause.message } : { code: ERROR_CODES.PYTHON_RUNTIME_UNAVAILABLE, message: 'The Python environment could not be inspected, so the code could not be checked. Make sure uv and Python 3.11 or newer are installed, then try again.' };
       this.deps.logger.warn({ executionId, code: error.code }, 'runtime probe failed before verification');

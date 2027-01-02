@@ -73,6 +73,7 @@ function lazyProvisioner() {
     ensureRuntime: (kind: 'script' | 'verify', signal: AbortSignal) => ref.current!.ensureRuntime(kind, signal),
     getReadiness: (kind: 'script' | 'verify') => ref.current!.getReadiness(kind),
     getLauncherDigest: () => ref.current!.getLauncherDigest(),
+    scriptDirectory: (librarySetId: number | null) => ref.current!.scriptDirectory(librarySetId),
   };
   return { ref, proxy };
 }

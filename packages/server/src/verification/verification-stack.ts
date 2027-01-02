@@ -33,6 +33,7 @@ import { TemplateApprovalRepository } from '../db/repositories/template-approval
 import { ApprovedStart } from '../reuse/approved-start';
 import { SavedApprovals } from '../reuse/saved-approvals';
 import { ExecutionReuseRepository } from '../db/repositories/execution-reuse-repository';
+import { LibrarySetRepository } from '../db/repositories/library-set-repository';
 import { RuntimeProvisioner } from '../execution/runtime-provisioner';
 import { RuntimeEnvironmentRepository } from '../db/repositories/runtime-environment-repository';
 import type { CodeWorkspace } from '../generation/code-workspace';
@@ -117,7 +118,7 @@ export function createVerificationStack(deps: VerificationStackDependencies) {
   const verification = new VerificationService({ executions: deps.executions, versions: deps.versions, verifications, fixtures: new SyntheticFixtureRepository(connection), uploads: deps.uploads, inputs, reuse, profiles: deps.profiles, probe, pass, paths, state, publish, track, logger, timeoutMs: config.verificationTimeoutMs });
   const templates = new TemplateRepository(connection);
   const savedApprovals = new SavedApprovals({ approvals: new TemplateApprovalRepository(connection), templates });
-  const intents = new RunIntentService({ executions: deps.executions, versions: deps.versions, verifications, uploads: deps.uploads, inputResolver: inputs, reuse, profiles: deps.profiles, clarifications: new ClarificationRepository(connection), templates });
+  const intents = new RunIntentService({ librarySets: new LibrarySetRepository(connection), executions: deps.executions, versions: deps.versions, verifications, uploads: deps.uploads, inputResolver: inputs, reuse, profiles: deps.profiles, clarifications: new ClarificationRepository(connection), templates });
   const runs = new ScriptRunService({ executions: deps.executions, versions: deps.versions, uploads: deps.uploads, inputs, scriptRuns, runner: deps.runner, probe, provisioner, project: (id) => deps.workspace.project(id), paths, state, publish, track, logger, timeoutMs: config.scriptRunTimeoutMs, maxOutputBytes: config.maxRunOutputBytes, registrar, artifacts, evidence });
   const approval = new ApprovalService({ executions: deps.executions, approvals, intents, probe, state, publish, assertCapacity: () => deps.registry().assertCapacity(), onApproved: (id) => { runs.start(id); }, reverify: (id) => { verification.start(id); }, rememberSaved: savedRunApproval(reuse, templates, savedApprovals), logger });
   const approvedStart = new ApprovedStart({ executions: deps.executions, reuse, versions: deps.versions, approvals, saved: savedApprovals, probe, scriptRuns: runs, publish, logger });

@@ -60,14 +60,14 @@ describe('CodeGenerationRunStrategy', () => {
     expect(h.repos.transmissions.listByExecution(h.execution.id).map(({ kind }) => kind)).toEqual(['context']);
   });
 
-  it('registers exactly five tools and names them in the system prompt', async () => {
+  it('registers exactly six tools and names them in the system prompt', async () => {
     const h = await harness();
     await h.run();
     const opened = h.provider.opened[0]!;
-    expect(opened.customTools!.map(({ name }) => name)).toEqual(['request_clarification', 'write_script', 'write_test', 'run_tests', 'finalize_script']);
+    expect(opened.customTools!.map(({ name }) => name)).toEqual(['request_clarification', 'write_script', 'write_test', 'run_tests', 'finalize_script', 'request_library']);
     expect(opened.systemPrompt).toBe(GENERATION_SYSTEM_PROMPT);
     expect(opened.systemPrompt).toContain(CLARIFICATION_STYLE_RULES);
-    for (const name of ['write_script', 'write_test', 'run_tests', 'finalize_script', 'request_clarification']) expect(opened.systemPrompt).toContain(name);
+    for (const name of ['write_script', 'write_test', 'run_tests', 'finalize_script', 'request_clarification', 'request_library']) expect(opened.systemPrompt).toContain(name);
   });
 
   it('writes one fixture per attached upload, named like the upload', async () => {

@@ -50,6 +50,11 @@ export class CodeWorkspace {
     return this.deps.versions.findDraft(executionId) ?? this.deps.versions.openDraft(executionId, this.deps.versions.nextAttemptNumber(executionId));
   }
 
+  /** Use these libraries for the draft and everything the execution writes after it. */
+  useLibraries(executionId: number, librarySetId: number): void {
+    this.deps.versions.setLibraries(this.currentDraft(executionId).id, librarySetId);
+  }
+
   /**
    * Store one file in the draft, replacing a file already at that path.
    *

@@ -6,7 +6,7 @@
 // consent snapshot, records the one `context` transmission receipt, and owns
 // the single `assemblePromptContext` call — this strategy only adds the code
 // contract (as application text) and a retry's guidance (as the person's
-// words) to that same call, then registers the four generation tools beside
+// words) to that same call, then registers the generation tools beside
 // `request_clarification`.
 //
 // Order matters: consent is verified BEFORE any fixture is written, so a
@@ -61,12 +61,12 @@ export interface CodeGenerationRunStrategyDependencies {
 /** The role, the tools, and the clarification rule, as the system prompt. */
 export const GENERATION_SYSTEM_PROMPT = [
   'You are Auto-Mate\'s code generation agent. You turn a person\'s plain-English request about their file into a Python script, test it, and hand it back.',
-  'You have exactly five tools: write_script, write_test, run_tests, finalize_script, and request_clarification. You cannot read files, run commands, or reach the network yourself; the application stores what you write and runs your tests for you against synthetic data.',
+  'You have exactly six tools: write_script, write_test, run_tests, finalize_script, request_library, and request_clarification. You cannot read files, run commands, or reach the network yourself; the application stores what you write and runs your tests for you against synthetic data.',
   'Follow the CODE CONTRACT in the request exactly.',
   CLARIFICATION_STYLE_RULES,
 ].join('\n');
 
-/** Approved context plus the code contract, the fixtures, and the four generation tools. */
+/** Approved context plus the code contract, the fixtures, and the generation tools. */
 export class CodeGenerationRunStrategy implements RunStrategy {
   constructor(private readonly deps: CodeGenerationRunStrategyDependencies) {}
 

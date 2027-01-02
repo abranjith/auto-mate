@@ -24,7 +24,7 @@ export class SafeguardedPythonRunner implements PythonRunner {
   probe(): Promise<PythonRuntimeInfo> { return this.inner.probe(); }
 
   /** Passes through: no generated code is involved. */
-  ensureEnvironment(signal: AbortSignal): Promise<void> { return this.inner.ensureEnvironment(signal); }
+  ensureEnvironment(signal: AbortSignal, librarySetId: number | null = null): Promise<void> { return this.inner.ensureEnvironment(signal, librarySetId); }
 
   /**
    * Check, then run. The application's own runtime probe is the only code let through unread.

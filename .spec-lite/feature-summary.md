@@ -119,7 +119,7 @@ Source spec: [spec.md](features/FEAT-117-results_a_person_can_judge/spec.md)
 
 The approval panel **Run this on your file?** shows what the run will read, what it will make, what it will use (FEAT-123), what was assumed (each choice with its source), warnings in plain words, and the three fixed caveats. Digests, checks, and the runtime line appear only with technical details on. `finalize_script` takes up to 10 `assumptions` of 300 characters; a missing record is said to be missing, never shown as none. A default changed in the disclosure review is recorded as the person's and used, and a saved task keeps the stated assumptions.
 
-**FEAT-123 — Checked Code and Approved Access** _(updated: 2027-01-01 by implement; TASK-001 to 006 of 10 built)_
+**FEAT-123 — Checked Code and Approved Access** _(updated: 2027-01-01 by implement; TASK-001 to 009 of 10 built)_
 Source spec: [spec.md](features/FEAT-123-restricted_runner/spec.md)
 
 The fixed rules return two lists. **Findings** must be rewritten: access that is hidden, and places nobody can approve (Auto-Mate's data, `localhost`, password and key stores, startup folders, programs that run other code). **Access** is what the code names plainly: websites, other folders, and other programs. `finalize_script` needs a reason for each entry and refuses a reason for something unused. The approval shows them under **What it will use**; a run from before this says it was not recorded. **Ask for another way** cancels and starts the next request with "Do this without using …". An approved run has no extra guard.
@@ -130,7 +130,13 @@ The fixed rules return two lists. **Findings** must be rewritten: access that is
 - `requests`, `beautifulsoup4`, and `lxml` are included libraries.
 - Approved saved code starts at once; see FEAT-111.
 
-Not built yet: added libraries and their checks (TASK-007 to 009), and the final measurements (TASK-010).
+**Added libraries.** `request_library` takes one to five names and a reason. `LibraryService` chooses versions with uv and checks known problems (OSV), origin and age (PyPI), and ready-built files; a failed check is told to the AI and asks nothing. Popular libraries (fixed list) and ones allowed before from the same owner are added without a question; others wait in `waiting` with **Add it** / **Don't add it**, outside the AI's question limit. Each combination is a `library_set` with its own environment under `envs/`; code versions and saved revisions point to it, and every later step uses it. Approval lists the libraries under **What it will use**. Settings lists the allowed ones with **Remove**.
+
+- A saved task rebuilds a missing environment from the stored lock, with a step in the run, and asks nothing.
+- Sets of saved tasks are looked up at OSV once a day in the background. A malicious report refuses **Start** and **Run again exactly** with `LIBRARY_REPORTED` and offers **Repair with AI**; other new problems are a note. Running work is not stopped.
+- Environments unused for 30 days are removed, never while a run is active.
+
+Not built yet: the final measurements and the wording sweep (TASK-010).
 
 **FEAT-118 — Safeguards for Unrestricted Runs** _(updated: 2027-01-01 by implement)_
 Source spec: [spec.md](features/FEAT-118-safeguards_for_unrestricted_runs/spec.md)

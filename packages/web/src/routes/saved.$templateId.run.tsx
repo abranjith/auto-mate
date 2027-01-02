@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
-import { ERROR_CODES, describeSavedStart, renderMappingInstructions, type RepairMapping, type SavedStart, type TemplateDetailResponse, type UploadResponse } from '@automate/core';
+import { ERROR_CODES, describeSavedStart, renderMappingInstructions, type LibraryNotice as LibraryNews, type RepairMapping, type SavedStart, type TemplateDetailResponse, type UploadResponse } from '@automate/core';
 import { getCompatibility, startTemplateRepair, startTemplateRun, useTemplate } from '../api/template-queries';
 import { SlotComposer } from '../components/saved/slot-composer';
 import { AsOfField } from '../components/saved/as-of-field';
@@ -12,6 +12,7 @@ import { AccessList } from '../components/verification/access-list';
 import { RepairReview } from '../components/saved/repair-review';
 import { SettingsForm } from '../components/saved/settings-form';
 import { carryOver, readDraft, type SettingsDraft } from '../components/saved/settings-draft';
+import { LibraryNotice } from '../components/libraries/library-notice';
 import { ds } from '../design-system/tokens';
 
 const NO_MAPPING: RepairMapping = { columns: [], sheets: [], decisions: [], note: null };
@@ -49,6 +50,8 @@ function useStart(id: number, reload: { compatibility: () => void; template: () 
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The saved task could not start.');
       if ((cause as { code?: string }).code === ERROR_CODES.COMPATIBILITY_STALE) await catchUp();
+      // The report arrived after this page was opened. The new data shows it, with what to do.
+      if ((cause as { code?: string }).code === ERROR_CODES.LIBRARY_REPORTED) await reload.template();
       starting.current = false;
     } finally { setPending(false); }
   };
@@ -56,8 +59,10 @@ function useStart(id: number, reload: { compatibility: () => void; template: () 
 }
 
 /** The end of the panel: what the code uses, what happens next, **Start**, and why it cannot start yet. */
-function StartRow({ saved, pending, blocked, onStart, onRepair }: { saved: SavedStart | null; pending: boolean; blocked: boolean; onStart: () => void; onRepair: () => void }) {
-  return <>{saved?.access ? <div className={ds.stackTight}><h2 className={ds.fieldLabel}>What it will use</h2><AccessList access={saved.access} /></div> : null}
+function StartRow({ saved, notice, pending, blocked, onStart, onRepair }: { saved: SavedStart | null; notice: LibraryNews | null; pending: boolean; blocked: boolean; onStart: () => void; onRepair: () => void }) {
+  if (notice?.reported) return <LibraryNotice notice={notice}><button type="button" className={ds.btnMain} onClick={onRepair}>Repair with AI</button></LibraryNotice>;
+  return <>{saved?.access || saved?.libraries ? <div className={ds.stackTight}><h2 className={ds.fieldLabel}>What it will use</h2><AccessList access={saved.access} libraries={saved.libraries} /></div> : null}
+    <LibraryNotice notice={notice} />
     {saved ? <p className={ds.smallMuted}>{describeSavedStart(saved)}</p> : null}
     <div className={ds.row}><button type="button" className={ds.btnMain} disabled={pending || blocked} {...(blocked ? { 'aria-describedby': 'why-not-start' } : {})} onClick={onStart}>{pending ? 'Starting…' : 'Start'}</button>
       <button type="button" className={ds.btnPlain} onClick={onRepair}>Repair with AI instead</button>
@@ -96,7 +101,7 @@ function RunForm({ id, detail, refetch }: { id: number; detail: TemplateDetailRe
     {run.reset ? <p role="status" className={ds.noteWarning}>The saved task changed, so a setting you entered is back at its usual value.</p> : null}
     <AsOfField date={date} onChange={setDate} zone={zone} />
     {run.error ? <p role="alert" className={ds.dangerText}>{run.error}</p> : null}
-    {checked && !repairing && !outdated ? <StartRow saved={checked.start} pending={run.pending} blocked={values === null} onStart={start} onRepair={() => setReview(true)} /> : null}
+    {checked && !repairing && !outdated ? <StartRow saved={checked.start} notice={detail.libraries} pending={run.pending} blocked={values === null} onStart={start} onRepair={() => setReview(true)} /> : null}
     {checked && repairing ? <><MappingForm report={checked.report} uploads={slots} value={mapping} onChange={setMapping} /><InstructionPreview mapping={mapping} contract={contract} />
       {review ? null : <div><button type="button" className={ds.btnMain} onClick={() => setReview(true)}>Continue to review</button></div>}</> : null}
   </section>

@@ -147,7 +147,7 @@ describe('what stays private and what stays put', () => {
   it('leaves a task with a file exactly as it was', async () => {
     const h = await createGenerationHarness({ onHandOff: () => undefined }); open.push(h);
     const wrapped = await h.miniApps.strategy.buildRun(h.task, h.execution);
-    expect(wrapped.customTools.map(({ name }) => name)).toEqual(['request_clarification', 'write_script', 'write_test', 'run_tests', 'finalize_script']);
+    expect(wrapped.customTools.map(({ name }) => name)).toEqual(['request_clarification', 'write_script', 'write_test', 'run_tests', 'finalize_script', 'request_library']);
     expect(wrapped.prompt).toBe((await h.strategy.buildRun(h.task, h.execution)).prompt);
     expect(wrapped.prompt).not.toContain('APP RULES');
   });

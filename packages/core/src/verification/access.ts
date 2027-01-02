@@ -42,6 +42,8 @@ export interface ShownAccess extends AccessEntry {
 
 /** Shown when the rules found nothing outside the run's own folders. */
 export const NO_ACCESS_SENTENCE = 'Only your attached files. Auto-Mate found no websites, other folders, other programs, or added libraries.';
+/** Shown under the added libraries when the code itself uses nothing else. */
+export const NO_ACCESS_BUT_LIBRARIES = 'Besides your attached files, Auto-Mate found no websites, other folders, or other programs in the code.';
 /** Shown for a run made before access was recorded. */
 export const ACCESS_NOT_RECORDED = 'What this code uses was not recorded, because the run is older than this check.';
 

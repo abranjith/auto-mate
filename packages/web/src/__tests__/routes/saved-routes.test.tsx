@@ -40,6 +40,7 @@ const detail = (name = 'Monthly sales'): TemplateDetailResponse => ({
   template: { id: 1, name, description: 'Sum sales by region.', request: 'Sum sales by region.', manualMinutes: null, createdAt: at, updatedAt: at },
   currentRevision: { id: 5, number: 2, createdAt: at, contentDigestShort: 'abc123', summary: HOSTILE, declaredOutputs: [{ filename: 'totals.csv', type: 'csv', title: HOSTILE, description: '' }], settings: [], inputs: [{ position: 0, inputName: '12-sales.csv', label: 'sales_q1.xlsx', format: 'xlsx', sourceSha256: 'a'.repeat(64), declared: true, tables: [{ selector: { kind: 'sheet', name: 'Sheet1' }, columns: [{ name: HOSTILE, position: 0, sourceType: 'decimal', temporalFormat: null, required: true, declaredType: 'decimal' }, { name: 'When', position: 1, sourceType: 'date', temporalFormat: 'DD/MM/YYYY', required: true, declaredType: null }] }] }], rules: [{ inputPosition: 0, table: { kind: 'sheet', name: 'Sheet1' }, column: 'When', kind: 'ambiguous_date_format', answer: 'DD/MM/YYYY', question: HOSTILE }], notes: [{ question: '=HYPERLINK("x")', answer: 'yes' }], runtimeLine: 'Python 3.14.6 on linux · 9 packages', readsWallClock: [{ path: 'main.py', line: 4 }], note: null },
   revisions: [{ id: 5, number: 2, createdAt: at, sourceExecutionId: null, restoredFromRevisionNumber: null, note: 'In the first file, use the column “Total”.' }, { id: 4, number: 1, createdAt: at, sourceExecutionId: 9, restoredFromRevisionNumber: null, note: null }],
+  libraries: null,
 });
 const MONTHS: DeclaredSetting = { name: 'months', label: 'Older than', kind: 'number', default: 6, min: 1, max: 60, integer: true, unit: 'months' };
 const REGION: DeclaredSetting = { name: 'region', label: 'Region', kind: 'choice', default: 'all', options: [{ value: 'all', label: 'Every region' }, { value: 'n', label: 'North' }] };
@@ -286,5 +287,48 @@ describe('what Start will do', () => {
     const text = await open({ ready: false, approvedAt: null, reason: 'runtime_changed', access: null });
     expect(text).toContain('This will be checked first, because Python or a library changed.');
     expect(text).not.toContain('What it will use');
+  });
+});
+
+describe('a saved task whose library was reported (FEAT-123)', () => {
+  const held = (reported: string | null, notes: string[] = []): TemplateDetailResponse => ({ ...detail(), libraries: { reported, notes, checkedAt: '2027-01-01T12:00:00.000Z' } });
+  const SENTENCE = "A library this task uses, acme-lib, has been reported as malicious. Auto-Mate won't run it.";
+
+  it('offers Repair with AI in place of Start', async () => {
+    mock.detail = held('acme-lib');
+    mock.compatibility.mockResolvedValue(compat('compatible'));
+    mount(await component('../../routes/saved.$templateId.run'));
+    await userEvent.click(screen.getByRole('button', { name: 'attach 1' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(SENTENCE);
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Repair with AI' }));
+    expect(await screen.findByText(/^review:/)).toBeTruthy();
+  });
+
+  it('shows another problem as a note and still starts', async () => {
+    mock.detail = held(null, ['acme-lib 1.0 now has 1 known security problem.']);
+    mock.compatibility.mockResolvedValue(compat('compatible'));
+    mount(await component('../../routes/saved.$templateId.run'));
+    await userEvent.click(screen.getByRole('button', { name: 'attach 1' }));
+    expect(await screen.findByRole('button', { name: 'Start' })).toBeTruthy();
+    expect(screen.getByText('acme-lib 1.0 now has 1 known security problem.')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('loads the report when it arrived after the page was opened', async () => {
+    mock.compatibility.mockResolvedValue(compat('compatible'));
+    mock.start.mockRejectedValue(Object.assign(new Error(SENTENCE), { code: 'LIBRARY_REPORTED' }));
+    mock.refetch.mockImplementation(async () => { mock.detail = held('acme-lib'); return { data: mock.detail }; });
+    mount(await component('../../routes/saved.$templateId.run'));
+    await userEvent.click(screen.getByRole('button', { name: 'attach 1' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Start' }));
+    expect(await screen.findByRole('button', { name: 'Repair with AI' })).toBeTruthy();
+  });
+
+  it('says so on the saved task itself, with the date', async () => {
+    mock.detail = held('acme-lib');
+    mount(await component('../../routes/saved.$templateId.index'));
+    expect(screen.getByRole('region', { name: 'Library reports' }).textContent).toContain(`${SENTENCE}Choose Run with another file, then Repair with AI`);
+    expect(screen.getByText('Looked up on 1 January 2027.')).toBeTruthy();
   });
 });

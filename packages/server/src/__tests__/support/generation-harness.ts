@@ -32,6 +32,11 @@ import { FixtureService } from '../../generation/fixture-service';
 import { DEFAULT_BUDGET_LIMITS, type BudgetLimits } from '../../generation/generation-budget';
 import { GenerationRuns } from '../../generation/generation-run';
 import { createMiniAppStack } from '../../mini-apps/index';
+import { LibraryRequests } from '../../generation/library-requests';
+import { AllowedLibraryRepository } from '../../db/repositories/allowed-library-repository';
+import { LibrarySetRepository } from '../../db/repositories/library-set-repository';
+import type { LibraryService } from '../../libraries/index';
+import { FakeLibraryService, type FakeLibrary } from './library-fixtures';
 import { GenerationTools } from '../../generation/generation-tools';
 import { createTempStore, type TempStore } from './ingestion-fixtures';
 import { EarlierRules } from '../../generation/earlier-rules';
@@ -69,6 +74,10 @@ export interface HarnessOptions {
   readonly safeguard?: FakeSafeguardScript | SafeguardCheck;
   /** FEAT-123: `false` reads the code every time, so a script can answer differently later, as new rules would. */
   readonly remember?: false;
+  /** FEAT-123: libraries the AI can ask for, by name. Any other name is unknown. */
+  readonly libraries?: Record<string, FakeLibrary>;
+  /** Replaces the stand-in above, for a live test. */
+  readonly libraryService?: (sets: LibrarySetRepository) => Pick<LibraryService, 'check' | 'install'>;
   readonly limits?: Partial<BudgetLimits>;
   readonly scopeDiagnostics?: boolean;
   /** Files to attach; defaults to one sentinel CSV. Pass `[]` for a text-only task. */
@@ -87,7 +96,7 @@ export async function createGenerationHarness(options: HarnessOptions = {}) {
   const store: TempStore = createTempStore('automate-generation-');
   const logger = options.logLines ? pino({ level: 'info' }, { write: (line: string) => { options.logLines!.push(line); } }) : pino({ level: 'silent' });
   const c = store.connection;
-  const repos = { tasks: new TaskRepository(c), executions: new ExecutionRepository(c), events: new ConversationEventRepository(c), uploads: new UploadRepository(c), profiles: new UploadProfileRepository(c), consents: new DisclosureConsentRepository(c), transmissions: new DisclosureTransmissionRepository(c), clarifications: new ClarificationRepository(c), versions: new CodeVersionRepository(c), attempts: new GenerationAttemptRepository(c), fixtures: new SyntheticFixtureRepository(c) };
+  const repos = { tasks: new TaskRepository(c), executions: new ExecutionRepository(c), events: new ConversationEventRepository(c), uploads: new UploadRepository(c), profiles: new UploadProfileRepository(c), consents: new DisclosureConsentRepository(c), transmissions: new DisclosureTransmissionRepository(c), clarifications: new ClarificationRepository(c), versions: new CodeVersionRepository(c), attempts: new GenerationAttemptRepository(c), fixtures: new SyntheticFixtureRepository(c), librarySets: new LibrarySetRepository(c), allowed: new AllowedLibraryRepository(c) };
   const model = { value: 'fake-model' };
   const selected = () => options.selection?.() ?? { provider: 'fake', model: model.value, auth: { mode: 'managed' as const } };
   const configStore = { require: selected };
@@ -114,7 +123,9 @@ export async function createGenerationHarness(options: HarnessOptions = {}) {
   const drafts = new DraftCheck({ versions: repos.versions, safeguard: remembering, runner: safeguarded, runs, logger });
   const workspace = new CodeWorkspace({ versions: repos.versions, attempts: repos.attempts, paths: store.paths, logger });
   const fixtureService = new FixtureService({ uploads: repos.uploads, profiles: repos.profiles, fixtures: repos.fixtures, paths: store.paths, logger });
-  const tools = new GenerationTools({ workspace, drafts, versions: repos.versions, attempts: repos.attempts, executions: repos.executions, runs, runner: safeguarded, consent: disclosure, diagnostics: inner, transmissions: repos.transmissions, fixturesDir: (id) => fixtureService.fixturesDir(id), publish, logger, uploads: repos.uploads, profiles: repos.profiles });
+  const libraries = new FakeLibraryService(repos.librarySets, options.libraries);
+  const libraryRequests = new LibraryRequests({ libraries: options.libraryService?.(repos.librarySets) ?? libraries, sets: repos.librarySets, allowed: repos.allowed, questions: clarificationService, clarifications: repos.clarifications, versions: repos.versions, workspace, runs, publish, logger });
+  const tools = new GenerationTools({ libraries: libraryRequests, workspace, drafts, versions: repos.versions, attempts: repos.attempts, executions: repos.executions, runs, runner: safeguarded, consent: disclosure, diagnostics: inner, transmissions: repos.transmissions, fixturesDir: (id) => fixtureService.fixturesDir(id), publish, logger, uploads: repos.uploads, profiles: repos.profiles });
   const limits = { ...DEFAULT_BUDGET_LIMITS, ...options.limits };
   const strategy = new CodeGenerationRunStrategy({ inner, disclosure, uploads: repos.uploads, profiles: repos.profiles, executions: repos.executions, versions: repos.versions, attempts: repos.attempts, fixtures: fixtureService, runs, tools, logger, limits, earlierRules: new EarlierRules({ events: repos.events, verifications: new VerificationRepository(c) }), platform: 'linux', pythonVersion: () => '3.12.4', ...(options.onHandOff ? { handOffToVerification: true } : {}) });
   const miniApps = createMiniAppStack({ connection: c, withFiles: strategy, disclosure: inner, uploads: repos.uploads, tasks: repos.tasks, executions: repos.executions, publish, registry: () => registryRef.current!, logger, limits, ...(options.clock ? { clock: options.clock } : {}) });
@@ -131,7 +142,7 @@ export async function createGenerationHarness(options: HarnessOptions = {}) {
     /** Serve the real app over HTTP on a random loopback port. */
     async serve(): Promise<{ base: string; config: ServerConfig }> {
       const config: ServerConfig = { host: '127.0.0.1', port: 0, logLevel: 'silent', maxConcurrentExecutions: 5, allowedOrigins: [], nodeEnv: 'test' };
-      const app = createApp({ logger, dataRoot: store.root, version: 'test', paths: store.paths, getSchemaVersion: () => '5', conversation: { tasks: repos.tasks, executions: repos.executions, events: repos.events, registry }, serverConfig: config, generation: { service }, disclosure: { service: disclosure, transmissions: repos.transmissions, consents: repos.consents, clarifications: repos.clarifications, clarificationService } });
+      const app = createApp({ logger, dataRoot: store.root, version: 'test', paths: store.paths, getSchemaVersion: () => '5', conversation: { tasks: repos.tasks, executions: repos.executions, events: repos.events, registry }, serverConfig: config, generation: { service }, libraries: { allowed: repos.allowed, sets: repos.librarySets }, disclosure: { service: disclosure, transmissions: repos.transmissions, consents: repos.consents, clarifications: repos.clarifications, clarificationService } });
       const server = app.listen(0, '127.0.0.1');
       servers.push(server);
       await new Promise<void>((resolve) => server.once('listening', resolve));
@@ -140,7 +151,7 @@ export async function createGenerationHarness(options: HarnessOptions = {}) {
       config.port = address.port;
       return { base: `http://127.0.0.1:${address.port}`, config };
     },
-    store, repos, disclosure, consent, inner, runner, safeguard, remembering, safeguarded, runs, workspace, fixtureService, tools, strategy, provider, registry, model, upload, uploads, limits, clarificationService,
+    store, repos, disclosure, consent, inner, runner, safeguard, remembering, safeguarded, runs, workspace, fixtureService, libraries, tools, strategy, provider, registry, model, upload, uploads, limits, clarificationService,
     task: created.task as TaskRow,
     execution: created.execution as ExecutionRow,
     /** Start the task's first execution and wait for it to settle. */

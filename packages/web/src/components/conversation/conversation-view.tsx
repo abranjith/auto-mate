@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { describeEarlierApproval, describeRunState, formatBytes, isTerminal, providerProblemForCode, type ConversationEvent } from '@automate/core';
+import { describeEarlierApproval, describeLibraryStep, describeRunState, formatBytes, isTerminal, providerProblemForCode, type ConversationEvent } from '@automate/core';
 import { ds } from '../../design-system/tokens';
 import { ToolCallCard } from './tool-call-card';
 import { TurnSummary } from './turn-summary';
@@ -31,7 +31,7 @@ type ArtifactsRegistered = Extract<ConversationEvent, { type: 'artifacts_registe
 export function isTechnicalEvent(event: ConversationEvent): boolean {
   switch (event.type) {
     case 'tool_started': case 'tool_finished': case 'turn_finished': case 'clarification_answered': case 'runtime_prepared': case 'failed': return true;
-    case 'user_prompt': case 'assistant_text': case 'state_changed': case 'clarification_requested': case 'disclosure_sent': case 'code_version_sealed': case 'test_run_finished': case 'generation_settled': case 'verification_finished': case 'approval_decided': case 'run_finished': case 'review_decided': case 'artifacts_registered': case 'task_saved': case 'reuse_started': case 'app_submitted': case 'app_saved': return false;
+    case 'user_prompt': case 'assistant_text': case 'state_changed': case 'clarification_requested': case 'disclosure_sent': case 'code_version_sealed': case 'test_run_finished': case 'generation_settled': case 'verification_finished': case 'approval_decided': case 'run_finished': case 'review_decided': case 'artifacts_registered': case 'task_saved': case 'reuse_started': case 'app_submitted': case 'app_saved': case 'library_step': return false;
     default: return event satisfies never;
   }
 }
@@ -219,6 +219,9 @@ export function ConversationView({
               return <p key={event.seq} className={ds.eventLine}>{describeSubmission(event)}</p>;
             case 'app_saved':
               return <p key={event.seq} className={ds.eventLine}>You kept the app as version {event.versionNumber}.</p>;
+            // FEAT-123: names and the app's own words only.
+            case 'library_step':
+              return <p key={event.seq} className={ds.eventLine}>{describeLibraryStep(event)}</p>;
             case 'reuse_started':
               return <p key={event.seq} className={ds.eventLine}>Running saved task {event.templateName} (revision {event.revisionNumber}) as of {event.asOfDate} in {event.timeZone}. {event.asOfNotRecorded ? 'The earlier run did not record its as-of date.' : null}</p>;
             default:

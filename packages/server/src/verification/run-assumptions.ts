@@ -18,6 +18,7 @@ import {
   evaluateRules,
   orderAssumptions,
   parseFindingKey,
+  parseLibraryQuestionKey,
   parseStatedAssumptions,
   rekeyRules,
   type AsOf,
@@ -66,9 +67,9 @@ function fromQuestion(question: ClarificationQuestionRow): Assumption {
   return { source, question: question.promptText, answer: readable(question.answer ?? question.proposedDefault, question.options), technical: false };
 }
 
-/** The questions of this run that led to a choice. A cancelled or interrupted one led to none. */
+/** The questions of this run that led to a choice. A cancelled or interrupted one led to none, and an added library is shown with what the code uses. */
 function fromQuestions({ clarifications }: AssumptionRows): Assumption[] {
-  return clarifications.filter(({ status }) => status === 'answered' || status === 'declined').flatMap(({ questions }) => questions.map(fromQuestion));
+  return clarifications.filter(({ status }) => status === 'answered' || status === 'declined').flatMap(({ questions }) => questions.filter(({ findingKey }) => !parseLibraryQuestionKey(findingKey)).map(fromQuestion));
 }
 
 /** Facts the reader detected, such as the delimiter. With several files, each names its file. */

@@ -30,7 +30,7 @@ Omissions: none.
 
 [APPLICATION CONTEXT]
 CODE CONTRACT — follow every rule below.
-1. Write Python only (Python 3.12.4) for Linux. Use only the standard library and these installed packages: pandas, openpyxl, xlsxwriter, plotly, matplotlib, jinja2, python-dateutil, requests, beautifulsoup4, lxml, pytest. Do not install packages, and do not write shell scripts. Rule 11 says when the code may use anything besides the input files.
+1. Write Python only (Python 3.12.4) for Linux. Use only the standard library and these installed packages: pandas, openpyxl, xlsxwriter, plotly, matplotlib, jinja2, python-dateutil, requests, beautifulsoup4, lxml, pytest. Prefer these. Only when the task cannot reasonably be done with them, call request_library with the exact PyPI name before you write code that imports it, and never install anything from code. The person may say no; then find another way. Do not write shell scripts. Rule 11 says when the code may use anything besides the input files.
 2. Read inputs from the directory in the environment variable AUTOMATE_INPUT_DIR, joined with these exact filenames. Read the attached files from nowhere else:
 - \`<stored>.csv\` (CSV)
 3. Write every output file into the directory in the environment variable AUTOMATE_OUTPUT_DIR, and write manifest.json there too, declaring every output: {"artifacts": [{"filename": "...", "type": "...", "title": "...", "description": "..."}]}. "filename" is a plain file name with no directory. "type" is one of: csv, plotly-html, html, image, markdown, json, text, xlsx, pdf.

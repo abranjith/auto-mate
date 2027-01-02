@@ -67,7 +67,7 @@ export class ApprovalService {
     const built = this.deps.intents.buildRunIntent(executionId);
     if (built.intentDigest !== request.intentDigest) throw new ApprovalIntentMismatchError();
     if (request.decision === 'cancelled') return this.record(executionId, built, request, 'aborted');
-    const runtime = await this.deps.probe.probe(new AbortController().signal, { fresh: true });
+    const runtime = await this.deps.probe.probe(new AbortController().signal, { fresh: true, librarySetId: built.version.librarySetId });
     if (runtime.fingerprint !== built.run.runtimeFingerprint) return this.returnToVerification(executionId, JSON.parse(built.run.runtimeDetail) as RuntimeDetail, runtime.detail);
     if (built.run.advisoryCount > 0 && !request.acknowledgedWarnings) throw new ValidationError('Review the warnings and confirm you have read them before running.');
     this.deps.assertCapacity();

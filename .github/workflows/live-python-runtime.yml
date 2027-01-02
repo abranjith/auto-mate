@@ -40,7 +40,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @automate/core build
-      - run: pnpm --filter @automate/server test live-runtime live-safeguard
+      - run: pnpm --filter @automate/server test live-runtime live-safeguard live-libraries
         env:
           AUTOMATE_LIVE_PYTHON: '1'
       # The same locked command the application runs, on a copy, so the checkout stays clean.

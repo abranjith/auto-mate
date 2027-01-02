@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { isTerminal, type ConversationEvent, type ExecutionSummary, type GenerationAttemptListResponse } from '@automate/core';
 import { getAttempts } from '../../api/generation-queries';
-import { GenerationProgress } from './generation-progress';
+import { GenerationProgress, addingLibrary } from './generation-progress';
 
 const GENERATION_KINDS = new Set<ConversationEvent['type']>(['code_version_sealed', 'test_run_finished', 'generation_settled']);
 
@@ -29,6 +29,9 @@ export function GenerationSection({ execution, events, loadAttempts = getAttempt
     const timer = setInterval(() => setNow(Date.now()), 5_000);
     return () => clearInterval(timer);
   }, [active, generation]);
+  // A saved task can have to build its libraries again before it starts.
+  const adding = active && !generation ? addingLibrary(events) : null;
+  if (adding) return <p role="status">{adding}</p>;
   if (!generation) return null;
   if (active) return <GenerationProgress events={events} startedAt={execution.startedAt} now={now} {...(attempts ? { limits: attempts.limits } : {})} />;
   return null;

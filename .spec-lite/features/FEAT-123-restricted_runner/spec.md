@@ -285,9 +285,10 @@ One `access` entry: `{ kind: 'website' | 'folder' | 'program', target, actions, 
 
 ### TASK-007: Check a library and build its environment
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - `LibraryService` needs no AI and asks nothing. `check(names, signal)` returns a library set ready to install, or a plain reason; `install(set, signal)` builds its environment.
-  - Write a `pyproject.toml` with the included libraries, the requested names, every included version as an exact constraint, `no-build = true`, and `exclude-newer` at seven days ago. Use PyPI only, and ignore the person's own uv settings. Keep these options in the file: in the trial, `uv sync --locked` refused a lock whose options were given only on the command line.
+  - Write a `pyproject.toml` with the included libraries, the requested names, and every included version as an exact constraint. Use PyPI only, and ignore the person's own uv settings.
+  - CHANGED 2027-01-01: `no-build = true` and `exclude-newer` go in a `uv.toml` passed with `--config-file`, and `--no-build` is an argument too. In a trial, uv ignored both settings in `pyproject.toml` under `--no-config`: it ran a test library's `setup.py` while choosing versions.
   - The four checks, for the requested library and everything it brings:
 
     | Check | How | Result |
@@ -299,20 +300,20 @@ One `access` entry: `{ kind: 'website' | 'folder' | 'program', target, actions, 
 
   - `POPULAR_LIBRARIES` in `libraries/popular-libraries.ts` (core) is a fixed list of exact, normalized names, such as `scipy`, `scikit-learn`, `seaborn`, `pillow`, `httpx`, `pypdf`, `python-docx`, and `reportlab`. It is reviewed by a person and changes only with a release of the app. A name that only looks like one on the list is not on it.
   - `check` covers everything except start-up code, which needs the files, so `install` looks for it. An included version newer than seven days is exempt from the age rule.
-  - Install into `~/.automate/envs/<digest>/` with `uv sync --frozen --no-build`, add the launcher and support files, and record a `runtime_environment` row. The same set is built once and reused. Share `RuntimeProvisioner`'s single preparation, cancelling, and time limit.
+  - Install into `~/.automate/envs/<first 16 characters of the digest>/` (Windows limits path length) with `uv sync --frozen --no-build`, add the launcher and support files, and record a `runtime_environment` row. The same set is built once and reused. Share `RuntimeProvisioner`'s single preparation, cancelling, and time limit.
   - The checker, ruff, and bandit always use the included environments, so an added library's code never runs inside them.
   - If a service cannot be reached, nothing is added, and the reason names the service.
-- [ ] **Unit Tests** (recorded replies, `fakeSpawn`, and a fixed clock):
+- [x] **Unit Tests** (recorded replies, `fakeSpawn`, and a fixed clock):
   - Happy: exact arguments and project file; digest and reuse; included versions do not move.
   - Edge: capital letters and `-`/`_` in names; a library that is already included; versions just under and just over seven days old; a serious problem with and without a fix.
   - Error: unknown name; malicious directly, and through another library; no ready-built version; conflict with an included version; start-up code; service down, slow, or answering nonsense; cancelled. Each leaves no usable environment.
-- [ ] **Documentation Update**: Invoke **Document** update mode for the Python runtime and runtime maintenance.
+- [x] **Documentation Update**: Invoke **Document** update mode for the Python runtime and runtime maintenance.
 - **Verify**: The opt-in live suite adds one real library, runs a script that imports it, and refuses a made-up name and `docopt`, which has no ready-built version. Record the time and the disk space really used.
 - **Depends on**: TASK-006
 
 ### TASK-008: Let the AI ask for a library, and the person decide
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - New tool `request_library`: one to five names and a reason. The app runs `check`, then asks the person only about libraries that are neither popular nor already allowed. The run waits in `waiting`, as for a question, with the clock paused. It does not use up the AI's questions.
   - The question: "The AI wants to add **yfinance**", its reason marked as the AI's words, one line for each check, how many other libraries come with it, and "Once added, it can use your files and the internet just as you can." Then **Add it** and **Don't add it**, and "You won't be asked about yfinance again."
   - **Add it** stores an `allowed_library` and installs, with progress. **Don't add it** tells the AI to find another way.
@@ -320,27 +321,27 @@ One `access` entry: `{ kind: 'website' | 'folder' | 'program', target, actions, 
   - A refused library raises no question. The AI gets the reason, and the run's steps show it.
   - The version records its library set, and every later step uses that environment.
   - Settings → **Libraries you've added** lists them with **Remove**, which only means asking again next time. The first question and Settings both say that library names are looked up at PyPI and OSV.
-- [ ] **Unit Tests**:
+- [x] **Unit Tests**:
   - Happy: a popular library installs without a question and is named at approval; another is allowed, installed, and used, and the second task asks nothing.
   - Edge: three names with one popular and one allowed asks about the third only; a popular name with one letter changed asks; the AI asks twice; a changed origin asks again; restart while waiting ends like any other question.
   - Error: declined; a check fails; the installation fails after **Add it**; the run is cancelled during installation.
   - The tool never receives raw text from a service or from uv.
-- [ ] **Documentation Update**: Invoke **Document** update mode for code generation, usage, and the quickstart.
+- [x] **Documentation Update**: Invoke **Document** update mode for code generation, usage, and the quickstart.
 - **Verify**: In the browser at 320 px and desktop width, a scripted run asks for a library, is allowed, shows it at approval, and finishes. A second task with the same library asks nothing.
 - **Depends on**: TASK-007
 
 ### TASK-009: Keep saved tasks with libraries working
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - A saved revision keeps its library set. If the environment is missing, rebuild it from the stored lock with progress. It is the same set, so the task stays ready.
   - Once a day while the app is open, look up the sets that saved tasks use in OSV, in the background. Store the answer. Starting a task only reads it, so nothing waits for the network.
   - A malicious report holds the task: "A library this task uses, {name}, has been reported as malicious. Auto-Mate won't run it." Offer **Repair with AI**. Other new problems are a note on the saved task, never a stop.
   - Remove an added environment after 30 days unused, never while a run uses it. Keep its `library_set` row.
-- [ ] **Unit Tests** (fixed clock):
+- [x] **Unit Tests** (fixed clock):
   - Happy: run after the folder is deleted; one lookup a day.
   - Edge: no saved task with added libraries means no lookup; a set shared by two tasks; removal at 29 and 31 days.
   - Error: offline keeps the last answer and its date; rebuilding fails with the service named; a report that arrives during a run does not stop it, and holds the next one.
-- [ ] **Documentation Update**: Invoke **Document** update mode for saved tasks and runtime maintenance.
+- [x] **Documentation Update**: Invoke **Document** update mode for saved tasks and runtime maintenance.
 - **Verify**: Save a task that uses an added library, delete its environment, and start it: it finishes without a question. With a recorded malicious report, it does not start.
 - **Depends on**: TASK-008
 
@@ -370,7 +371,7 @@ One `access` entry: `{ kind: 'website' | 'folder' | 'program', target, actions, 
 
 ## 8. State Tracking
 
-> Updated as the work proceeds. A task is `[x]` only after its **Verify** line has been run. Part A is TASK-001 to 006. Part B and TASK-010 have not been started.
+> Updated as the work proceeds. A task is `[x]` only after its **Verify** line has been run. Part A (TASK-001 to 006) is done and committed. Part B (TASK-007 to 009) was built on 2027-01-01 at the user's request.
 
 - [x] TASK-001: Read from the code what it uses
   - Verified 2027-01-01: 50 ordinary scripts: 0 refused. 52 tricks: 45 refused, 7 shown, 0 unseen. 15 scripts with access: 15 shown.
@@ -384,9 +385,12 @@ One `access` entry: `{ kind: 'website' | 'folder' | 'program', target, actions, 
   - Verified 2027-01-01: `approve-access.e2e.ts` passes at 320 and 1280 px.
 - [x] TASK-006: Run approved code again without checking it again
   - Verified 2027-01-01: `save-and-run-again.e2e.ts` passes with one click after the file is chosen. From **Start** to the script starting, on real Python with a small file: 0.47 s without checks, 7.2 s with every check (three runs each, without the person's thinking time). The second figure stands for "before".
-- [ ] TASK-007: Check a library and build its environment
-- [ ] TASK-008: Let the AI ask for a library, and the person decide
-- [ ] TASK-009: Keep saved tasks with libraries working
+- [x] TASK-007: Check a library and build its environment
+  - Verified 2027-01-01 with real uv, PyPI, and OSV (`live-libraries`, 7 tests): `yfinance` checked in 0.6 s and ready 4.5 s later; a script imported it. A made-up name, `docopt`, and a library that does not fit were refused. Compiling runs in the background and cuts a later run from 5 s to 2 s. An environment with `scikit-learn` takes 450 MB, 134 MB of it compiled files.
+- [x] TASK-008: Let the AI ask for a library, and the person decide
+  - Verified 2027-01-01: `add-library.e2e.ts` passes in Chrome at 320 and 1280 px; screens looked at in light and dark. One defect found and fixed: the answer was not sent when the card had no listener.
+- [x] TASK-009: Keep saved tasks with libraries working
+  - Verified 2027-01-01 with real uv and Python (`live-libraries`, 8 tests): a saved task whose environment was deleted rebuilt it and finished in 12.6 s without a question. With a recorded malicious report it did not start.
 - [ ] TASK-010: Measure it, and say only what is true
 
 Legend: [ ] Not started | [/] In progress | [x] Completed

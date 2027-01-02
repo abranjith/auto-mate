@@ -1,5 +1,5 @@
 import { ExecutionAlreadySavedError, ExecutionNotFoundError, ExecutionNotSaveableError, RevisionIntegrityError, TEMPLATE_NAME_MAX_CHARS, ValidationError, buildInputContract, buildTableIndex, computeVersionDigest, describeRunState, findWallClockReads, isSavedCodeRun, parseDeclaredSettings, parseFindingKey, parseStatedAssumptions, recordRules, renderMappingInstructions, sha256Hex, type DeclaredInput, type DeclaredOutput, type DeclaredSetting, type ExecutionStatus, type Finding, type InputContract, type RecordedRule, type RepairMapping, type ReuseKind } from '@automate/core';
-import { answerText, type FindingOption } from '@automate/core';
+import { answerText, parseLibraryQuestionKey, type FindingOption } from '@automate/core';
 import type { Logger } from 'pino';
 import type { DatabaseConnection } from '../db/client';
 import type { ExecutionRepository } from '../db/repositories/execution-repository';
@@ -35,8 +35,9 @@ function promotionNote(mapping: string | null, guidance: string | null, contract
   return mapping ? renderMappingInstructions(JSON.parse(mapping) as RepairMapping, contract) : null;
 }
 
+/** The answers that shaped the code. Whether a library could be added is kept with the revision's library set instead. */
 function answered(questions: ReturnType<ClarificationRepository['listByExecution']>) {
-  return questions.flatMap((batch) => batch.questions.map((question) => ({ findingKey: question.findingKey, answer: answerText({ answer: question.answer, answerSource: question.answerSource as 'user' | 'default' | 'seeded' | null, options: question.options ? JSON.parse(question.options) as FindingOption[] : null }) ?? question.proposedDefault, proposedDefault: question.proposedDefault, question: question.promptText, status: batch.status })));
+  return questions.flatMap((batch) => batch.questions.filter(({ findingKey }) => !parseLibraryQuestionKey(findingKey)).map((question) => ({ findingKey: question.findingKey, answer: answerText({ answer: question.answer, answerSource: question.answerSource as 'user' | 'default' | 'seeded' | null, options: question.options ? JSON.parse(question.options) as FindingOption[] : null }) ?? question.proposedDefault, proposedDefault: question.proposedDefault, question: question.promptText, status: batch.status })));
 }
 
 /** Labels of the settings a saved task has now and the new revision would not have, compared by name. */
@@ -109,6 +110,6 @@ export class SaveService {
     const notes = answers.filter((answer) => !answer.findingKey).map((answer) => ({ question: answer.question, answer: answer.answer ?? '' }));
     const contract: InputContract = buildInputContract({ inputs, declaredInputs: parseArray<DeclaredInput>(version.declaredInputs), answeredFindings: rules, notes });
     const clock = findWallClockReads(files);
-    return { version, input: { sourceExecutionId: executionId, contentDigest: version.contentDigest, entrypoint: version.entrypoint, summary: version.summary ?? '', declaredInputs: parseArray<DeclaredInput>(version.declaredInputs), declaredOutputs: parseArray<DeclaredOutput>(version.declaredOutputs), inputContract: contract, runtimeFingerprint: verified.runtimeFingerprint, runtimeDetail: JSON.parse(verified.runtimeDetail) as unknown, readsWallClock: clock.length > 0, assumptions: parseStatedAssumptions(version.assumptions), declaredSettings: parseDeclaredSettings(version.declaredSettings), accessReasons: version.accessReasons, files: files.map(({ path, role, content }) => ({ path, role: role as 'script' | 'test' | 'support', content })) }, clock };
+    return { version, input: { sourceExecutionId: executionId, contentDigest: version.contentDigest, entrypoint: version.entrypoint, summary: version.summary ?? '', declaredInputs: parseArray<DeclaredInput>(version.declaredInputs), declaredOutputs: parseArray<DeclaredOutput>(version.declaredOutputs), inputContract: contract, runtimeFingerprint: verified.runtimeFingerprint, runtimeDetail: JSON.parse(verified.runtimeDetail) as unknown, readsWallClock: clock.length > 0, assumptions: parseStatedAssumptions(version.assumptions), declaredSettings: parseDeclaredSettings(version.declaredSettings), accessReasons: version.accessReasons, librarySetId: version.librarySetId, files: files.map(({ path, role, content }) => ({ path, role: role as 'script' | 'test' | 'support', content })) }, clock };
   }
 }

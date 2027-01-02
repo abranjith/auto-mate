@@ -38,6 +38,8 @@ export interface PythonRunRequest {
   readonly timeoutMs: number;
   /** Cancels the run and kills the whole process tree. */
   readonly signal: AbortSignal;
+  /** The stored set of added libraries to run with (FEAT-123). Absent or null means the included ones. */
+  readonly librarySetId?: number | null;
 }
 
 /** How a run ended. pytest's exit code 0 is `passed`, 1 is `failed`, 2–5 are `errored`. */
@@ -63,8 +65,8 @@ export interface PythonRunResult {
 export interface PythonRunner {
   /** Report the host's uv and Python. @returns Versions found. @throws PythonRuntimeUnavailableError naming the missing tool and its install command. */
   probe(): Promise<PythonRuntimeInfo>;
-  /** Prepare the shared environment once; idempotent and serialized. @param signal Cancels preparation. @returns When the environment is ready. */
-  ensureEnvironment(signal: AbortSignal): Promise<void>;
+  /** Prepare an environment once; idempotent and serialized. @param signal Cancels preparation. @param librarySetId Added libraries it must hold; none when absent. @returns When the environment is ready. */
+  ensureEnvironment(signal: AbortSignal, librarySetId?: number | null): Promise<void>;
   /** Run Python once. @param request Application-built invocation. @returns The outcome and raw, untrusted output. */
   run(request: PythonRunRequest): Promise<PythonRunResult>;
 }

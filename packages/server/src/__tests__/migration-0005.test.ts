@@ -59,7 +59,7 @@ describe('migration 0005 (FEAT-107)', () => {
       const after = snapshot(connection);
       for (const table of COUNTED) expect(after[table], table).toHaveLength((before[table] as unknown[]).length);
       expect(after.conversation_event).toEqual(before.conversation_event);
-      expect((after.code_version as Record<string, unknown>[]).map(({ assumptions, declared_settings, access, access_rules_version, access_reasons, ...rest }) => { expect([assumptions, declared_settings, access, access_rules_version, access_reasons]).toEqual([null, null, null, null, null]); return rest; })).toEqual(before.code_version);
+      expect((after.code_version as Record<string, unknown>[]).map(({ assumptions, declared_settings, access, access_rules_version, access_reasons, library_set_id, ...rest }) => { expect([assumptions, declared_settings, access, access_rules_version, access_reasons, library_set_id]).toEqual([null, null, null, null, null, null]); return rest; })).toEqual(before.code_version);
       expect(after.code_file).toEqual(before.code_file);
       expect(after.generation_attempt).toEqual(before.generation_attempt);
       expect(after.synthetic_fixture).toEqual(before.synthetic_fixture);

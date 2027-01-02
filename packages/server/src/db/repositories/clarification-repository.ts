@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
-import { answerText, ClarificationNotFoundError, ClarificationNotPendingError, MAX_FOLLOW_UP_DEPTH, RepositoryError, type FindingOption } from '@automate/core';
+import { answerText, ClarificationNotFoundError, ClarificationNotPendingError, MAX_FOLLOW_UP_DEPTH, RepositoryError, parseLibraryQuestionKey, type FindingOption } from '@automate/core';
 import type { DatabaseConnection } from '../client';
 import { clarification, clarificationQuestion, execution } from '../schema';
 
@@ -38,8 +38,8 @@ export class ClarificationRepository {
     catch (cause) { throw new RepositoryError('Clarifications could not be read.', cause); }
   }
 
-  /** Count persisted agent questions across all batches for an execution. */
-  countAgentQuestions(executionId: number): number { return this.listByExecution(executionId).filter(({ source }) => source === 'agent').reduce((count, batch) => count + batch.questions.filter(({ followUpOfQuestionId }) => followUpOfQuestionId === null).length, 0); }
+  /** Count the AI's own questions across all batches for an execution. Library questions are the app's. */
+  countAgentQuestions(executionId: number): number { return this.listByExecution(executionId).filter(({ source }) => source === 'agent').reduce((count, batch) => count + batch.questions.filter(({ followUpOfQuestionId, findingKey }) => followUpOfQuestionId === null && !parseLibraryQuestionKey(findingKey)).length, 0); }
 
   /** Find a question together with the batch that owns its execution and state. */
   findQuestion(id: number): (ClarificationQuestionRow & { executionId: number; source: 'agent' | 'preflight'; status: ClarificationRow['status'] }) | undefined {
@@ -107,7 +107,7 @@ export class ClarificationRepository {
       let remaining = maxChars;
       const selected: ClarificationQuestionRow[] = [];
       for (const question of this.questionsFor(batches.map(({ id }) => id)).sort((a, b) => b.id - a.id)) {
-        if (!question.answer || seen.has(question.promptText) || remaining <= 0) continue;
+        if (!question.answer || parseLibraryQuestionKey(question.findingKey) || seen.has(question.promptText) || remaining <= 0) continue;
         seen.add(question.promptText);
         selected.push(question);
       }

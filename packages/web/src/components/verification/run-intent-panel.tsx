@@ -97,7 +97,7 @@ export function RunIntentPanel({ data, onDecide, onStale, onAnotherWay, report, 
       <div className={ds.lines}>
         <div className={ds.line}><h3 className={ds.fieldLabel}>What it will read</h3><Reads inputs={intent.inputs} /></div>
         <div className={ds.line}><h3 className={ds.fieldLabel}>What it will make</h3><Makes outputs={intent.outputs} /></div>
-        <div className={ds.line}><h3 className={ds.fieldLabel}>What it will use</h3><AccessList access={intent.access} /></div>
+        <div className={ds.line}><h3 className={ds.fieldLabel}>What it will use</h3><AccessList access={intent.access} libraries={intent.libraries} /></div>
         {intent.settings?.length ? <div className={ds.line}><h3 className={ds.fieldLabel}>Settings for this run</h3><RunSettings settings={intent.settings} checked /></div> : null}
         <div className={ds.line}><h3 className={ds.fieldLabel}>What was assumed</h3><Assumed intent={intent} /></div>
       </div>

@@ -1,4 +1,4 @@
-// One live generation phase per execution (FEAT-106). The four tools reach
+// One live generation phase per execution (FEAT-106). The tools reach
 // their execution's budget and cancellation signal through here, so a person's
 // abort, a shutdown drain, or a limit stops an in-flight `uv sync` or pytest
 // process tree through the same `AbortController` before the provider aborts.

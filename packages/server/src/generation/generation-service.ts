@@ -60,7 +60,7 @@ export class GenerationService {
   /** Every version of a run, newest attempt first, without file content. */
   listCodeVersions(executionId: number): CodeVersionSummary[] {
     this.requireExecution(executionId);
-    return this.deps.versions.listByExecution(executionId).map((version) => presentCodeVersionSummary(version, version.files));
+    return this.deps.versions.listByExecution(executionId).filter(({ status, files }) => status !== 'draft' || files.length > 0).map((version) => presentCodeVersionSummary(version, version.files));
   }
 
   /** One version with every file's content. @throws CodeVersionNotFoundError. */

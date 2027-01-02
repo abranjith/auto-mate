@@ -68,6 +68,9 @@ export const ACCESS_CONTRACT_RULE = 'Prefer the attached files and the installed
 /** What the application will not run (FEAT-118), built from the same instructions a blocked `run_tests` returns. */
 export const SAFEGUARD_CONTRACT_RULE = [ACCESS_CONTRACT_RULE, '   Auto-Mate reads the script, its helper files, and the tests as you write them, and will not run code that breaks one of these rules. write_script and write_test return the problems they find and use no test run. A blocked run_tests uses one:', ...SAFEGUARD_RULES.map((rule) => `   - ${safeguardInstruction(rule)}`)].join('\n');
 
+/** When another library may be added (FEAT-123). Fewer requests mean fewer questions, and less code nobody here has read. */
+export const LIBRARY_RULE = 'Prefer these. Only when the task cannot reasonably be done with them, call request_library with the exact PyPI name before you write code that imports it, and never install anything from code. The person may say no; then find another way.';
+
 const PLATFORM_NAMES: Readonly<Record<string, string>> = { win32: 'Windows', darwin: 'macOS', linux: 'Linux' };
 
 /** Each type with the extensions it may use, for example `image (.png, .jpg, .jpeg, .webp, .gif)`. */
@@ -106,7 +109,7 @@ export function renderCodeContract(context: CodeContractContext): string {
   const types = (context.artifactTypes ?? ARTIFACT_TYPES).join(', ');
   return [
     'CODE CONTRACT — follow every rule below.',
-    `1. Write Python only${context.pythonVersion ? ` (Python ${context.pythonVersion})` : ''} for ${PLATFORM_NAMES[context.platform] ?? context.platform}. Use only the standard library and these installed packages: ${context.dependencies.join(', ')}. Do not install packages, and do not write shell scripts. Rule 11 says when the code may use anything besides the input files.`,
+    `1. Write Python only${context.pythonVersion ? ` (Python ${context.pythonVersion})` : ''} for ${PLATFORM_NAMES[context.platform] ?? context.platform}. Use only the standard library and these installed packages: ${context.dependencies.join(', ')}. ${LIBRARY_RULE} Do not write shell scripts. Rule 11 says when the code may use anything besides the input files.`,
     '2. Read inputs from the directory in the environment variable AUTOMATE_INPUT_DIR, joined with these exact filenames. Read the attached files from nowhere else:',
     describeInputs(context.inputFiles),
     `3. Write every output file into the directory in the environment variable AUTOMATE_OUTPUT_DIR, and write ${MANIFEST_FILENAME} there too, declaring every output: {"artifacts": [{"filename": "...", "type": "...", "title": "...", "description": "..."}]}. "filename" is a plain file name with no directory. "type" is one of: ${types}.`,

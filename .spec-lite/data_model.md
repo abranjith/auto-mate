@@ -59,7 +59,7 @@ One prepared Python environment. Belongs to the installation, so rows survive ta
 | `duration_ms` | INTEGER | — | — | Preparation time |
 | `prepared_at` | INTEGER | — | — | When preparation ended, in any outcome |
 | `created_at` | INTEGER | NOT NULL | `unixepoch()` | Record creation time |
-| `library_set_id` | INTEGER | FK → library_set.id | — | *(planned: FEAT-123)* Added libraries; NULL for the two included environments |
+| `library_set_id` | INTEGER | FK → library_set.id | — | *(FEAT-123)* Added libraries; NULL for the two included environments |
 
 Checks:
 
@@ -68,7 +68,7 @@ Checks:
 - `runtime_environment_settled_check`: `(status = 'preparing' and prepared_at is null) or (status != 'preparing' and prepared_at is not null)`
 - `runtime_environment_ready_check`: `(status = 'ready' and fingerprint is not null and package_json is not null) or (status != 'ready' and fingerprint is null and package_json is null)`
 
-#### library_set *(planned: FEAT-123)*
+#### library_set *(FEAT-123)*
 
 One exact combination of included and added libraries. Belongs to the installation and holds no personal data.
 
@@ -80,11 +80,11 @@ One exact combination of included and added libraries. Belongs to the installati
 | `pyproject` | TEXT | NOT NULL | — | Needed to rebuild the environment |
 | `lock_text` | TEXT | NOT NULL | — | Exact versions and hashes |
 | `checks` | TEXT | NOT NULL | — | JSON for each library: version, age, origin, known problems |
-| `warnings` | TEXT | — | — | JSON of problems reported later |
+| `warnings` | TEXT | — | — | JSON of `{name, problems}` from the last daily lookup, for libraries with any report |
 | `warnings_checked_at` | INTEGER | — | — | When they were last looked up |
 | `created_at` | INTEGER | NOT NULL | `unixepoch()` | Record creation time |
 
-#### allowed_library *(planned: FEAT-123)*
+#### allowed_library *(FEAT-123)*
 
 A library the person agreed to, so the app does not ask again.
 
@@ -412,7 +412,7 @@ One candidate script. Its files cannot change once sealed.
 | `access` | TEXT | — | — | JSON of the websites, folders, and programs the rules found; never logged |
 | `access_rules_version` | INTEGER | — | — | Rules that read it; set only when nothing had to be fixed |
 | `access_reasons` | TEXT | — | — | JSON of why, in the AI's words; untrusted text |
-| `library_set_id` | INTEGER | FK → library_set.id | — | *(planned: FEAT-123)* NULL means the included libraries |
+| `library_set_id` | INTEGER | FK → library_set.id | — | *(FEAT-123)* NULL means the included libraries |
 
 Checks:
 
@@ -738,7 +738,7 @@ Checks:
 - `template_revision_number_check`: `revision_number >= 1`
 - `template_revision_digest_check`: `length(content_digest) = 64`
 
-FEAT-123 added `access_reasons` (TEXT, JSON, nullable), copied from the saved version. `library_set_id` (INTEGER, nullable, FK → library_set.id) is still planned.
+FEAT-123 added `access_reasons` (TEXT, JSON, nullable), copied from the saved version. `library_set_id` (INTEGER, nullable, FK → library_set.id) has its own trigger, `template_revision_libraries_immutable`.
 
 #### template_approval
 
@@ -1019,8 +1019,8 @@ SQLite indexes primary keys itself, but not foreign keys. A foreign key without 
 | `template_revision` | `template_revision_source` | `source_execution_id` | Unique | `source_execution_id is not null` | One revision per source run |
 | `template_revision_file` | `template_revision_file_path` | `revision_id, path` | Unique | — | One file per path |
 | `template_approval` | `template_approval_scope` | `revision_id, runtime_fingerprint, rules_version` | Unique | — | One approval per revision, runtime, and rules |
-| `library_set` | `library_set_digest` *(planned: FEAT-123)* | `digest` | Unique | — | Build each combination once |
-| `allowed_library` | `allowed_library_name` *(planned: FEAT-123)* | `name` | Unique | — | One row per library |
+| `library_set` | `library_set_digest` *(FEAT-123)* | `digest` | Unique | — | Build each combination once |
+| `allowed_library` | `allowed_library_name` *(FEAT-123)* | `name` | Unique | — | One row per library |
 | `execution_reuse` | `execution_reuse_execution` | `execution_id` | Unique | — | One origin per run |
 | `execution_reuse` | `execution_reuse_template` | `template_id` | Index | `template_id is not null` | Runs of a saved task |
 | `mini_app` | `mini_app_pinned` | `pinned_at` | Index | `pinned_at is not null` | Pinned apps on the home page |
@@ -1113,7 +1113,7 @@ The application is not public, so **existing data does not have to be preserved*
 | FEAT-121 (built) | Five columns on four tables | Adds only, plus trigger `template_revision_settings_immutable` |
 | FEAT-125 (built) | Five tables, two event kinds | `20270101045807_mini_apps` adds only, plus two triggers on `mini_app_version` |
 | FEAT-123, first part (built) | `template_approval`; columns on `code_version`, `template_revision`, and `execution_approval` | `20270101183729_approved_access` rebuilds `execution_approval`, which `script_run` depends on. `20270101183734_approved_access_trigger` adds `template_revision_access_immutable` |
-| FEAT-123, added libraries | `library_set`, `allowed_library`; `library_set_id` on three tables | Adds only, plus a trigger for `template_revision.library_set_id` |
+| FEAT-123, added libraries (built) | `library_set`, `allowed_library`; `library_set_id` on three tables; event kind `library_step` | `20270101223005_added_libraries` and `20270102015627_library_steps` add only. `20270101223009_added_libraries_trigger` adds `template_revision_libraries_immutable` |
 
 - **Any order works.** The features do not depend on each other's columns. The one overlap: restoring a saved task (FEAT-121) must also copy `assumptions` (FEAT-117) if that column exists.
 - **Generate, do not hand-write.** Drizzle does not manage triggers or lookup rows, so those go in a custom migration.

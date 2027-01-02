@@ -20,7 +20,7 @@ export interface ScriptedResult { readonly filename: string; readonly title: str
 export interface AppScenario { readonly kept?: readonly { readonly name: string; readonly html: string; readonly data?: unknown }[]; readonly sessions?: readonly (readonly string[])[] }
 /** Whether the script uses a site and a folder, or first hides an address and never fixes it (FEAT-123). */
 export type AccessCase = 'site-and-folder' | 'hidden-then-fixed';
-interface JourneyOptions { readonly personal?: readonly string[]; readonly result?: ScriptedResult; readonly setting?: boolean; readonly access?: AccessCase; readonly apps?: AppScenario }
+interface JourneyOptions { readonly personal?: readonly string[]; readonly result?: ScriptedResult; readonly setting?: boolean; readonly access?: AccessCase; readonly library?: boolean; readonly apps?: AppScenario }
 
 /** Start the app and wait until it says where it listens. */
 export async function startJourney(options: JourneyOptions = {}): Promise<Journey> {
@@ -40,14 +40,15 @@ export async function startJourney(options: JourneyOptions = {}): Promise<Journe
   return { base: await address, log: () => output, stop: async () => { child.stdin.end(); await exited; } };
 }
 
-/** A test with a fresh installation. Set `personal` to plant a Pi sign-in, `result` to start connected and choose what the script makes, `setting` to start connected with a script that has a setting, or `access` for one that uses more than its file. */
-export const test = base.extend<{ personal: readonly string[]; result: ScriptedResult | undefined; setting: boolean; access: AccessCase | undefined; journey: Journey }>({
+/** A test with a fresh installation. Set `personal` to plant a Pi sign-in, `result` to start connected and choose what the script makes, `setting` to start connected with a script that has a setting, `access` for one that uses more than its file, or `library` for one whose AI first asks for a library. */
+export const test = base.extend<{ personal: readonly string[]; result: ScriptedResult | undefined; setting: boolean; access: AccessCase | undefined; library: boolean; journey: Journey }>({
   personal: [[], { option: true }],
   result: [undefined, { option: true }],
   setting: [false, { option: true }],
   access: [undefined, { option: true }],
-  journey: async ({ personal, result, setting, access }, provide) => {
-    const journey = await startJourney({ personal, result, setting, access });
+  library: [false, { option: true }],
+  journey: async ({ personal, result, setting, access, library }, provide) => {
+    const journey = await startJourney({ personal, result, setting, access, library });
     await provide(journey);
     await journey.stop();
   },

@@ -5,6 +5,7 @@ import type { AgentConfigResponse, AgentConfigUpdate, ProviderCatalogEntryRespon
 import { messageFor, useAgentConfig, useProviderCatalog, useTestConnection, useUpdateAgentConfig } from '../api/agent-queries';
 import { useHealth } from '../api/health-query';
 import { refreshConnection, useReadiness } from '../api/connection-queries';
+import { AllowedLibraries } from '../components/settings/allowed-libraries';
 import { ConnectionState, ConnectionTestResult } from '../components/settings/connection-test';
 import { ModelSelector } from '../components/settings/model-selector';
 import { SignInSource } from '../components/settings/sign-in-source';
@@ -81,6 +82,7 @@ function Settings() {
   return <div className={ds.narrowPage}>
     <h1 className={ds.pageTitle}>Settings</h1>
     <AiService config={config.data} providers={providers} listFailed={listFailed} />
+    <AllowedLibraries />
     <section className={ds.section} aria-labelledby="appearance">
       <h2 id="appearance" className={ds.panelTitle}>Appearance</h2>
       <ThemeChoice />

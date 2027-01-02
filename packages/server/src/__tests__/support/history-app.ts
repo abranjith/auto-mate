@@ -79,6 +79,7 @@ export async function startFullApp(options: FullAppOptions = {}) {
     generation: { service: h.service },
     verification: { verification: h.verification, intents: h.intents, approval: h.approval, runs: h.scriptRun, review: h.review, assertCapacity: () => h.registry.assertCapacity() },
     runtime: { provisioner, platform: 'linux' },
+    libraries: { allowed: h.repos.allowed, sets: h.repos.librarySets },
     artifacts: { artifacts, root: h.store.root, config, maxTablePageRows: artifactConfig.maxTablePageRows },
     history: { history, tasks: h.repos.tasks, deletion, config },
     miniApps: { service: h.miniApps.service, changes: h.miniApps.changes },

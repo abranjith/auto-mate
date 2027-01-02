@@ -109,7 +109,7 @@ export class RunTestsExecutor {
     }
     try {
       await this.deps.runner.probe();
-      await this.deps.runner.ensureEnvironment(run.signal);
+      await this.deps.runner.ensureEnvironment(run.signal, this.deps.versions.librarySetOf(executionId));
     } catch (cause) {
       if (run.signal.aborted) return { outcome: 'aborted', testsTotal: null, testsPassed: null, testsFailed: null, diagnostics: null, droppedLineCount: null, attemptsRemaining: run.budget.remaining(), manifestPresent: null, message: 'Stopped before the tests ran.' };
       return this.refuse(run, callId, 'runtime_unavailable', cause instanceof Error ? cause.message : undefined);
@@ -125,7 +125,7 @@ export class RunTestsExecutor {
     const attempt = this.deps.attempts.open({ executionId, codeVersionId: version.id, attempt: version.attempt, callId });
     const outputDir = this.deps.workspace.outputDir(version);
     let result: PythonRunResult;
-    try { result = await this.deps.runner.run({ executionId, workingDir: this.deps.workspace.attemptDir(version), args: PYTEST_ARGS, env: { AUTOMATE_INPUT_DIR: this.deps.fixturesDir(executionId), AUTOMATE_OUTPUT_DIR: outputDir, ...executionAsOfEnvironment(this.deps.executions.getById(executionId)!) }, timeoutMs: this.deps.testRunTimeoutMs ?? TEST_RUN_TIMEOUT_MS, signal: run.signal }); }
+    try { result = await this.deps.runner.run({ executionId, workingDir: this.deps.workspace.attemptDir(version), args: PYTEST_ARGS, env: { AUTOMATE_INPUT_DIR: this.deps.fixturesDir(executionId), AUTOMATE_OUTPUT_DIR: outputDir, ...executionAsOfEnvironment(this.deps.executions.getById(executionId)!) }, librarySetId: version.librarySetId, timeoutMs: this.deps.testRunTimeoutMs ?? TEST_RUN_TIMEOUT_MS, signal: run.signal }); }
     catch (cause) {
       if (cause instanceof SafeguardBlockedError) return this.block(run, version, attempt.id, cause);
       this.deps.attempts.settle(attempt.id, { status: 'errored' });

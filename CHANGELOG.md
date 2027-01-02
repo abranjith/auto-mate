@@ -9,10 +9,14 @@
 - **Saved tasks start at once.** Code you already approved is not checked or asked about again. It is checked once more when Python, a library, or the rules change. Tasks saved before this version are checked and approved once first. See [Save and rerun](docs/features/save-and-rerun.md).
 - **Tests can't use the network, other programs, or other folders.** This limit is for tests only, and does not apply to a run you approve.
 - The AI is told about a problem as soon as it writes a file, which uses no attempt. Unchanged code is read once.
+- **The AI can ask for other libraries.** Auto-Mate checks each one for known problems, origin, age, and safe installation. Widely known libraries are then added without a question; for any other you choose **Add it** or **Don't add it**, once. The approval names them, and **Settings → Libraries you've added** lists what you allowed. See [Adding a library](docs/features/code-generation-repair.md#adding-a-library).
+- **Saved tasks keep their added libraries.** They are looked up once a day while Auto-Mate is open. A task does not start once one of its libraries is reported as malicious. See [Saved tasks that use added libraries](docs/features/save-and-rerun.md#saved-tasks-that-use-added-libraries).
+- For these checks, library names and versions are sent to PyPI and OSV, and nothing else.
 - New included libraries: requests 2.34.2, beautifulsoup4 4.15.0, and lxml 6.2.1. Pillow, which matplotlib uses, moves to 13.0.0. The first start after the update downloads them.
 - Updating `uv` or a checker no longer causes saved code to be checked again.
 - A run you cancel at the approval now says "You cancelled this run." instead of "I couldn't write working code for this."
-- Two migrations add one table and five columns, and rebuild `execution_approval`.
+- New routes `GET /api/libraries` and `DELETE /api/libraries/:name`, and the errors `LIBRARY_REFUSED`, `LIBRARY_CHECK_UNAVAILABLE`, and `LIBRARY_REPORTED`.
+- Five migrations add three tables, eight columns, and one event kind, and rebuild `execution_approval`.
 - None of this isolates generated code. A program that gets past the check has your own access.
 
 ## Unreleased — FEAT-125 Mini apps

@@ -42,6 +42,8 @@ export * from './execution/runtime-limits';
 export * from './execution/runtime-environment';
 export * from './contracts/runtime-api';
 export * from './errors/runtime-errors';
+export * from './libraries/index';
+export * from './errors/library-errors';
 export {
   ARTIFACT_TYPES,
   ATTEMPT_STATUSES,

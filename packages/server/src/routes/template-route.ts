@@ -41,11 +41,11 @@ function compatibilityQuery(query: Record<string, unknown>) {
 }
 
 /** One saved task with its newest revision and every revision's summary, newest first. */
-function templateDetail(templates: TemplateRepository, templateId: number) {
+function templateDetail({ templates, compatibility }: Pick<TemplateRouteDependencies, 'templates' | 'compatibility'>, templateId: number) {
   const template = templates.getById(templateId);
   if (!template) throw new TemplateNotFoundError(templateId);
   const revisions = templates.listRevisions(templateId);
-  return { template: presentTemplate(template), currentRevision: presentRevision(revisions[0]!, templates.listFiles(revisions[0]!.id)), revisions: revisions.map(presentRevisionSummary) };
+  return { template: presentTemplate(template), currentRevision: presentRevision(revisions[0]!, templates.listFiles(revisions[0]!.id)), revisions: revisions.map(presentRevisionSummary), libraries: compatibility.noticeOf(revisions[0]!.librarySetId) };
 }
 
 /** Saved-task creation, inspection, editing, restoring, compatibility, execution, repair, and deletion. */
@@ -96,18 +96,18 @@ export function templateRoute(deps: TemplateRouteDependencies): Router {
     res.json(deps.history.listTemplateTasks(templateId, page(req.query)));
   } catch (e) { next(e); } });
   router.get('/api/templates/:id', (req, res, next) => { try {
-    res.json(templateDetail(deps.templates, id(req.params.id)));
+    res.json(templateDetail(deps, id(req.params.id)));
   } catch (e) { next(e); } });
   router.patch('/api/templates/:id', guard, (req, res, next) => { try {
     const templateId = id(req.params.id);
     deps.edit.edit(templateId, body<UpdateTemplateRequest>(UpdateTemplateRequestSchema, req.body));
-    res.json(templateDetail(deps.templates, templateId));
+    res.json(templateDetail(deps, templateId));
   } catch (e) { next(e); } });
   router.post('/api/templates/:id/revisions/:revisionId/restore', guard, (req, res, next) => { try {
     const templateId = id(req.params.id);
     const request = body<RestoreRevisionRequest>(RestoreRevisionRequestSchema, req.body);
     deps.edit.restore(templateId, id(req.params.revisionId), request.currentRevisionNumber);
-    res.status(201).json(templateDetail(deps.templates, templateId));
+    res.status(201).json(templateDetail(deps, templateId));
   } catch (e) { next(e); } });
   router.get('/api/template-revisions/:id', (req, res, next) => { try {
     const revisionId = id(req.params.id);

@@ -18,7 +18,7 @@ const LAUNCH_LIMIT_MARKER = /(?:^|\n)AUTOMATE_LAUNCH_LIMIT:(memory|output_bytes)
 
 export interface UvPythonRunnerOptions {
   readonly envDir: string;
-  readonly provisioner: Pick<RuntimeProvisioner, 'ensureRuntime' | 'getReadiness' | 'probeUv' | 'getLauncherDigest'>;
+  readonly provisioner: Pick<RuntimeProvisioner, 'ensureRuntime' | 'getReadiness' | 'probeUv' | 'getLauncherDigest' | 'scriptDirectory'>;
   readonly processes?: ProcessRunner;
   readonly platform?: NodeJS.Platform;
   readonly baseEnv?: NodeJS.ProcessEnv;
@@ -53,9 +53,9 @@ export class UvPythonRunner implements PythonRunner {
     return { uvVersion: await this.options.provisioner.probeUv(), pythonVersion: PINNED_PYTHON_VERSION };
   }
 
-  /** Prepare the shared script environment, serialized by RuntimeProvisioner. */
-  async ensureEnvironment(signal: AbortSignal): Promise<void> {
-    await this.options.provisioner.ensureRuntime('script', signal);
+  /** Prepare the script environment, with any added libraries, serialized by RuntimeProvisioner. */
+  async ensureEnvironment(signal: AbortSignal, librarySetId: number | null = null): Promise<void> {
+    await this.options.provisioner.ensureRuntime('script', signal, librarySetId);
   }
 
   /**
@@ -63,9 +63,10 @@ export class UvPythonRunner implements PythonRunner {
    * @throws PythonRuntimeUnavailableError when uv itself could not be started, which is not a result of the script.
    */
   async run(request: PythonRunRequest): Promise<PythonRunResult> {
+    const librarySetId = request.librarySetId ?? null;
     const result = await this.processes.run({
-      command: uvCommand(this.platform()), args: this.arguments(request.args),
-      cwd: request.workingDir, env: this.childEnv(request.env), timeoutMs: request.timeoutMs, signal: request.signal,
+      command: uvCommand(this.platform()), args: this.arguments(request.args, librarySetId),
+      cwd: request.workingDir, env: this.childEnv(request.env, librarySetId), timeoutMs: request.timeoutMs, signal: request.signal,
       ...(request.args[0]?.endsWith('.py') && request.env.AUTOMATE_OUTPUT_DIR ? { outputWatch: { dir: request.env.AUTOMATE_OUTPUT_DIR, limits: { maxFileBytes: this.options.maxOutputFileBytes ?? SCRIPT_MAX_OUTPUT_FILE_BYTES, maxTotalBytes: this.options.maxOutputTotalBytes ?? SCRIPT_MAX_OUTPUT_TOTAL_BYTES, maxFiles: this.options.maxOutputFiles ?? SCRIPT_MAX_OUTPUT_FILES, ...(this.options.outputWatchIntervalMs ? { intervalMs: this.options.outputWatchIntervalMs } : {}) } } } : {}),
     });
     if (result.spawnError && !result.aborted) throw new PythonRuntimeUnavailableError('uv', uvInstallHint(this.platform()));
@@ -76,20 +77,26 @@ export class UvPythonRunner implements PythonRunner {
     return { outcome: outcomeOf(result), exitCode: result.exitCode, stdout: result.stdout, stderr, droppedBytes: result.droppedBytes, durationMs: result.durationMs, limitBreached };
   }
 
-  private arguments(args: readonly string[]): readonly string[] {
-    if (args[0] === '-m' && args[1] === 'pytest') return [...LOCKED_COMMANDS.runTests(this.options.envDir), ...args.slice(3)];
-    if (args[0] === '-c' && args[1]) return LOCKED_COMMANDS.inspect(this.options.envDir, args[1]);
-    const entrypoint = args[0];
-    if (!entrypoint || path.extname(entrypoint).toLowerCase() !== '.py') throw new NonPythonEntrypointError();
-    const readiness = this.options.provisioner.getReadiness('script');
-    if (!readiness.ready) throw new RuntimeNotPreparedError('script');
-    const launcher = verifyLauncher(this.options.envDir, this.options.provisioner.getLauncherDigest());
-    return LOCKED_COMMANDS.runScript(this.options.envDir, launcher, entrypoint);
+  /** The environment a run uses: the included one, or the one with its added libraries. */
+  private envDir(librarySetId: number | null): string {
+    return librarySetId === null ? this.options.envDir : this.options.provisioner.scriptDirectory(librarySetId);
   }
 
-  private childEnv(extra: Readonly<Record<string, string>>): NodeJS.ProcessEnv {
+  private arguments(args: readonly string[], librarySetId: number | null): readonly string[] {
+    const envDir = this.envDir(librarySetId);
+    if (args[0] === '-m' && args[1] === 'pytest') return [...LOCKED_COMMANDS.runTests(envDir), ...args.slice(3)];
+    if (args[0] === '-c' && args[1]) return LOCKED_COMMANDS.inspect(envDir, args[1]);
+    const entrypoint = args[0];
+    if (!entrypoint || path.extname(entrypoint).toLowerCase() !== '.py') throw new NonPythonEntrypointError();
+    const readiness = this.options.provisioner.getReadiness('script', librarySetId);
+    if (!readiness.ready) throw new RuntimeNotPreparedError('script');
+    const launcher = verifyLauncher(envDir, this.options.provisioner.getLauncherDigest(librarySetId));
+    return LOCKED_COMMANDS.runScript(envDir, launcher, entrypoint);
+  }
+
+  private childEnv(extra: Readonly<Record<string, string>>, librarySetId: number | null): NodeJS.ProcessEnv {
     const base = this.options.baseEnv ?? process.env;
-    return { ...Object.fromEntries(Object.entries(base).filter(([name]) => !WITHHELD_ENV.test(name) && !/^(?:FORCE_COLOR|PY_COLORS|PYTHONPATH)$/i.test(name))), PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', PYTHONSAFEPATH: '1', PYTHONPATH: supportDirectory(this.options.envDir), PYTHONDONTWRITEBYTECODE: '1', PYTHONUNBUFFERED: '1', PYTHON_COLORS: '0', NO_COLOR: '1', AUTOMATE_MEMORY_LIMIT_BYTES: String(this.options.memoryLimitBytes ?? SCRIPT_MEMORY_LIMIT_BYTES), AUTOMATE_MAX_OUTPUT_FILE_BYTES: String(this.options.maxOutputFileBytes ?? SCRIPT_MAX_OUTPUT_FILE_BYTES), ...extra };
+    return { ...Object.fromEntries(Object.entries(base).filter(([name]) => !WITHHELD_ENV.test(name) && !/^(?:FORCE_COLOR|PY_COLORS|PYTHONPATH)$/i.test(name))), PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', PYTHONSAFEPATH: '1', PYTHONPATH: supportDirectory(this.envDir(librarySetId)), PYTHONDONTWRITEBYTECODE: '1', PYTHONUNBUFFERED: '1', PYTHON_COLORS: '0', NO_COLOR: '1', AUTOMATE_MEMORY_LIMIT_BYTES: String(this.options.memoryLimitBytes ?? SCRIPT_MEMORY_LIMIT_BYTES), AUTOMATE_MAX_OUTPUT_FILE_BYTES: String(this.options.maxOutputFileBytes ?? SCRIPT_MAX_OUTPUT_FILE_BYTES), ...extra };
   }
 
   private platform(): NodeJS.Platform { return this.options.platform ?? process.platform; }

@@ -47,6 +47,8 @@ import type { ClarificationRepository } from '../db/repositories/clarification-r
 import type { TemplateRepository } from '../db/repositories/template-repository';
 import { resolveGeneratedInputs, type ExecutionInputs, type ResolvedInput } from '../execution/execution-inputs';
 import type { ExecutionReuseRepository, ExecutionReuseRow } from '../db/repositories/execution-reuse-repository';
+import type { LibrarySetRepository } from '../db/repositories/library-set-repository';
+import { presentAddedLibraries } from '../libraries/present-library';
 import { assembleRunAssumptions, type RunAssumptions } from './run-assumptions';
 
 export interface RunIntentServiceDependencies {
@@ -59,6 +61,7 @@ export interface RunIntentServiceDependencies {
   readonly profiles: UploadProfileRepository;
   readonly clarifications: ClarificationRepository;
   readonly templates: TemplateRepository;
+  readonly librarySets: Pick<LibrarySetRepository, 'getById'>;
 }
 
 /** An intent and the digest an approval must carry. */
@@ -105,6 +108,7 @@ export class RunIntentService {
     const resolved = this.deps.inputResolver?.resolve(executionId) ?? resolveGeneratedInputs(this.deps.uploads.listByTask(taskId));
     const asOf = asOfOf(execution);
     const report = reuse?.compatibilityReport ? JSON.parse(reuse.compatibilityReport) as CompatibilityReport : null;
+    const libraries = presentAddedLibraries(this.deps.librarySets, version.librarySetId);
     const { declared, values } = effectiveSettings(version.declaredSettings, execution.settingValues);
     return {
       executionId,
@@ -114,6 +118,7 @@ export class RunIntentService {
       inputs: this.inputs(resolved),
       outputs: this.outputs(version),
       access: shownAccess(version),
+      ...(libraries ? { libraries } : {}),
       checks: run.checks.map(({ checkKey, status, isBlocking, summary }) => ({ checkKey: checkKey as CheckKey, status: status as CheckStatus, isBlocking, summary })),
       verdict: run.summary ?? '',
       blockingCount: run.blockingCount,

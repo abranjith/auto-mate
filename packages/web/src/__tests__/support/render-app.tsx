@@ -45,7 +45,7 @@ export function renderApp(path: string, state: AppState, options: { readonly str
     'GET /agent/config': () => state.config, 'GET /agent/providers': () => ({ providers: state.providers }),
     'GET /agent/personal-sign-in': () => state.personal, 'GET /agent/readiness': () => state.readiness,
     'GET /agent/sign-ins/current': () => ({ signIn: null }), 'GET /setup': () => state.setup, 'GET /runtime': () => state.runtime, 'GET /home': () => state.home,
-    'GET /health': () => ({ status: 'ok', version: '1', uptimeSeconds: 1, dataRoot: 'data', database: { connected: true, schemaVersion: '7' } }),
+    'GET /libraries': () => ({ libraries: [] }), 'GET /health': () => ({ status: 'ok', version: '1', uptimeSeconds: 1, dataRoot: 'data', database: { connected: true, schemaVersion: '7' } }),
     'POST /setup/events': (body) => { state.setup = apply(state.setup, (body as { event: SetupEvent }).event); return state.setup; },
     ...options.handlers,
   });

@@ -8,7 +8,7 @@ Auto-Mate prepares its own Python environments for generated scripts and indepen
 
 ### Prepares two locked environments
 
-The script environment lives under `~/.automate/env/`; the checker environment lives under `~/.automate/verify-env/`. Each receives the repository's `pyproject.toml`, `uv.lock`, and `.python-version` and a uv-managed `.venv/`. Auto-Mate uses CPython **3.14.6**, installing that interpreter through uv if necessary, then runs `uv sync --locked`. The script environment also receives an application-owned launcher whose digest is checked before a run. Auto-Mate does not run `uv lock` while preparing an environment.
+The script environment lives under `~/.automate/env/`; the checker environment lives under `~/.automate/verify-env/`. Each receives the repository's `pyproject.toml`, `uv.lock`, and `.python-version` and a uv-managed `.venv/`. Auto-Mate uses CPython **3.14.6**, installing that interpreter through uv if necessary, then runs `uv sync --locked`. The script environment also receives an application-owned launcher whose digest is checked before a run. Auto-Mate does not choose versions while preparing either of these two environments.
 
 The script environment also receives a small pytest plugin that [switches the network, other programs, and other folders off during tests](code-generation-repair.md#what-tests-may-use). It is never loaded for an approved run.
 
@@ -17,6 +17,23 @@ The script environment also receives the [map](results-outputs-downloads.md#maps
 The first preparation may download Python and package wheels. Its time and download size depend on the host, connection, and uv cache. By default, preparation starts in the background after the server begins listening. A script run or code check that arrives first waits for the relevant shared preparation. A cancelled caller stops waiting; preparation is cancelled when its last caller stops waiting. Preparation failures can be retried. A server restart marks a preparation left in progress as interrupted so the next attempt can prepare again.
 
 The directly requested script packages are pandas **3.0.6**, openpyxl **3.1.5**, xlsxwriter **3.2.9**, plotly **7.1.0**, matplotlib **3.11.2**, jinja2 **3.1.6**, python-dateutil **2.9.0.post0**, requests **2.34.2**, beautifulsoup4 **4.15.0**, lxml **6.2.1**, and pytest **9.1.1**. The separate checker environment requests ruff **0.16.9** and bandit **1.9.4**. The lockfiles also contain their transitive dependencies. The ready status lists the packages actually installed, and the stored runtime fingerprint includes the resolved interpreter, packages, platform, and architecture. The versions of uv and the checkers are recorded beside it but do not change it, because they do not change what a script does.
+
+### Adds other libraries
+
+A task can use libraries that do not come with Auto-Mate. Before one is added, Auto-Mate checks it and everything it brings along:
+
+| Check | Where it looks | What happens |
+| --- | --- | --- |
+| Known problems | [OSV](https://osv.dev), a public list | A library reported as malicious is refused. Another security problem is a note that says how serious it is and whether a later version fixes it. |
+| Origin | PyPI's record of where the library was built and when it first came out | It never refuses. A missing record, or a first release less than 90 days ago, is a note. |
+| Too new | The release date on PyPI | Only versions that have been out for seven days are used. If there is none, the library is refused. |
+| Safe to install | The files on PyPI | Only ready-built files are used, each compared with its recorded hash, so no setup code runs. A library without one for your computer is refused, and so is one that adds code that runs whenever Python starts. |
+
+These checks lower the risk. They do not read the library's own code, and they do not limit what it can do: an added library can use your files and the internet just as you can.
+
+The checks send library names and versions to PyPI and OSV, and nothing else. If either cannot be reached, nothing is added.
+
+The included libraries keep their exact versions. Each set of added libraries gets its own environment under `~/.automate/envs/`, and the same set is built once and reused. The code checkers always use the included environments. Adding a library usually takes 5 to 20 seconds. On the development computer, an environment with `scikit-learn` took 450 MB on disk, including the libraries that come with Auto-Mate. An environment that nothing used for 30 days is removed to free the space, and is built again when a [saved task](save-and-rerun.md#saved-tasks-that-use-added-libraries) needs it.
 
 ### Runs an approved Python script
 
@@ -71,6 +88,9 @@ For maintainers, change exact pins in `packages/server/src/execution/dependency-
 | `RUNTIME_LOCK_MISMATCH`  | The committed lock no longer matches the declared dependencies; a maintainer must regenerate it. |
 | `LAUNCHER_INTEGRITY`     | The deployed script launcher changed; prepare the environment again.                             |
 | `SCRIPT_LIMIT_EXCEEDED`  | A confirmed limit stopped the script; the run record names the breached limit.                    |
+| `LIBRARY_REFUSED`        | A check stopped a library from being added. The message says which one and why.                  |
+| `LIBRARY_CHECK_UNAVAILABLE` | PyPI or OSV gave no usable answer, so nothing was added. Try again.                           |
+| `LIBRARY_REPORTED`       | A library that a saved task uses was reported as malicious, so the task does not start. Repair it with AI. |
 | `NON_PYTHON_ENTRYPOINT`  | The chosen entrypoint is not a Python `.py` file.                                                |
 
 ## Configuration and Permissions

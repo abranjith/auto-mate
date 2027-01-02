@@ -43,7 +43,7 @@ export class ApprovedStart {
     const version = this.deps.versions.findFinal(executionId);
     const revisionId = this.deps.reuse.getByExecution(executionId)?.templateRevisionId ?? null;
     if (!version?.contentDigest || revisionId === null) return false;
-    const fingerprint = await this.runtime(executionId, signal);
+    const fingerprint = await this.runtime(executionId, version.librarySetId, signal);
     signal.throwIfAborted();
     const approval = fingerprint === null ? undefined : this.deps.saved.covering(revisionId, version.contentDigest, fingerprint);
     if (!approval) return false;
@@ -53,8 +53,8 @@ export class ApprovedStart {
   }
 
   /** The runtime the code would run on, or null when it cannot be read: the full path then explains why. */
-  private async runtime(executionId: number, signal: AbortSignal): Promise<string | null> {
-    try { return (await this.deps.probe.probe(signal, { codeOnly: true })).fingerprint; }
+  private async runtime(executionId: number, librarySetId: number | null, signal: AbortSignal): Promise<string | null> {
+    try { return (await this.deps.probe.probe(signal, { codeOnly: true, librarySetId })).fingerprint; }
     catch (cause) { this.deps.logger.warn({ executionId, aborted: signal.aborted, reason: cause instanceof Error ? cause.name : 'unknown' }, 'runtime probe failed before an approved start'); return null; }
   }
 

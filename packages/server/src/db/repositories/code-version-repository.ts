@@ -48,16 +48,30 @@ export function attemptDirPath(executionId: number, attempt: number): string {
 export class CodeVersionRepository {
   constructor(private readonly connection: DatabaseConnection, private readonly now: () => Date = () => new Date()) {}
 
-  /** Open the execution's one draft at an application-allocated attempt number. */
+  /** Open the execution's one draft at an application-allocated attempt number. It keeps the libraries the run already added. */
   openDraft(executionId: number, attempt: number): CodeVersionRow {
-    return this.write('opened', () => this.connection.db.insert(codeVersion).values({ executionId, attempt, dirPath: attemptDirPath(executionId, attempt), createdAt: this.now() }).returning().get());
+    const librarySetId = this.librarySetOf(executionId);
+    return this.write('opened', () => this.connection.db.insert(codeVersion).values({ executionId, attempt, librarySetId, dirPath: attemptDirPath(executionId, attempt), createdAt: this.now() }).returning().get());
+  }
+
+  /** The libraries the execution's newest version uses, or null for only the included ones. */
+  librarySetOf(executionId: number): number | null {
+    return this.read(() => this.connection.db.select({ id: codeVersion.librarySetId }).from(codeVersion).where(eq(codeVersion.executionId, executionId)).orderBy(desc(codeVersion.attempt)).limit(1).get())?.id ?? null;
+  }
+
+  /** Give a draft another set of libraries. */
+  setLibraries(versionId: number, librarySetId: number): void {
+    this.write('updated', () => this.connection.db.transaction((tx) => {
+      this.requireDraft(tx, versionId);
+      tx.update(codeVersion).set({ librarySetId }).where(eq(codeVersion.id, versionId)).run();
+    }));
   }
 
   /** Materialize immutable saved files as this execution's own final version. */
-  materialize(tx: Tx, input: { executionId: number; files: readonly NewCodeFile[]; entrypoint: string; summary: string; declaredInputs: readonly DeclaredInput[]; declaredOutputs: readonly DeclaredOutput[]; assumptions: readonly string[] | null; declaredSettings: readonly DeclaredSetting[]; /** What the rules in use already read in this code, if they have. */ access?: { readonly entries: readonly AccessEntry[]; readonly rulesVersion: number } | null; /** Stored reasons, copied as they are. */ accessReasons?: string | null; expectedDigest: string }): CodeVersionRow {
+  materialize(tx: Tx, input: { executionId: number; files: readonly NewCodeFile[]; entrypoint: string; summary: string; declaredInputs: readonly DeclaredInput[]; declaredOutputs: readonly DeclaredOutput[]; assumptions: readonly string[] | null; declaredSettings: readonly DeclaredSetting[]; /** What the rules in use already read in this code, if they have. */ access?: { readonly entries: readonly AccessEntry[]; readonly rulesVersion: number } | null; /** Stored reasons, copied as they are. */ accessReasons?: string | null; readonly librarySetId: number | null; expectedDigest: string }): CodeVersionRow {
     const files = input.files.map((file) => ({ path: validateCodePath(file.path, file.role), role: file.role, content: file.content, byteSize: utf8ByteLength(file.content), sha256: createHash('sha256').update(file.content, 'utf8').digest('hex') }));
     if (!files.length || computeVersionDigest(files) !== input.expectedDigest) throw new RevisionIntegrityError();
-    const version = tx.insert(codeVersion).values({ executionId: input.executionId, attempt: 1, status: 'sealed', contentDigest: input.expectedDigest, dirPath: attemptDirPath(input.executionId, 1), entrypoint: validateCodePath(input.entrypoint, 'script'), isFinal: true, testsPassed: null, declaredInputs: JSON.stringify(input.declaredInputs), declaredOutputs: JSON.stringify(input.declaredOutputs), summary: input.summary, assumptions: storedAssumptions(input.assumptions), declaredSettings: storedSettings(input.declaredSettings), access: input.access ? JSON.stringify(input.access.entries) : null, accessRulesVersion: input.access?.rulesVersion ?? null, accessReasons: input.accessReasons ?? null, sealedAt: this.now(), createdAt: this.now() }).returning().get();
+    const version = tx.insert(codeVersion).values({ executionId: input.executionId, attempt: 1, status: 'sealed', contentDigest: input.expectedDigest, dirPath: attemptDirPath(input.executionId, 1), entrypoint: validateCodePath(input.entrypoint, 'script'), isFinal: true, testsPassed: null, declaredInputs: JSON.stringify(input.declaredInputs), declaredOutputs: JSON.stringify(input.declaredOutputs), summary: input.summary, assumptions: storedAssumptions(input.assumptions), declaredSettings: storedSettings(input.declaredSettings), access: input.access ? JSON.stringify(input.access.entries) : null, accessRulesVersion: input.access?.rulesVersion ?? null, accessReasons: input.accessReasons ?? null, librarySetId: input.librarySetId, sealedAt: this.now(), createdAt: this.now() }).returning().get();
     for (const file of files) tx.insert(codeFile).values({ codeVersionId: version.id, ...file, createdAt: this.now() }).run();
     const inserted = tx.select().from(codeFile).where(eq(codeFile.codeVersionId, version.id)).all();
     if (computeVersionDigest(inserted) !== input.expectedDigest) throw new RevisionIntegrityError();

@@ -24,7 +24,7 @@ Code generation runs only for a task with at least one attached CSV, TSV, or XLS
 2. Auto-Mate checks that your approval still matches the file description, provider, and model. If it does not, the run stops before any test data is written or the AI is contacted.
 3. Auto-Mate builds the made-up test data: one stand-in file for each attached file. It does this before it contacts the AI.
 4. The agent receives your request, the approved file description, and a set of rules written by Auto-Mate. The rules say:
-   - Write Python only. Use only Python's standard library and the installed packages. Do not install anything, and do not write shell scripts.
+   - Write Python only. Prefer Python's standard library and the installed packages. Ask for another library only when the task cannot reasonably be done without it, and never install anything from code. Do not write shell scripts.
    - Read input files from the folder named in `AUTOMATE_INPUT_DIR`, using the exact file names given.
    - Write every output file into the folder named in `AUTOMATE_OUTPUT_DIR`, and list each one in a `manifest.json` there, with up to 10 short `notes` in plain English about rows it dropped, filled, or changed. A Plotly report must include the Plotly library in the file itself rather than load it from the internet.
    - Put the work in a `main()` function. Write pytest tests that import and call it, then ask Auto-Mate to run them. Never start the script as a separate program.
@@ -39,6 +39,18 @@ Code generation runs only for a task with at least one attached CSV, TSV, or XLS
 8. When the tests pass, or no attempts remain, the agent picks a final version. It gives a plain-English summary, the input columns the script needs, the outputs it will write, and any settings. Auto-Mate refuses a setting that no script reads, or a script that reads settings it did not declare, and tells the agent how to fix it. Auto-Mate records the final version even if that version's own tests failed.
 
 While it works, the agent can still ask you a question, as described on the disclosure page.
+
+### Adding a library
+
+When the included packages are not enough, the agent can ask for up to five others at a time, by name and with a reason. Auto-Mate runs [four checks](python-runtime-execution.md#adds-other-libraries) on each one first. Then:
+
+- **A widely known library**, such as `scipy` or `seaborn`, is added without a question. So is one you allowed before, unless it now comes from somewhere else.
+- **Any other library** is your decision. The run waits, and the card shows the library and version, the AI's reason, one line for each check, and how many other libraries come with it. Select **Add it** or **Don't add it**. Waiting does not count toward the time limit, and the question does not use up one of the agent's three.
+- **A library that fails a check** raises no question. The agent is told why, and the run's steps show it.
+
+If you say no, the agent looks for another way and is not allowed to ask for the same library again in that run. A library you add is usually ready in a few seconds. Every later step of the task uses the same environment, and the approval lists each added library under **What it will use**.
+
+**Settings → Libraries you've added** lists the ones you allowed. **Remove** means Auto-Mate asks you again next time. Saved tasks that use the library keep working.
 
 ### The made-up test data
 
@@ -280,7 +292,7 @@ Some values are fixed rather than configurable:
 - A generated file path can be up to 128 characters and two folders deep.
 - The test-data preview shows up to 20 rows per sheet.
 
-**Python packages.** Test runs can import the Python standard library and these pinned packages: `pandas`, `openpyxl`, `xlsxwriter`, `plotly`, `matplotlib`, `jinja2`, `python-dateutil`, `requests`, `beautifulsoup4`, `lxml`, and `pytest`. The list remains **provisional against open decision D05** (future dependency needs). The agent is told it may use only these packages and cannot install others. Auto-Mate copies its committed `uv.lock` to `env/` and uses `uv sync --locked` to prepare the environment. The first preparation needs network access to download the pinned interpreter and packages. Later test runs use `uv run --no-sync --locked`; those flags prevent dependency drift but do not restrict network access by the script.
+**Python packages.** Test runs can import the Python standard library and these pinned packages: `pandas`, `openpyxl`, `xlsxwriter`, `plotly`, `matplotlib`, `jinja2`, `python-dateutil`, `requests`, `beautifulsoup4`, `lxml`, and `pytest`. The list remains **provisional against open decision D05** (future dependency needs). Others can be [added for a task](#adding-a-library). Auto-Mate copies its committed `uv.lock` to `env/` and uses `uv sync --locked` to prepare the environment. The first preparation needs network access to download the pinned interpreter and packages. Later test runs use `uv run --no-sync --locked`; those flags prevent dependency drift but do not restrict network access by the script.
 
 **Prerequisites.** Test runs need `uv`; Auto-Mate asks it to install the pinned CPython 3.14.6 interpreter if it is missing. Without `uv` the application still starts, but runtime preparation fails with `PYTHON_RUNTIME_UNAVAILABLE`. To install uv on Windows, run `winget install astral-sh.uv`. On macOS or Linux, run `curl -LsSf https://astral.sh/uv/install.sh | sh`.
 

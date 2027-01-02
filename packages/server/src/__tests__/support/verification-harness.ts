@@ -25,6 +25,7 @@ import { ReviewService } from '../../verification/review-service';
 import { FakeCheckerEnvironment, FakeRuntimeProbe, type FakeCheckerResponse } from '../../verification/testing/fake-runtime-probe';
 import type { CheckerTool } from '../../verification/verify-env';
 import { createGenerationHarness, type HarnessOptions } from './generation-harness';
+import { LibrarySetRepository } from '../../db/repositories/library-set-repository';
 import { ACCESS_RULES_VERSION } from '@automate/core';
 import { TemplateApprovalRepository } from '../../db/repositories/template-approval-repository';
 import { ApprovedStart, SavedApprovals } from '../../reuse/index';
@@ -42,7 +43,7 @@ export interface VerificationHarnessOptions extends HarnessOptions {
   readonly onAccepted?: (executionId: number) => void;
   readonly scriptRunTimeoutMs?: number;
   readonly maxRunOutputBytes?: number;
-  readonly provisioner?: Pick<RuntimeProvisioner, 'ensureRuntime' | 'getReadiness' | 'getLauncherDigest'>;
+  readonly provisioner?: Pick<RuntimeProvisioner, 'ensureRuntime' | 'getReadiness' | 'getLauncherDigest' | 'scriptDirectory'>;
   /** FEAT-109: `false` runs without registration (as FEAT-107 did); a function replaces the registrar. Registers by default, as production does. */
   readonly registrar?: false | ((deps: ArtifactRegistrarDependencies) => Pick<ArtifactRegistrar, 'registerRunOutputs'>);
   readonly maxArtifactsPerRun?: number;
@@ -74,7 +75,7 @@ export async function createVerificationHarness(options: VerificationHarnessOpti
   const pass = { integrity: { project: (id: number) => h.workspace.project(id), fixtures: h.fixtureService }, safeguard: { safeguard: h.remembering, logger }, checkers, runner: h.safeguarded, limits: { lintTimeoutMs: 60_000, securityTimeoutMs: 120_000, testRunTimeoutMs: 120_000 } };
   const verification = new VerificationService({ executions: repos.executions, versions: repos.versions, verifications: repos.verifications, fixtures: repos.fixtures, uploads: repos.uploads, inputs, reuse: repos.reuse, profiles: repos.profiles, probe, pass, paths: h.store.paths, state, publish, track: (id, job) => h.registry.track(id, job), logger, ...(options.verificationTimeoutMs ? { timeoutMs: options.verificationTimeoutMs } : {}) });
   ref.verification = verification;
-  const intents = new RunIntentService({ executions: repos.executions, versions: repos.versions, verifications: repos.verifications, uploads: repos.uploads, inputResolver: inputs, reuse: repos.reuse, profiles: repos.profiles, clarifications: repos.clarifications, templates: repos.templates });
+  const intents = new RunIntentService({ librarySets: new LibrarySetRepository(c), executions: repos.executions, versions: repos.versions, verifications: repos.verifications, uploads: repos.uploads, inputResolver: inputs, reuse: repos.reuse, profiles: repos.profiles, clarifications: repos.clarifications, templates: repos.templates });
   const approved: number[] = [];
   const scriptRun = new ScriptRunService({ executions: repos.executions, versions: repos.versions, uploads: repos.uploads, inputs, scriptRuns: repos.scriptRuns, runner: h.safeguarded, probe, project: (id) => h.workspace.project(id), paths: h.store.paths, state, publish, track: (id, job) => h.registry.track(id, job), logger, ...(options.provisioner ? { provisioner: options.provisioner } : {}), ...(options.scriptRunTimeoutMs ? { timeoutMs: options.scriptRunTimeoutMs } : {}), ...(options.maxRunOutputBytes ? { maxOutputBytes: options.maxRunOutputBytes } : {}), ...(registrar ? { registrar, artifacts: repos.artifacts } : {}), ...(evidence ? { evidence } : {}) });
   const hooks = { onApproved: (id: number) => { approved.push(id); if (options.onApproved) options.onApproved(id); else scriptRun.start(id); } };

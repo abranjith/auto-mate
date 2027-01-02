@@ -17,6 +17,7 @@ import { sha256Hex } from '../generation/sha256';
 import type { ArtifactType } from '../contracts/generation-api';
 import type { ShownAccess } from './access';
 import { UNRESTRICTED_RUN_REMINDER } from './safeguard';
+import type { AddedLibraries } from '../libraries/library-requests';
 import type { CheckKey, CheckStatus } from './verification';
 import type { AsOf } from '../reuse/as-of';
 import type { RunSetting } from '../reuse/task-settings';
@@ -66,6 +67,8 @@ export interface RunIntent {
   readonly outputs: readonly RunIntentOutput[];
   /** The websites, other folders, and other programs the rules found in the code, with the AI's reasons. `null` when not recorded. Targets and reasons are untrusted text. */
   readonly access: readonly ShownAccess[] | null;
+  /** The libraries added for this code, popular ones too. Left out when it needs only the included ones. */
+  readonly libraries?: AddedLibraries;
   readonly checks: readonly RunIntentCheck[];
   readonly verdict: string;
   readonly blockingCount: number;

@@ -87,6 +87,7 @@ async function liveGate(code: string, runner: Partial<UvPythonRunnerOptions> = {
     ensureRuntime: (kind: 'script' | 'verify', signal: AbortSignal) => provisioner.ensureRuntime(kind, signal),
     getReadiness: (kind: 'script' | 'verify') => provisioner.getReadiness(kind),
     getLauncherDigest: () => provisioner.getLauncherDigest(),
+    scriptDirectory: (librarySetId: number | null) => provisioner.scriptDirectory(librarySetId),
   };
   const h = await createVerificationHarness({
     script: code, provisioner: proxy, onApproved: () => undefined, ...(scriptRunTimeoutMs ? { scriptRunTimeoutMs } : {}), ...(finalize ? { finalize } : {}),

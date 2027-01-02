@@ -19,5 +19,5 @@ export { parseOutputManifest, parseScriptAccount, reconcileOutputs, isPlainFilen
 export type { OutputManifest, ManifestEntry, OutputReconciliation } from './manifest';
 export { REVIEW_VERDICTS, feedbackProblem } from './review';
 export type { ReviewVerdict, ReviewDecision } from './review';
-export { ACCESS_ACTIONS, ACCESS_KINDS, ACCESS_NOT_RECORDED, AccessEntrySchema, AccessListSchema, AccessReasonSchema, MAX_ACCESS_ENTRIES, MAX_ACCESS_REASON_CHARS, MAX_ACCESS_TARGET_CHARS, NO_ACCESS_SENTENCE, askForAnotherWay, describeAccess, listInWords, matchAccessReasons, nameAccess, parseAccess, parseAccessReasons, ShownAccessSchema, showAccess } from './access';
+export { ACCESS_ACTIONS, ACCESS_KINDS, ACCESS_NOT_RECORDED, AccessEntrySchema, AccessListSchema, AccessReasonSchema, MAX_ACCESS_ENTRIES, MAX_ACCESS_REASON_CHARS, MAX_ACCESS_TARGET_CHARS, NO_ACCESS_BUT_LIBRARIES, NO_ACCESS_SENTENCE, askForAnotherWay, describeAccess, listInWords, matchAccessReasons, nameAccess, parseAccess, parseAccessReasons, ShownAccessSchema, showAccess } from './access';
 export type { AccessAction, AccessEntry, AccessKind, AccessReason, ShownAccess } from './access';

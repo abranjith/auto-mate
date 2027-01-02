@@ -65,6 +65,31 @@ export const LOCKED_COMMANDS = {
 } as const;
 
 /**
+ * Argument vectors for a set of added libraries (FEAT-123). They take ready-built
+ * files only and ignore the person's own uv settings, so no library's setup code
+ * runs. Choosing versions happens in a folder of its own, never in the repository.
+ */
+export const LIBRARY_COMMANDS = {
+  choose: (project: string, settings: string): readonly string[] => ['lock', '--config-file', settings, '--no-build', '--project', project],
+  install: (project: string): readonly string[] => ['sync', '--frozen', '--no-config', '--no-build', '--project', project],
+  /** Python recompiles a library on every run otherwise. This starts Python, so it comes after the look for start-up code. Nothing waits for it. */
+  compile: (project: string): readonly string[] => ['sync', '--frozen', '--no-config', '--no-build', '--compile-bytecode', '--project', project],
+} as const;
+
+/** uv variables that say where things are kept or how to connect. Every other one could change which libraries are chosen. */
+const KEPT_UV_ENV = /^UV_(?:CACHE_DIR|PYTHON_INSTALL_DIR|PYTHON_INSTALL_MIRROR|NATIVE_TLS|SYSTEM_CERTS|HTTP_TIMEOUT|LINK_MODE|CONCURRENT_\w+)$/i;
+
+/**
+ * The environment for uv when it works on added libraries.
+ * @param base Usually `process.env`.
+ * @returns The same variables without the person's own choices for uv.
+ * @example libraryEnvironment(process.env)
+ */
+export function libraryEnvironment(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(base).filter(([name]) => !/^(?:UV_|VIRTUAL_ENV$)/i.test(name) || KEPT_UV_ENV.test(name)));
+}
+
+/**
  * Describe the importable script packages from the one policy source.
  * @returns Comma-separated package names with exact versions.
  * @example describeDependencySet()

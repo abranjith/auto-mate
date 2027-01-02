@@ -8,6 +8,7 @@ import { ATTEMPT_STATUSES, CodeFileRoleSchema, GENERATION_OUTCOMES, REFUSAL_REAS
 import type { CodeFileRole } from '../generation/code-version';
 import { VERIFICATION_STATUSES, type VerificationStatus } from '../verification/verification';
 import { REVIEW_VERDICTS, type ReviewVerdict } from '../verification/review';
+import { LIBRARY_STEPS, type LibraryStep } from '../libraries/library-requests';
 
 /** A real run's settled status (FEAT-107); mirrors `script_run.status`. */
 export const RUN_EVENT_STATUSES = ['succeeded', 'failed', 'errored', 'timed_out', 'aborted'] as const;
@@ -91,6 +92,8 @@ const variants: TSchema[] = [
   // FEAT-125: counts and numbers only. No name, summary, or HTML.
   Type.Object({ seq: Type.Integer({ minimum: 1 }), type: Type.Literal('app_submitted'), attempt: Type.Integer({ minimum: 1 }), passed: Type.Boolean(), problemCount: Type.Integer({ minimum: 0 }), byteSize: Type.Integer({ minimum: 0 }), at: At }),
   Type.Object({ seq: Type.Integer({ minimum: 1 }), type: Type.Literal('app_saved'), appId: Type.Integer({ minimum: 1 }), versionNumber: Type.Integer({ minimum: 1 }), at: At }),
+  // FEAT-123: library names, and a reason in the application's words. Never text from PyPI, OSV, or uv.
+  Type.Object({ seq: Type.Integer({ minimum: 1 }), type: Type.Literal('library_step'), step: Type.Union(LIBRARY_STEPS.map((step) => Type.Literal(step))), libraries: Type.Array(Type.String()), reason: Type.Union([Type.String(), Type.Null()]), at: At }),
 ];
 
 export const ConversationEventSchema = Type.Union(variants);
@@ -118,6 +121,7 @@ export type ConversationEvent = { readonly seq: number } & (
   | { readonly type: 'reuse_started'; readonly templateName: string; readonly revisionNumber: number; readonly digestShort: string; readonly asOfDate: string; readonly timeZone: string; readonly compatibilityStatus: string; readonly advisoryHeadlines: readonly string[]; readonly runtimeChanged: boolean; readonly asOfNotRecorded?: boolean; readonly at: string }
   | { readonly type: 'app_submitted'; readonly attempt: number; readonly passed: boolean; readonly problemCount: number; readonly byteSize: number; readonly at: string }
   | { readonly type: 'app_saved'; readonly appId: number; readonly versionNumber: number; readonly at: string }
+  | { readonly type: 'library_step'; readonly step: LibraryStep; readonly libraries: readonly string[]; readonly reason: string | null; readonly at: string }
   | { readonly type: 'disclosure_sent'; readonly transmissionId: number; readonly kind: 'context' | 'diagnostics'; readonly provider: string; readonly model: string; readonly byteSize: number; readonly summary: unknown; readonly at: string }
 );
 export type ConversationEventFromSchema = Static<
@@ -170,4 +174,5 @@ export const CONVERSATION_EVENT_KINDS: readonly ConversationEventKindRow[] = Obj
   { kind: 'task_saved', owner: 'app', addedIn: 'FEAT-111' },
   { kind: 'app_submitted', owner: 'app', addedIn: 'FEAT-125' },
   { kind: 'app_saved', owner: 'app', addedIn: 'FEAT-125' },
+  { kind: 'library_step', owner: 'app', addedIn: 'FEAT-123' },
 ]);

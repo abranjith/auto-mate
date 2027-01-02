@@ -32,6 +32,9 @@ import { RuntimeEnvironmentRepository } from './db/repositories/runtime-environm
 import { TemplateRepository } from './db/repositories/template-repository';
 import { ExecutionReuseRepository } from './db/repositories/execution-reuse-repository';
 import { SaveService, TemplateEditService, CompatibilityService, ReuseRunService, RepairService } from './reuse/index';
+import { AllowedLibraryRepository } from './db/repositories/allowed-library-repository';
+import { LibraryService, LibraryUpkeep, OsvClient, PypiClient, prepareSavedLibraries } from './libraries/index';
+import { LibrarySetRepository } from './db/repositories/library-set-repository';
 import { RememberingSafeguard, SafeguardChecker, SafeguardedPythonRunner } from './safeguard/index';
 import { CodeVersionRepository } from './db/repositories/code-version-repository';
 import { createMiniAppStack } from './mini-apps/index';
@@ -117,13 +120,16 @@ async function start(): Promise<void> {
     const environments = new RuntimeEnvironmentRepository(connection);
     environments.failInterrupted();
     const processes = new ProcessRunner({ maxCaptureBytes: Math.max(MAX_CAPTURE_BYTES, verificationConfig.maxRunOutputBytes * 2), logger });
-    const provisioner = new RuntimeProvisioner({ scriptEnvDir: paths.envDir, verifyEnvDir: paths.verifyEnvDir, environments, processes, prepareTimeoutMs: runtimeConfig.prepareTimeoutMs, pythonInstallTimeoutMs: runtimeConfig.pythonInstallTimeoutMs });
+    const librarySets = new LibrarySetRepository(connection);
+    const provisioner = new RuntimeProvisioner({ scriptEnvDir: paths.envDir, verifyEnvDir: paths.verifyEnvDir, environments, libraries: { envsDir: paths.envsDir, sets: librarySets }, processes, prepareTimeoutMs: runtimeConfig.prepareTimeoutMs, pythonInstallTimeoutMs: runtimeConfig.pythonInstallTimeoutMs });
+    const osv = new OsvClient();
+    const libraries = new LibraryService({ envsDir: paths.envsDir, sets: librarySets, provisioner, pypi: new PypiClient(), osv, logger, processes });
     // FEAT-118: generated code is read before it starts. Only this wrapper reaches the stacks below.
     const safeguard = new RememberingSafeguard(new SafeguardChecker({ envDir: paths.envDir, processes, dataFolders: [paths.root] }), new CodeVersionRepository(connection));
     const runner = new SafeguardedPythonRunner(new UvPythonRunner({ envDir: paths.envDir, provisioner, processes, memoryLimitBytes: runtimeConfig.memoryLimitBytes, maxOutputFileBytes: runtimeConfig.maxOutputFileBytes, maxOutputTotalBytes: runtimeConfig.maxOutputTotalBytes, maxOutputFiles: runtimeConfig.maxOutputFiles, outputWatchIntervalMs: runtimeConfig.outputWatchIntervalMs }), safeguard, logger);
     const probed: { pythonVersion: string | null } = { pythonVersion: null };
     const generation = createGenerationStack({
-      connection, paths, logger, config: generationConfig, runner, safeguard, disclosure, inner, preflight, tasks, executions,
+      connection, paths, logger, config: generationConfig, runner, safeguard, libraries, questions: clarificationService, disclosure, inner, preflight, tasks, executions,
       uploads: uploadRows, profiles: uploadProfiles, transmissions,
       publish: (executionId, event) => registryRef.current?.publish(executionId, event),
       registry: () => registryRef.current!,
@@ -184,10 +190,10 @@ async function start(): Promise<void> {
     });
     const templates = new TemplateRepository(connection);
     const reuse = new ExecutionReuseRepository(connection);
-    const compatibility = new CompatibilityService({ templates, reuse, executions, uploads: uploadRows, profiles: uploadProfiles, runtime: environments, saved: verification.savedApprovals, logger });
+    const compatibility = new CompatibilityService({ templates, reuse, executions, uploads: uploadRows, profiles: uploadProfiles, runtime: environments, librarySets, saved: verification.savedApprovals, logger });
     const save = new SaveService({ connection, executions, tasks, versions: generation.versions, approvals: verification.approvals, verifications: verification.verifications, profiles: uploadProfiles, clarifications, events, templates, reuse, inputs: generation.inputs, saved: verification.savedApprovals, logger });
     const edit = new TemplateEditService({ connection, templates, saved: verification.savedApprovals, logger });
-    const runs = new ReuseRunService({ connection, tasks, executions, templates, reuse, versions: generation.versions, uploads, inputs: generation.inputs, fixtures: generation.fixtureService, workspace: generation.workspace, verification: verification.verification, saved: verification.savedApprovals, approvedStart: verification.approvedStart, compatibility, registry, logger });
+    const runs = new ReuseRunService({ connection, tasks, executions, templates, reuse, versions: generation.versions, uploads, inputs: generation.inputs, fixtures: generation.fixtureService, workspace: generation.workspace, verification: verification.verification, saved: verification.savedApprovals, prepareLibraries: prepareSavedLibraries({ sets: librarySets, provisioner, publish: (executionId, event) => registry.publish(executionId, event) }), approvedStart: verification.approvedStart, compatibility, registry, logger });
     const repairs = new RepairService({ connection, tasks, executions, templates, reuse, uploads: uploadRows, profiles: uploadProfiles, uploadService: uploads, disclosure, consents, preflight, compatibility, registry, logger });
     const sweeper = new StagedUploadSweeper({
       uploads: uploadRows,
@@ -204,6 +210,9 @@ async function start(): Promise<void> {
     const retention = new RetentionSweeper({ paths, history, consents, ttlHours: ingestionLimits.stagedUploadTtlHours, logger });
     await retention.sweep();
     retention.start();
+    // FEAT-123: a daily lookup for saved tasks, and environments unused for 30 days. Nothing waits for it.
+    const libraryUpkeep = new LibraryUpkeep({ envsDir: paths.envsDir, sets: librarySets, osv, busy: () => executions.listActive().length > 0, logger });
+    libraryUpkeep.start();
     const app = createApp({
       logger,
       dataRoot: paths.root,
@@ -219,6 +228,7 @@ async function start(): Promise<void> {
       generation: { service: generation.service },
       verification: { verification: verification.verification, intents: verification.intents, approval: verification.approval, runs: verification.runs, review: verification.review, assertCapacity: () => registry.assertCapacity() },
       runtime: { provisioner },
+      libraries: { allowed: new AllowedLibraryRepository(connection), sets: librarySets },
       artifacts: { artifacts: artifactService, root: paths.root, config, maxTablePageRows: artifactConfig.maxTablePageRows },
       history: { history, tasks, deletion, config },
       miniApps: { service: miniApps.service, changes: miniApps.changes },
@@ -247,6 +257,7 @@ async function start(): Promise<void> {
     const shutdown = () => {
       sweeper.stop();
       retention.stop();
+      libraryUpkeep.stop();
       // Each session waits for Pi to save a renewed sign-in before it closes.
       void Promise.all([registry.drain(5_000), agent.signIns.close()]).finally(() => {
         detachSockets();

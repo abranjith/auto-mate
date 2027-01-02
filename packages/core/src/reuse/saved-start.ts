@@ -7,6 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import { Type, type Static } from '@sinclair/typebox';
+import { AddedLibrariesSchema } from '../libraries/library-requests';
 import { ShownAccessSchema } from '../verification/access';
 
 /** Why a saved task is checked before it runs. */
@@ -22,6 +23,8 @@ export const SavedStartSchema = Type.Object({
   reason: Type.Union([...CHECK_FIRST_REASONS.map((reason) => Type.Literal(reason)), Type.Null()]),
   /** What the code uses, as it was last approved. Null when that is not recorded. */
   access: Type.Union([Type.Array(ShownAccessSchema), Type.Null()]),
+  /** Left out for a task that needs only the included libraries. */
+  libraries: Type.Optional(AddedLibrariesSchema),
 }, { additionalProperties: false });
 export type SavedStart = Static<typeof SavedStartSchema>;
 

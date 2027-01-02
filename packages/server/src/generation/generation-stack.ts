@@ -30,6 +30,12 @@ import { ExecutionInputs } from '../execution/execution-inputs';
 import { ConversationEventRepository } from '../db/repositories/conversation-event-repository';
 import { VerificationRepository } from '../db/repositories/verification-repository';
 import { EarlierRules } from './earlier-rules';
+import { LibraryRequests } from './library-requests';
+import { AllowedLibraryRepository } from '../db/repositories/allowed-library-repository';
+import { ClarificationRepository } from '../db/repositories/clarification-repository';
+import { LibrarySetRepository } from '../db/repositories/library-set-repository';
+import type { ClarificationService } from '../disclosure/clarification-service';
+import type { LibraryService } from '../libraries/index';
 import { ExecutionReuseRepository } from '../db/repositories/execution-reuse-repository';
 
 export interface GenerationStackDependencies {
@@ -40,6 +46,9 @@ export interface GenerationStackDependencies {
   readonly runner: PythonRunner;
   /** FEAT-123: reads the draft as the AI writes it. The runner reads everything again before it starts. */
   readonly safeguard: SafeguardCheck;
+  /** FEAT-123: checks and installs the libraries the AI asks for. */
+  readonly libraries: Pick<LibraryService, 'check' | 'install'>;
+  readonly questions: Pick<ClarificationService, 'askAboutLibraries'>;
   readonly disclosure: DisclosureService;
   readonly inner: DisclosureRunStrategy;
   readonly preflight: PreflightService;
@@ -70,7 +79,8 @@ export function createGenerationStack(deps: GenerationStackDependencies) {
   const workspace = new CodeWorkspace({ versions, attempts, paths: deps.paths, logger, maxScriptBytes: config.maxScriptBytes });
   const fixtureService = new FixtureService({ uploads: deps.uploads, profiles: deps.profiles, fixtures, paths: deps.paths, logger, rowCount: config.fixtureRowCount });
   const drafts = new DraftCheck({ versions, safeguard: deps.safeguard, runner: deps.runner, runs, logger });
-  const tools = new GenerationTools({ workspace, versions, drafts, attempts, executions: deps.executions, runs, runner: deps.runner, consent: deps.disclosure, diagnostics: deps.inner, transmissions: deps.transmissions, fixturesDir: (id) => fixtureService.fixturesDir(id), publish: deps.publish, logger, uploads: deps.uploads, profiles: deps.profiles, testRunTimeoutMs: config.testRunTimeoutMs, maxScriptBytes: config.maxScriptBytes });
+  const libraries = new LibraryRequests({ libraries: deps.libraries, sets: new LibrarySetRepository(connection), allowed: new AllowedLibraryRepository(connection), questions: deps.questions, clarifications: new ClarificationRepository(connection), versions, workspace, runs, publish: deps.publish, logger });
+  const tools = new GenerationTools({ libraries, workspace, versions, drafts, attempts, executions: deps.executions, runs, runner: deps.runner, consent: deps.disclosure, diagnostics: deps.inner, transmissions: deps.transmissions, fixturesDir: (id) => fixtureService.fixturesDir(id), publish: deps.publish, logger, uploads: deps.uploads, profiles: deps.profiles, testRunTimeoutMs: config.testRunTimeoutMs, maxScriptBytes: config.maxScriptBytes });
   const strategy = new CodeGenerationRunStrategy({ inner: deps.inner, disclosure: deps.disclosure, uploads: deps.uploads, inputs, profiles: deps.profiles, executions: deps.executions, versions, attempts, fixtures: fixtureService, runs, tools, logger, earlierRules: new EarlierRules({ events: new ConversationEventRepository(connection), verifications: new VerificationRepository(connection) }), limits: { maxAttempts: config.maxAttempts, timeoutMs: config.timeoutMs, maxCostUsd: config.maxCostUsd }, ...(deps.pythonVersion ? { pythonVersion: deps.pythonVersion } : {}), ...(deps.handOffToVerification ? { handOffToVerification: true } : {}) });
   const registry = { assertCapacity: () => deps.registry().assertCapacity(), start: (...args: Parameters<TaskSessionRegistry['start']>) => deps.registry().start(...args) };
   const service = new GenerationService({ tasks: deps.tasks, executions: deps.executions, versions, attempts, fixtures, fixtureService, transmissions: deps.transmissions, uploads: deps.uploads, disclosure: deps.disclosure, preflight: deps.preflight, reuse: new ExecutionReuseRepository(connection), registry, logger, limits: { maxAttempts: config.maxAttempts, timeoutMs: config.timeoutMs } });

@@ -1,4 +1,4 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, isNull } from 'drizzle-orm';
 import { RepositoryError, type RuntimeKind } from '@automate/core';
 import type { DatabaseConnection } from '../client';
 import { runtimeEnvironment } from '../schema';
@@ -13,6 +13,8 @@ export interface RuntimeScope {
   readonly uvVersion: string;
   readonly platform: string;
   readonly arch: string;
+  /** The added libraries it holds (FEAT-123); null for an included environment. */
+  readonly librarySetId?: number | null;
 }
 
 export interface ReadyRuntime {
@@ -21,6 +23,9 @@ export interface ReadyRuntime {
   readonly launcherDigest: string | null;
   readonly durationMs: number;
 }
+
+/** Match one set of added libraries, or the included environment. */
+const holds = (librarySetId: number | null) => librarySetId === null ? isNull(runtimeEnvironment.librarySetId) : eq(runtimeEnvironment.librarySetId, librarySetId);
 
 /** Persistence boundary for a host's prepared Python environments. */
 export class RuntimeEnvironmentRepository {
@@ -45,6 +50,11 @@ export class RuntimeEnvironmentRepository {
     return this.write(() => this.connection.db.update(runtimeEnvironment).set({ status: 'failed', fingerprint: null, packageJson: null, launcherDigest: null, failureReason: reason, preparedAt: this.now() }).where(eq(runtimeEnvironment.id, id)).returning().get()!);
   }
 
+  /** Put back what was known about an environment after building the same one again did not work. */
+  restore({ id, ...facts }: RuntimeEnvironmentRow): RuntimeEnvironmentRow {
+    return this.write(() => this.connection.db.update(runtimeEnvironment).set(facts).where(eq(runtimeEnvironment.id, id)).returning().get()!);
+  }
+
   /** Record a cancelled preparation. */
   settleAborted(id: number): RuntimeEnvironmentRow {
     return this.write(() => this.connection.db.update(runtimeEnvironment).set({ status: 'aborted', fingerprint: null, packageJson: null, launcherDigest: null, failureReason: null, preparedAt: this.now() }).where(eq(runtimeEnvironment.id, id)).returning().get()!);
@@ -61,20 +71,20 @@ export class RuntimeEnvironmentRepository {
   }
 
   /**
-   * The most recently prepared ready row for one kind.
+   * The most recently prepared ready row for one kind, with exactly the given added libraries.
    *
    * `prepared_at` has one-second precision, so the higher id breaks a tie: the
    * row added later wins. One case stays open: re-preparing an *older* row in
    * the same second as a newer one still returns the newer. That needs two
    * different committed locks prepared within one second, which only a test can do.
    */
-  getReady(kind: RuntimeKind): RuntimeEnvironmentRow | undefined {
-    return this.read(() => this.connection.db.select().from(runtimeEnvironment).where(and(eq(runtimeEnvironment.kind, kind), eq(runtimeEnvironment.status, 'ready'))).orderBy(desc(runtimeEnvironment.preparedAt), desc(runtimeEnvironment.id)).get());
+  getReady(kind: RuntimeKind, librarySetId: number | null = null): RuntimeEnvironmentRow | undefined {
+    return this.read(() => this.connection.db.select().from(runtimeEnvironment).where(and(eq(runtimeEnvironment.kind, kind), holds(librarySetId), eq(runtimeEnvironment.status, 'ready'))).orderBy(desc(runtimeEnvironment.preparedAt), desc(runtimeEnvironment.id)).get());
   }
 
   /** Most recent state, including a preparation in progress or a failure. */
-  getLatest(kind: RuntimeKind): RuntimeEnvironmentRow | undefined {
-    return this.read(() => this.connection.db.select().from(runtimeEnvironment).where(eq(runtimeEnvironment.kind, kind)).orderBy(desc(runtimeEnvironment.createdAt), desc(runtimeEnvironment.id)).get());
+  getLatest(kind: RuntimeKind, librarySetId: number | null = null): RuntimeEnvironmentRow | undefined {
+    return this.read(() => this.connection.db.select().from(runtimeEnvironment).where(and(eq(runtimeEnvironment.kind, kind), holds(librarySetId))).orderBy(desc(runtimeEnvironment.createdAt), desc(runtimeEnvironment.id)).get());
   }
 
   /** Settle crash-interrupted preparations so the next request retries. */

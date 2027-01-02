@@ -1,5 +1,5 @@
 import { Value } from '@sinclair/typebox/value';
-import { classifyFindings, InputContractSchema, RevisionIntegrityError, TemplateNotFoundError, TemplateRevisionNotFoundError, UploadAlreadyAttachedError, UploadNotFoundError, ValidationError, buildTableIndex, rekeyRules, checkCompatibility, compatibilityDigest, resolveAsOf, type AsOf, type CompatibilityReport, type InputContract, type RuntimeDetail, type SavedStart } from '@automate/core';
+import { classifyFindings, InputContractSchema, LibraryReportedError, RevisionIntegrityError, TemplateNotFoundError, TemplateRevisionNotFoundError, UploadAlreadyAttachedError, UploadNotFoundError, ValidationError, buildTableIndex, rekeyRules, checkCompatibility, compatibilityDigest, libraryNotice, resolveAsOf, type AsOf, type CompatibilityReport, type InputContract, type LibraryNotice, type RuntimeDetail, type SavedStart } from '@automate/core';
 import type { Logger } from 'pino';
 import type { TemplateRepository, TemplateRevisionRow } from '../db/repositories/template-repository';
 import type { ExecutionReuseRepository } from '../db/repositories/execution-reuse-repository';
@@ -8,9 +8,11 @@ import type { UploadRepository } from '../db/repositories/upload-repository';
 import type { UploadProfileRepository } from '../db/repositories/upload-profile-repository';
 import type { RuntimeEnvironmentRepository } from '../db/repositories/runtime-environment-repository';
 import type { SavedApprovals } from './saved-approvals';
+import type { LibrarySetRepository } from '../db/repositories/library-set-repository';
+import { presentAddedLibraries } from '../libraries/present-library';
 import { defaultTimeZone } from '../execution/as-of-storage';
 
-export interface CompatibilityServiceDependencies { readonly templates: TemplateRepository; readonly reuse: ExecutionReuseRepository; readonly executions: ExecutionRepository; readonly uploads: UploadRepository; readonly profiles: UploadProfileRepository; readonly runtime: RuntimeEnvironmentRepository; readonly saved: Pick<SavedApprovals, 'covering' | 'startOf'>; readonly logger: Pick<Logger, 'debug'>; readonly now?: () => Date }
+export interface CompatibilityServiceDependencies { readonly librarySets: Pick<LibrarySetRepository, 'getById'>; readonly templates: TemplateRepository; readonly reuse: ExecutionReuseRepository; readonly executions: ExecutionRepository; readonly uploads: UploadRepository; readonly profiles: UploadProfileRepository; readonly runtime: RuntimeEnvironmentRepository; readonly saved: Pick<SavedApprovals, 'covering' | 'startOf'>; readonly logger: Pick<Logger, 'debug'>; readonly now?: () => Date }
 export interface CompatibilityRequest { readonly uploadIds: readonly number[]; readonly asOfDate?: string | null; readonly timeZone?: string | null; readonly asOf?: AsOf }
 export interface CheckedCompatibility { readonly report: CompatibilityReport; readonly digest: string; readonly asOf: AsOf; readonly revision: TemplateRevisionRow; readonly contract: InputContract }
 
@@ -34,7 +36,22 @@ export class CompatibilityService {
   }
 
   /** What **Start** will do for a revision: run it, or check it first. @throws RevisionIntegrityError when a stored file changed. */
-  startOf(revision: TemplateRevisionRow): SavedStart { return this.deps.saved.startOf(revision, this.deps.runtime.getReady('script')?.fingerprint ?? null); }
+  startOf(revision: TemplateRevisionRow): SavedStart {
+    const libraries = presentAddedLibraries(this.deps.librarySets, revision.librarySetId);
+    return { ...this.deps.saved.startOf(revision, this.deps.runtime.getReady('script', revision.librarySetId)?.fingerprint ?? null), ...(libraries ? { libraries } : {}) };
+  }
+
+  /** What was reported about a revision's added libraries since they were added. Reads the last daily lookup; asks nobody. */
+  noticeOf(librarySetId: number | null): LibraryNotice | null {
+    const set = librarySetId === null ? undefined : this.deps.librarySets.getById(librarySetId);
+    return set?.lookup ? libraryNotice(set.records, set.lookup.reports, set.lookup.at.toISOString()) : null;
+  }
+
+  /** @throws LibraryReportedError when one of these libraries has been reported as malicious. */
+  assertNotReported(librarySetId: number | null): void {
+    const reported = this.noticeOf(librarySetId)?.reported;
+    if (reported) throw new LibraryReportedError(reported);
+  }
 
   checkExecution(executionId: number): CheckedCompatibility {
     const execution = this.deps.executions.getById(executionId);
@@ -62,7 +79,7 @@ export class CompatibilityService {
     // A choice the first run made by default is checked when the revision recorded it. One it never recorded is not a reason to stop.
     const recorded = rekeyRules(contract.rules, index);
     const findings = [...required, ...demoted.filter(({ findingKey }) => findingKey in recorded)];
-    const current = this.deps.runtime.getReady('script');
+    const current = this.deps.runtime.getReady('script', revision.librarySetId);
     const detail = current?.packageJson ? { pythonVersion: current.pythonVersion, uvVersion: current.uvVersion, platform: current.platform, arch: current.arch, packages: JSON.parse(current.packageJson) as RuntimeDetail['packages'] } : null;
     const nowMs = (this.deps.now?.() ?? new Date()).getTime();
     const asOf = request.asOf ?? resolveAsOf({ nowMs, timeZone: request.timeZone ?? defaultTimeZone(), chosenDate: request.asOfDate });

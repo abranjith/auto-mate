@@ -6,6 +6,7 @@ import { HistoryItem } from '../components/history/history-item';
 import { DeleteSavedTask } from '../components/saved/delete-saved-task';
 import { EditSavedTask } from '../components/saved/edit-saved-task';
 import { RevisionList } from '../components/saved/restore-revision';
+import { LibraryNotice } from '../components/libraries/library-notice';
 import { Expects, Makes, MoreAboutSavedTask } from '../components/saved/saved-task-facts';
 import { SettingList } from '../components/saved/setting-list';
 import { ds } from '../design-system/tokens';
@@ -42,10 +43,11 @@ function SavedTaskDetail() {
   const query = useTemplate(id);
   if (query.isPending) return <p className={ds.statusMuted}>Loading saved task…</p>;
   if (query.isError || !query.data) return <p className={ds.statusDanger}>This saved task is no longer here.</p>;
-  const { template, currentRevision: revision, revisions } = query.data;
+  const { template, currentRevision: revision, revisions, libraries } = query.data;
   return <div className={ds.savedPage}>
     <p><Link to="/saved" className={ds.historyLink}>‹ Saved tasks</Link></p>
     <Header key={template.id} template={template} />
+    <LibraryNotice notice={libraries}><p>Choose <strong>Run with another file</strong>, then <strong>Repair with AI</strong>, to use another library.</p></LibraryNotice>
     <div className={ds.lines}>
       {revision.settings.length ? <div className={ds.line}><h2 className={ds.subheading}>What you can change</h2><SettingList settings={revision.settings} /></div> : null}
       <div className={ds.line}><h2 className={ds.subheading}>What it expects</h2><Expects inputs={revision.inputs} /></div>

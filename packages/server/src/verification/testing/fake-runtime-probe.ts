@@ -17,12 +17,15 @@ export const FAKE_RUNTIME: RuntimeDetail = { pythonVersion: '3.12.4', uvVersion:
 export class FakeRuntimeProbe implements RuntimeProbe {
   detail: RuntimeDetail;
   probeCount = 0;
+  /** The library set each call asked about, in order. */
+  readonly sets: (number | null)[] = [];
   failWith: Error | null = null;
   private memo: ProbedRuntime | null = null;
   constructor(detail: RuntimeDetail = FAKE_RUNTIME) { this.detail = detail; }
 
   /** @returns The current detail; memoized unless `fresh`, like the real probe. */
   probe(signal: AbortSignal, options: ProbeOptions = {}): Promise<ProbedRuntime> {
+    this.sets.push(options.librarySetId ?? null);
     if (this.failWith) return Promise.reject(this.failWith);
     if (signal.aborted) return Promise.reject(new Error('aborted'));
     if (this.memo && !options.fresh) return Promise.resolve(this.memo);

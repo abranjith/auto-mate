@@ -77,7 +77,7 @@ async function openReal(options: { tools?: readonly AgentToolDefinition[]; calls
   return { session, sdk: sdk! };
 }
 
-/** The five tools a real run registers, with `execute` replaced so only the schemas are under test. */
+/** The six tools a real run registers, with `execute` replaced so only the schemas are under test. */
 function applicationTools() {
   const executed: { tool: string; args: unknown }[] = [];
   const real = [...new GenerationTools({} as never).all(), createClarificationTool({} as never) as AgentToolDefinition];
@@ -90,6 +90,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   write_test: { path: 'test_main.py', content: 'def test_a(): pass' },
   run_tests: {},
   finalize_script: { entrypoint: 'main.py', summary: 'Adds numbers.', declaredInputs: [{ fileRole: 'a.csv', requiredColumns: [{ name: 'amount', type: 'decimal' }] }], declaredOutputs: [{ filename: 'out.csv', type: 'csv', title: 'Out', description: 'Totals' }] },
+  request_library: { libraries: ['yfinance'], reason: 'The task needs share prices.' },
   request_clarification: { questions: [{ question: 'Which?', rationale: 'It matters.', impact: 'meaning', proposedDefault: 'first' }] },
 };
 
@@ -123,7 +124,7 @@ describe('the installed Pi SDK', () => {
     const { session } = await openReal({ tools, calls });
     await expect(session.run('go')).resolves.toMatchObject({ outcome: 'completed' });
     expect(executed).toEqual(calls.map((call) => ({ tool: call.name, args: call.arguments })));
-    expect(executed).toHaveLength(5);
+    expect(executed).toHaveLength(6);
     await session.close();
   });
 

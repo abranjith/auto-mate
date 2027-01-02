@@ -214,9 +214,9 @@ describe('conversation_event_kind', () => {
     const f = setup();
     const rows = f.store.connection.client.prepare('SELECT kind, owner, added_in AS addedIn FROM conversation_event_kind ORDER BY rowid').all();
     expect(rows).toEqual(CONVERSATION_EVENT_KINDS.map((row) => ({ ...row })));
-    expect(rows).toHaveLength(23);
+    expect(rows).toHaveLength(24);
     CONVERSATION_EVENT_KINDS.forEach((row, index) => insertEvent(f.store.connection, f.executionId, index + 1, row.kind));
-    expect(count(f.store.connection, 'conversation_event')).toBe(23);
+    expect(count(f.store.connection, 'conversation_event')).toBe(24);
   });
 
   it('rejects an unknown kind by the foreign key', () => {

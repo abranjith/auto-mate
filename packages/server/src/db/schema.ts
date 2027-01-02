@@ -145,6 +145,8 @@ export const templateRevision = sqliteTable('template_revision', {
   declaredSettings: text('declared_settings'),
   /** Copied from the saved run's version (FEAT-123): untrusted text. */
   accessReasons: text('access_reasons'),
+  /** The added libraries this revision runs with (FEAT-123). NULL means the included ones. */
+  librarySetId: integer('library_set_id').references(() => librarySet.id, { onDelete: 'restrict' }),
   /** Set only on a copy of an earlier revision, which has no source run of its own (FEAT-121). */
   restoredFromRevisionNumber: integer('restored_from_revision_number'),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
@@ -529,6 +531,8 @@ export const codeVersion = sqliteTable(
     accessRulesVersion: integer('access_rules_version'),
     /** JSON list of why the code needs each one, in the AI's words: untrusted text. */
     accessReasons: text('access_reasons'),
+    /** The added libraries this version runs with (FEAT-123). NULL means the included ones. */
+    librarySetId: integer('library_set_id').references(() => librarySet.id, { onDelete: 'restrict' }),
     sealedAt: integer('sealed_at', { mode: 'timestamp' }),
     createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
   },
@@ -834,6 +838,8 @@ export const runtimeEnvironment = sqliteTable('runtime_environment', {
   failureReason: text('failure_reason'),
   durationMs: integer('duration_ms'),
   preparedAt: integer('prepared_at', { mode: 'timestamp' }),
+  /** The added libraries this environment holds (FEAT-123). NULL for the two included environments. */
+  librarySetId: integer('library_set_id').references(() => librarySet.id, { onDelete: 'restrict' }),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
 }, (table) => [
   check('runtime_environment_kind_check', sql`${table.kind} in ('script','verify')`),
@@ -844,6 +850,36 @@ export const runtimeEnvironment = sqliteTable('runtime_environment', {
   index('runtime_environment_fingerprint').on(table.fingerprint),
   index('runtime_environment_ready').on(table.kind).where(sql`${table.status} = 'ready'`),
 ]);
+
+/**
+ * One exact combination of included and added libraries (FEAT-123). It belongs
+ * to the installation and holds no personal data. `pyproject` and `lock_text`
+ * are all that is needed to build the same environment again.
+ */
+export const librarySet = sqliteTable('library_set', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  digest: text('digest').notNull(),
+  /** JSON list of the normalized names that were asked for. */
+  requested: text('requested').notNull(),
+  pyproject: text('pyproject').notNull(),
+  lockText: text('lock_text').notNull(),
+  /** JSON list of `LibraryRecord`: what the checks found about each added library. */
+  checks: text('checks').notNull(),
+  /** JSON of problems reported after it was added. NULL until looked up. */
+  warnings: text('warnings'),
+  warningsCheckedAt: integer('warnings_checked_at', { mode: 'timestamp' }),
+  createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
+}, (table) => [uniqueIndex('library_set_digest').on(table.digest)]);
+
+/** A library the person agreed to, so that the app does not ask again (FEAT-123). */
+export const allowedLibrary = sqliteTable('allowed_library', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  /** Normalized name. */
+  name: text('name').notNull(),
+  /** Where PyPI said it was built when they agreed. NULL when it did not say. */
+  origin: text('origin'),
+  allowedAt: integer('allowed_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
+}, (table) => [uniqueIndex('allowed_library_name').on(table.name)]);
 
 /**
  * One registered output file (FEAT-109, D12). The file lives at `file_path`,
