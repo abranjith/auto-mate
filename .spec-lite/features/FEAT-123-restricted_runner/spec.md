@@ -48,18 +48,29 @@ People can ask for almost anything, and nothing the code does is meant to be hid
 
 ### 1.3 Limits on annoyance and delay
 
-These are requirements, and TASK-010 measures them.
+These are requirements. TASK-010 measured them.
 
-| Moment | Limit | Known so far |
-| --- | --- | --- |
-| A task that uses only its own files | No added click or question | Today: one approval |
-| Reading the code with the rules | 1 second or less, once per version of the code | Starting Python for it takes 0.2 to 0.5 s |
-| Questions about a library | None for a popular one. Otherwise one, unless its origin changes or the person removes it | — |
-| Adding a library | 20 seconds or less for an ordinary one | `yfinance`: 0.3 s to choose versions, 3.5 s to install. `scikit-learn`: 0.5 s and 9.8 s. Lookups: under 1 s |
-| Saved task, from **Start** to the script starting | 3 seconds or less for a small file | 0.47 s. With every check, as before: 7.2 s |
-| Ordinary scripts sent back for a rewrite | None of at least 50 | An early trial refused 1 of 15 |
+| Moment | Limit | Measured | Pass |
+| --- | --- | --- | --- |
+| A task that uses only its own files | No added click or question | One approval, as before. Shown by `judge-result.e2e.ts` and `save-and-run-again.e2e.ts` | Yes |
+| Reading the code with the rules | 1 second or less, once per version of the code | 50 ordinary scripts: 0.27 s in the middle, 0.33 s at most. A 20 KiB script: 0.34 s. Unchanged code is not read again (`remembering-safeguard.test.ts`) | Yes. See the exception below |
+| Questions about a library | None for a popular one. Otherwise one, unless its origin changes or the person removes it | As required: `library-requests.test.ts`, `add-library.e2e.ts` | Yes |
+| Adding a library | 20 seconds or less for an ordinary one | Checks and installation together, with nothing of the library downloaded before: `yfinance` 5.5 s, `scikit-learn` 9.6 s, `geopy` 4.1 s, `pypdf` 4.1 s, `statsmodels` 6.9 s. Downloaded before: 4.2 to 8.1 s. The first run with a new library is also slower, about 5 s instead of 2 s, until its files are compiled | Yes |
+| Saved task, from **Start** to the script starting | 3 seconds or less for a small file | 0.25 to 0.29 s in five runs, up to the script's first line. With every check, as before: 7.2 s | Yes |
+| Ordinary scripts sent back for a rewrite | None of at least 50 | 0 of 50 | Yes |
 
-Measured on 2027-01-01 on the development computer (Windows 11, uv 0.11.32).
+Measured on 2027-01-01 on the development computer (Windows 11, uv 0.11.32), on its own internet connection. A slower connection makes a first download slower.
+
+**Exception:** a 256 KiB script, the largest one allowed, takes 1.5 s to read, once. Scripts of that size are not expected: the ordinary ones in the collection are far smaller, and reading grows with size.
+
+**Done when** (top of this spec), and the test that shows each point:
+
+| Point | Shown by |
+| --- | --- |
+| 1. Every trick is refused or shown | `live-safeguard.test.ts`, "refuses or shows every trick, and lets every ordinary script pass": 45 refused, 7 shown, 0 unseen. `approve-access.e2e.ts`, "shows both before the run, and runs after one click" |
+| 2. Every ordinary script passes | The same `live-safeguard.test.ts` test: 50 of 50 |
+| 3. No more steps for a task with only its own files | `judge-result.e2e.ts`, "goes from a file to a judged and downloaded result". `finalize-script-tool.test.ts`, "asks for nothing when the code uses only its own files" |
+| 4. A saved task runs again after one click | `save-and-run-again.e2e.ts`, "goes from an accepted run to a new result with a changed setting" |
 
 ### 1.4 Deviations and limits
 
@@ -347,12 +358,12 @@ One `access` entry: `{ kind: 'website' | 'folder' | 'program', target, actions, 
 
 ### TASK-010: Measure it, and say only what is true
 
-- [ ] **Implementation**:
+- [x] **Implementation**:
   - Measure every row of §1.3 on Windows and record the results there. Fix what misses its limit, or ask the user.
   - Go through every sentence about safety in the app, README, docs, and both AI prompts. None may still say that the network is blocked, that libraries are fixed, or that a saved task is checked every time. None may claim that code is contained.
   - Update the plan's risks, the UX record, and the memory entries in §6.
-- [ ] **Unit Tests**: Extend the wording tests to refuse the old claims. Keep the existing test that each description carries its own denial of isolation.
-- [ ] **Documentation Update**: Invoke **Document** update mode for everything this feature touched, and add the CHANGELOG entry.
+- [x] **Unit Tests**: Extend the wording tests to refuse the old claims. Keep the existing test that each description carries its own denial of isolation.
+- [x] **Documentation Update**: Invoke **Document** update mode for everything this feature touched, and add the CHANGELOG entry.
 - **Verify**: The table in §1.3 has a measured value and a pass for every row, and the four points under **Done when** are shown by named tests.
 - **Depends on**: TASK-005, TASK-009
 
@@ -391,6 +402,7 @@ One `access` entry: `{ kind: 'website' | 'folder' | 'program', target, actions, 
   - Verified 2027-01-01: `add-library.e2e.ts` passes in Chrome at 320 and 1280 px; screens looked at in light and dark. One defect found and fixed: the answer was not sent when the card had no listener.
 - [x] TASK-009: Keep saved tasks with libraries working
   - Verified 2027-01-01 with real uv and Python (`live-libraries`, 8 tests): a saved task whose environment was deleted rebuilt it and finished in 12.6 s without a question. With a recorded malicious report it did not start.
-- [ ] TASK-010: Measure it, and say only what is true
+- [x] TASK-010: Measure it, and say only what is true
+  - Verified 2027-01-01: every row of §1.3 is measured and passes, with one exception recorded there. The four points are shown by the tests listed there. `safety-claims.test.ts` refuses seven old or false claims on every page, in the app's source, and in the AI prompts. Full suites, 13 browser journeys, and the live Python suites pass.
 
 Legend: [ ] Not started | [/] In progress | [x] Completed

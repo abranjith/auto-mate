@@ -126,7 +126,7 @@ export function earlierRulesNote(rules: readonly SafeguardRule[]): string | null
 }
 
 /** Shown before a person's first task and in Settings, word for word. */
-export const UNRESTRICTED_RUN_NOTICE = "Auto-Mate writes small programs and runs them on your computer with the same access you have. It reads each one first, shows you the websites, other folders, and other programs it will use, and refuses code that hides them. It can't contain a program: one that gets past the check could still read, change, or send your other files.";
+export const UNRESTRICTED_RUN_NOTICE = "Auto-Mate writes small programs and runs them on your computer with the same access you have. It reads each one first, shows you the websites, other folders, other programs, and added libraries it will use, and refuses code that hides them. It can't see inside a library, and it can't contain a program: one that gets past the check could still read, change, or send your other files.";
 /** Shown whenever a person approves a run, never folded away. */
 export const UNRESTRICTED_RUN_REMINDER = "This runs on your computer with the same access you have. Auto-Mate checks it first, but can't contain it.";
 /** What everyone in the invited pilot agrees to do. */

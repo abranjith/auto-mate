@@ -119,7 +119,7 @@ Source spec: [spec.md](features/FEAT-117-results_a_person_can_judge/spec.md)
 
 The approval panel **Run this on your file?** shows what the run will read, what it will make, what it will use (FEAT-123), what was assumed (each choice with its source), warnings in plain words, and the three fixed caveats. Digests, checks, and the runtime line appear only with technical details on. `finalize_script` takes up to 10 `assumptions` of 300 characters; a missing record is said to be missing, never shown as none. A default changed in the disclosure review is recorded as the person's and used, and a saved task keeps the stated assumptions.
 
-**FEAT-123 — Checked Code and Approved Access** _(updated: 2027-01-01 by implement; TASK-001 to 009 of 10 built)_
+**FEAT-123 — Checked Code and Approved Access** _(updated: 2027-01-01 by implement; complete)_
 Source spec: [spec.md](features/FEAT-123-restricted_runner/spec.md)
 
 The fixed rules return two lists. **Findings** must be rewritten: access that is hidden, and places nobody can approve (Auto-Mate's data, `localhost`, password and key stores, startup folders, programs that run other code). **Access** is what the code names plainly: websites, other folders, and other programs. `finalize_script` needs a reason for each entry and refuses a reason for something unused. The approval shows them under **What it will use**; a run from before this says it was not recorded. **Ask for another way** cancels and starts the next request with "Do this without using …". An approved run has no extra guard.
@@ -136,7 +136,7 @@ The fixed rules return two lists. **Findings** must be rewritten: access that is
 - Sets of saved tasks are looked up at OSV once a day in the background. A malicious report refuses **Start** and **Run again exactly** with `LIBRARY_REPORTED` and offers **Repair with AI**; other new problems are a note. Running work is not stopped.
 - Environments unused for 30 days are removed, never while a run is active.
 
-Not built yet: the final measurements and the wording sweep (TASK-010).
+Measured on Windows: reading a script 0.3 s, adding a library 4 to 10 s, **Start** to script 0.3 s, and none of 50 ordinary scripts sent back. `safety-claims.test.ts` refuses old or false claims about safety on every page, in the app's source, and in the AI prompts.
 
 **FEAT-118 — Safeguards for Unrestricted Runs** _(updated: 2027-01-01 by implement)_
 Source spec: [spec.md](features/FEAT-118-safeguards_for_unrestricted_runs/spec.md)

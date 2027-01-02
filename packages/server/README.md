@@ -128,7 +128,7 @@ Tests use `FakeSafeguard` (`src/safeguard/testing/`). The files in `src/__tests_
 
 ## Locked Python runtime
 
-`packages/server/runtime/script-env/` and `runtime/verify-env/` commit `pyproject.toml`, `uv.lock`, and `.python-version`. `pnpm runtime:lock` is the maintainer command that regenerates both locks after a deliberate policy change. The app copies them under `env/` and `verify-env/` in the data root, installs CPython 3.14.6 through uv if needed, and runs `uv sync --locked`. It never resolves a new lock on a user's machine. `env/automate_launch.py` is the copied, digest-checked launcher. Both environments have a `.venv/` managed by uv. The first preparation downloads the interpreter and wheels; the duration depends on the connection and host. A ready row means the committed files were copied, the interpreter and packages were checked, and the launcher's digest was stored.
+`packages/server/runtime/script-env/` and `runtime/verify-env/` commit `pyproject.toml`, `uv.lock`, and `.python-version`. `pnpm runtime:lock` is the maintainer command that regenerates both locks after a deliberate policy change. The app copies them under `env/` and `verify-env/` in the data root, installs CPython 3.14.6 through uv if needed, and runs `uv sync --locked`. It never resolves these two locks again on a user's machine; only [added libraries](#added-libraries) are resolved there. `env/automate_launch.py` is the copied, digest-checked launcher. Both environments have a `.venv/` managed by uv. The first preparation downloads the interpreter and wheels; the duration depends on the connection and host. A ready row means the committed files were copied, the interpreter and packages were checked, and the launcher's digest was stored.
 
 `runtime/support/` holds the map helper, copied with its outline to `env/support/`. `UvPythonRunner` sets `PYTHONPATH` to that folder and drops any value from the server's own environment. Generated code draws a map with:
 
@@ -168,6 +168,18 @@ These nine controls are **provisional against open D14**. Set them before starti
 | `AUTOMATE_PYTHON_INSTALL_TIMEOUT_MS` | `600000` | Stop an interpreter download after 10 minutes. |
 
 `--locked`, `--no-sync`, `PYTHONSAFEPATH`, and the pinned interpreter prevent dependency drift and accidental launcher substitution. They are not a network restriction or sandbox. On Linux, `RLIMIT_AS` is a real memory cap with equal soft and hard values that an unprivileged script cannot lift; Windows and macOS enforce no memory cap. Generated code remains unconfined and can read any file the application can. This version is for invited people who follow [the pilot rules](../../docs/features/verification-execution-gate.md#who-may-use-this-version). Run `AUTOMATE_LIVE_PYTHON=1 pnpm --filter @automate/server test live-runtime live-safeguard` on Windows, macOS, and Linux after changing the runtime.
+
+## Added libraries
+
+`src/libraries/` checks a library that the AI asked for and builds an environment for it, without an AI.
+
+- `request_library` (`src/generation/`) decides what to ask. Names in core's `POPULAR_LIBRARIES`, and libraries allowed before from the same origin, are added without a question.
+- `LibraryService` fails closed: `LIBRARY_REFUSED` for a library that does not pass, and `LIBRARY_CHECK_UNAVAILABLE` when PyPI, OSV, or uv does not answer. A reported library stops a saved task with `LIBRARY_REPORTED`.
+- Only names and versions leave the computer. Logs hold them too, and never the text of a service's reply.
+- `GET /api/libraries` lists what the person allowed. `DELETE /api/libraries/:name` forgets one.
+- The checks do not read a library's code and do not isolate it.
+
+See [Runtime maintenance](../../docs/runtime-maintenance.md#added-libraries) for how it is kept up.
 
 ## Results, outputs, and downloads
 

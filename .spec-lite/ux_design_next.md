@@ -102,6 +102,8 @@ Covers the screens of FEAT-116, FEAT-117, FEAT-119, FEAT-120, FEAT-121, FEAT-124
 | UX-040 | An empty result puts a warning note first in Result: "… has no rows. It has column headings but nothing under them. That can be right, if no report matched." | It is often a mistake, but not always. | The last sentence is fitted to the task or left out; the note never says the result is wrong. |
 | UX-041 | The answers are **Yes, this is what I wanted** (filled) and **No — here's what's wrong**. After yes, the panel becomes "Do this again next month?" with **Save this task**. | Saving is offered when its value is clear. | Accept a result: the save offer takes the question's place. |
 | UX-042 | FEAT-118's notice appears in setup step 2, once on New task for people who skipped setup, and in Settings in the fold "What runs on your computer", together with Python's state. Its text and the four pilot rules are used exactly as written there. | Everyone sees it once and can find it again. | Skip setup and open New task: the notice shows until **Got it**. |
+| UX-065 | A library question is a card like the AI's other questions: "The AI wants to add **name** version", the AI's reason, one line for each check, and what agreeing means. **Add it** (filled) and **Don't add it**. Several libraries get one choice each and one **Continue**. _(added 2027-01-01, FEAT-123)_ | One press answers the usual case. | A library that is widely known, or allowed before, shows no card. |
+| UX-066 | Approval names added libraries under **What it will use**, with "Auto-Mate can't see which sites or files it uses by itself." _(added 2027-01-01, FEAT-123)_ | The check reads the script, not the library. | A run with a popular library shows its name and the sentence. |
 
 ### Home (FEAT-119)
 
@@ -131,6 +133,8 @@ Covers the screens of FEAT-116, FEAT-117, FEAT-119, FEAT-120, FEAT-121, FEAT-124
 | UX-054 | A revision that is not in use offers **Use this revision again**. The new one reads "Restored from revision 1". | Restoring adds a revision and never rewrites one. | Restore: the count grows by one. |
 | UX-055 | Settings appear only after a file fits. Each shows its label, unit, usual value, and allowed range, and says "Changed" when it differs. **Use the usual values** resets them. The date is in a fold, "As of today, …". | Most runs change nothing. | Enter a value outside the range: the message names the range, and Start does not run. |
 | UX-056 | Above **Start**, small and muted: "You approved this code on {date} and it hasn't changed. It runs as soon as you start it. Nothing is sent to the AI." When it must be checked: "This will be checked first, because {reason}. Then it waits for your go-ahead. Nothing is sent to the AI." | It is the main benefit, and it sets up the next step. | The sentence is visible without opening anything. |
+| UX-067 | When a library of a saved task is reported as malicious, its page says so above the actions, offers **Repair with AI**, and does not start the task. Any other new problem is a small note. _(added 2027-01-01, FEAT-123)_ | Only a real danger may stop work. | With a note, **Run with another file** still works. |
+| UX-068 | Settings has **Libraries you've added**: each name, where it is from, and **Remove**. _(added 2027-01-01, FEAT-123)_ | A yes must be easy to take back. | After **Remove**, the next use asks again. |
 
 ### Mini apps (FEAT-125)
 

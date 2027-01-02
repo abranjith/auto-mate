@@ -351,7 +351,7 @@ Auto-Mate adds two entries under its data folder:
     └── verify/                     rebuilt test data and scratch space for the test re-run
 ```
 
-The checkers run from inside `verify-env/`, never from the folder being checked. `ruff` runs with `--isolated`, and `bandit` gets explicit `-c` and `--ini` files. Settings files placed beside the generated code therefore cannot switch checks off. The first check pass installs `ruff` and `bandit` into `verify-env/` with `uv`, which needs network access once. The versions are pinned (ruff 0.16.8, bandit 1.9.4) and are provisional against open decision D05.
+The checkers run from inside `verify-env/`, never from the folder being checked. `ruff` runs with `--isolated`, and `bandit` gets explicit `-c` and `--ini` files. Settings files placed beside the generated code therefore cannot switch checks off. The first check pass installs `ruff` and `bandit` into `verify-env/` with `uv`, which needs network access once. The versions are pinned (ruff 0.16.9, bandit 1.9.4).
 
 ## Configuration and Permissions
 
@@ -378,7 +378,7 @@ This version is for a small, invited pilot. Generated code runs with no isolatio
 
 **New task** shows this notice until you select **Got it**, and **Settings → What runs on your computer** always has it:
 
-> Auto-Mate writes small programs and runs them on your computer with the same access you have. It reads each one first, shows you the websites, other folders, and other programs it will use, and refuses code that hides them. It can't contain a program: one that gets past the check could still read, change, or send your other files.
+> Auto-Mate writes small programs and runs them on your computer with the same access you have. It reads each one first, shows you the websites, other folders, other programs, and added libraries it will use, and refuses code that hides them. It can't see inside a library, and it can't contain a program: one that gets past the check could still read, change, or send your other files.
 
 Everyone in the pilot follows these four rules:
 
@@ -392,6 +392,6 @@ Everyone in the pilot follows these four rules:
 - **No isolation.** The script runs with Auto-Mate's own access to your computer and can reach files other than its input copy, including your original upload. `verify-env/`, `--isolated`, the explicit bandit config and ini, and the copied input are hygiene, not a security boundary. The `safeguard` check reads code before it starts and has [known gaps](#what-auto-mate-refuses-to-start).
 - **Checks are evidence, not proof.** The static checks read the code, and the tests run on synthetic rows. None of them shows that the script is correct for your real file. That is why the review step exists.
 - **No AI code review.** Only the deterministic checks described here run. A second model reviewing the code was deliberately not adopted, because its answers cannot be repeated. It is tracked for reconsideration in `.spec-lite/TODO.md`.
-- **The run step is minimal.** It has a time limit and an output cap, but no memory or resource limits, no locked dependency policy, and no concurrency of its own. FEAT-108 replaces it.
+- **There is no memory limit on Windows or macOS.** Every run has a time limit and an output cap, and Linux also has a memory limit. See [Runtime limits](../runtime-limits.md).
 - **No automatic repair after a failed run.** A failed real run stops and tells you why. The script's output is never sent back to the agent.
 - **Nothing expires.** `runs/` folders hold a full copy of every input file plus the outputs, and nothing cleans them up in this build.

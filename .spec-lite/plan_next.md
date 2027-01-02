@@ -66,7 +66,7 @@ These are starting targets to confirm, not results:
 | FEAT-120 | **Results library** — browse and search outputs across all tasks                                                                          | `features/FEAT-120-results_library/spec.md` | [x] Complete |
 | FEAT-121 | **Easier saved tasks** — rename, restore an earlier version, and change settings without AI                                               | `features/FEAT-121-easier_saved_tasks/spec.md` | [x] Complete |
 | FEAT-122 | **Offline maps** — show locations on a map without a network connection                                                                   | `features/FEAT-122-offline_maps/spec.md` | [x] Complete    |
-| FEAT-123 | **Checked code and approved access** — see and approve every website, folder, program, and added library, then run again without repeated checks | `features/FEAT-123-restricted_runner/spec.md` | [/] In progress |
+| FEAT-123 | **Checked code and approved access** — see and approve every website, folder, program, and added library, then run again without repeated checks | `features/FEAT-123-restricted_runner/spec.md` | [x] Complete |
 | FEAT-124 | **Richer viewing inside the app** — sort and search tables, switch sheets, read PDFs, and open reports full size                          | `features/FEAT-124-richer_viewing/spec.md` | [x] Complete |
 | FEAT-125 | **Mini apps** — ask for a small tool, use it inside Auto-Mate, and keep its data                                                          | `features/FEAT-125-mini_apps/spec.md` | [x] Complete    |
 
@@ -304,7 +304,7 @@ SQLite and the existing data root, unchanged. The AI key goes to the app-managed
 
 ## 6. Security Considerations
 
-- **Generated code is not isolated (P02, P14).** It runs with the person's own access to files and network. FEAT-118 and FEAT-123 check it first and show what they find; neither contains it. No screen or document may suggest otherwise.
+- **Generated code is not isolated (P02, P14).** It runs with the person's own access to files and network. FEAT-118 and FEAT-123 check it before its first run and show what they find; neither contains it. No screen or document may suggest otherwise.
 - **Approved access is real access.** An approved website can receive data from the person's files, and an approved folder holds their real files. The approval says both.
 - **Added libraries are other people's code.** The four checks lower the risk. They do not show what a library does, and a new attack can be missing from every list. The app says so before adding one.
 - **Library lookups.** Names and versions go to PyPI and OSV. Requests, code, and files never do.
@@ -320,7 +320,7 @@ SQLite and the existing data root, unchanged. The AI key goes to the app-managed
 ## 7. Architecture & Design (Plan-Specific)
 
 - **Packaging wraps the monolith.** The packaged app is the same Express server and web build. Development keeps `pnpm dev`.
-- **Safeguards run wherever generated code would.** FEAT-118's check is one application-owned module called before every `PythonRunner.run` of generated code: agent tests, verification tests, and the final script. One place decides, so no path can skip it. FEAT-123 keeps that one place, and lets it reuse its answer for code that has not changed.
+- **Safeguards run wherever generated code would.** FEAT-118's check is one application-owned module called before every `PythonRunner.run` of generated code: agent tests, verification tests, and the final script. One place decides, so no path can skip it. FEAT-123 keeps that one place, and it reuses its answer for code that has not changed.
 - **Evidence comes from the application.** It reads input and output files with FEAT-104's and FEAT-109's existing bounded readers. A generated script never reports on its own correctness as if the app had checked it.
 - **Settings are data, not code edits.** Values reach the script through a declared input; saved code is never rewritten, so its digest and checks still apply.
 - **Mini apps take their own path.** They use the agent, clarification, history, and review steps, but not Python generation, fixtures, or the Python runner. Checks for an HTML file are separate from FEAT-107's Python checks and never reported as equivalent to them.
@@ -364,8 +364,10 @@ No overrides — see memory. Memory's rule on plain, everyday English for questi
 | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | Generated code damages or exposes a pilot user's files | FEAT-118, then FEAT-123's stricter rules and visible access; pilot rules; invited people only. Record every run that touches something it should not, and reconsider a container if it happens. |
 | An added library is malicious and on no list yet | The seven-day wait, ready-built files only, daily lookups for saved tasks, and a clear question before it is added. |
-| Questions and checks annoy people, or slow them down | FEAT-123's limits: no added step for ordinary tasks, one question for each library, and no checks on unchanged code. |
-| The safeguard check blocks ordinary work | Test it against ordinary scripts and record which rule fired, by name. FEAT-123 refuses only what is hidden or never allowed. |
+| Questions and checks annoy people, or slow them down | FEAT-123's limits: no added step for ordinary tasks, one question for each library that is not widely known, and no checks on unchanged code. All were met on Windows on 2027-01-01 (its spec, §1.3). Watch in the pilot how often the question appears. |
+| The safeguard check blocks ordinary work | FEAT-123 refuses only what is hidden or never allowed, and sent back none of 50 ordinary scripts. The log names the rule that fired. |
+| PyPI or OSV does not answer | Nothing is added, the AI is told, and the person can try again. Saved tasks use the last stored answer and the stored lock. |
+| Code inside a library uses the network or files unseen | The rules read only the generated code. The approval and the notice say that Auto-Mate can't see inside a library. |
 | Packaging takes longer than expected                                               | Begin FEAT-115 with a proof on Windows before building the rest.                                                        |
 | AI cost or quota stops a pilot user                                                | Help setting a spending limit, plain error messages, and the cost already shown for each run.                           |
 | A script uses all of a tester's memory: Windows has no memory limit, and none is planned here | Keep the existing time and output limits, test with files at the upload size limit, and tell testers how to stop a run. A trial on 2027-01-01 found a possible way; see `TODO.md`. |

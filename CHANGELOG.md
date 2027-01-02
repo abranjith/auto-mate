@@ -17,6 +17,7 @@
 - A run you cancel at the approval now says "You cancelled this run." instead of "I couldn't write working code for this."
 - New routes `GET /api/libraries` and `DELETE /api/libraries/:name`, and the errors `LIBRARY_REFUSED`, `LIBRARY_CHECK_UNAVAILABLE`, and `LIBRARY_REPORTED`.
 - Five migrations add three tables, eight columns, and one event kind, and rebuild `execution_approval`.
+- The notice about what runs on your computer now names added libraries, and says that Auto-Mate can't see inside them. The documentation no longer says that a restricted runner must come first.
 - None of this isolates generated code. A program that gets past the check has your own access.
 
 ## Unreleased — FEAT-125 Mini apps

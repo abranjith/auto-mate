@@ -40,7 +40,6 @@ describe('docs-examples: generation', () => {
       expect(readme).toContain(`\`${variable}\` (${key === 'maxAttempts' ? 'default ' : ''}\`${value}\``);
     }
     expect(readme).toMatch(/provisional against open D14/);
-    expect(page).toMatch(/provisional against open decision D05/);
   });
 
   it('keeps the three sentences the page must not soften', () => {

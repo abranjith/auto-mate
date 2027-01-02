@@ -26,6 +26,12 @@
       "task": "TASK-001"
     },
     {
+      "path": "docs/features/disclosure-review-clarification.md",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-010"
+    },
+    {
       "path": "docs/features/python-runtime-execution.md",
       "status": "M",
       "role": "implement",
@@ -50,6 +56,12 @@
       "task": "TASK-001"
     },
     {
+      "path": "docs/runtime-limits.md",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-010"
+    },
+    {
       "path": "docs/runtime-maintenance.md",
       "status": "M",
       "role": "implement",
@@ -60,6 +72,12 @@
       "status": "M",
       "role": "implement",
       "task": "TASK-001"
+    },
+    {
+      "path": "packages/core/README.md",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-010"
     },
     {
       "path": "packages/core/src/__tests__/contracts/history-api.test.ts",
@@ -99,19 +117,19 @@
     },
     {
       "path": "packages/core/src/__tests__/libraries/library-check.test.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
     {
       "path": "packages/core/src/__tests__/libraries/library-reports.test.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-009"
     },
     {
       "path": "packages/core/src/__tests__/libraries/library-requests.test.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-008"
     },
@@ -195,7 +213,7 @@
     },
     {
       "path": "packages/core/src/errors/library-errors.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
@@ -231,31 +249,31 @@
     },
     {
       "path": "packages/core/src/libraries/index.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
     {
       "path": "packages/core/src/libraries/library-check.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
     {
       "path": "packages/core/src/libraries/library-reports.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-009"
     },
     {
       "path": "packages/core/src/libraries/library-requests.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-008"
     },
     {
       "path": "packages/core/src/libraries/popular-libraries.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
@@ -333,37 +351,37 @@
     },
     {
       "path": "packages/server/drizzle/20270101223005_added_libraries/migration.sql",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
     {
       "path": "packages/server/drizzle/20270101223005_added_libraries/snapshot.json",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
     {
       "path": "packages/server/drizzle/20270101223009_added_libraries_trigger/migration.sql",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
     {
       "path": "packages/server/drizzle/20270101223009_added_libraries_trigger/snapshot.json",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
     {
       "path": "packages/server/drizzle/20270102015627_library_steps/migration.sql",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-008"
     },
     {
       "path": "packages/server/drizzle/20270102015627_library_steps/snapshot.json",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-008"
     },
@@ -728,8 +746,14 @@
       "task": "TASK-001"
     },
     {
+      "path": "packages/server/src/__tests__/generation/docs-examples.test.ts",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-010"
+    },
+    {
       "path": "packages/server/src/__tests__/generation/library-requests.test.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-008"
     },
@@ -753,37 +777,37 @@
     },
     {
       "path": "packages/server/src/__tests__/libraries/library-service.test.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
     {
       "path": "packages/server/src/__tests__/libraries/library-upkeep.test.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-009"
     },
     {
       "path": "packages/server/src/__tests__/libraries/service-clients.test.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
     {
       "path": "packages/server/src/__tests__/libraries/startup-code.test.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
     {
       "path": "packages/server/src/__tests__/libraries/uv-files.test.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
     {
       "path": "packages/server/src/__tests__/live-libraries.test.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
@@ -825,7 +849,7 @@
     },
     {
       "path": "packages/server/src/__tests__/migration-added-libraries.test.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
@@ -867,7 +891,7 @@
     },
     {
       "path": "packages/server/src/__tests__/reuse/added-libraries.test.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-008"
     },
@@ -963,7 +987,7 @@
     },
     {
       "path": "packages/server/src/__tests__/support/library-fixtures.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
@@ -1010,6 +1034,12 @@
       "task": "TASK-001"
     },
     {
+      "path": "packages/server/src/__tests__/verification/safety-claims.test.ts",
+      "status": "U",
+      "role": "implement",
+      "task": "TASK-010"
+    },
+    {
       "path": "packages/server/src/__tests__/verification/verification-service.test.ts",
       "status": "M",
       "role": "implement",
@@ -1035,7 +1065,7 @@
     },
     {
       "path": "packages/server/src/db/repositories/allowed-library-repository.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
@@ -1071,7 +1101,7 @@
     },
     {
       "path": "packages/server/src/db/repositories/library-set-repository.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
@@ -1113,7 +1143,7 @@
     },
     {
       "path": "packages/server/src/execution/library-folder.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-009"
     },
@@ -1191,7 +1221,7 @@
     },
     {
       "path": "packages/server/src/generation/library-requests.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-008"
     },
@@ -1203,7 +1233,7 @@
     },
     {
       "path": "packages/server/src/generation/tools/request-library-tool.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-008"
     },
@@ -1239,73 +1269,73 @@
     },
     {
       "path": "packages/server/src/libraries/index.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
     {
       "path": "packages/server/src/libraries/library-project.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
     {
       "path": "packages/server/src/libraries/library-service.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
     {
       "path": "packages/server/src/libraries/library-upkeep.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-009"
     },
     {
       "path": "packages/server/src/libraries/osv-client.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
     {
       "path": "packages/server/src/libraries/prepare-saved-libraries.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-009"
     },
     {
       "path": "packages/server/src/libraries/present-library.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-008"
     },
     {
       "path": "packages/server/src/libraries/pypi-client.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
     {
       "path": "packages/server/src/libraries/service-request.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
     {
       "path": "packages/server/src/libraries/startup-code.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
     {
       "path": "packages/server/src/libraries/uv-answers.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
     {
       "path": "packages/server/src/libraries/uv-lock.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-007"
     },
@@ -1365,7 +1395,7 @@
     },
     {
       "path": "packages/server/src/routes/library-route.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-008"
     },
@@ -1479,7 +1509,7 @@
     },
     {
       "path": "packages/web/src/__tests__/components/libraries.test.tsx",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-008"
     },
@@ -1503,7 +1533,7 @@
     },
     {
       "path": "packages/web/src/__tests__/e2e/add-library.e2e.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-008"
     },
@@ -1545,7 +1575,7 @@
     },
     {
       "path": "packages/web/src/api/library-queries.ts",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-008"
     },
@@ -1623,19 +1653,19 @@
     },
     {
       "path": "packages/web/src/components/libraries/library-notice.tsx",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-009"
     },
     {
       "path": "packages/web/src/components/libraries/library-question.tsx",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-008"
     },
     {
       "path": "packages/web/src/components/settings/allowed-libraries.tsx",
-      "status": "U",
+      "status": "A",
       "role": "implement",
       "task": "TASK-008"
     },
@@ -1692,6 +1722,12 @@
       "status": "M",
       "role": "implement",
       "task": "TASK-008"
+    },
+    {
+      "path": "README.md",
+      "status": "M",
+      "role": "implement",
+      "task": "TASK-010"
     }
   ],
   "excluded": [
